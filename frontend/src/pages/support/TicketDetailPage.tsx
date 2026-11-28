@@ -1,20 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { useParams, Link, useNavigate } from "react-router-dom"
+import { useParams, useNavigate } from "react-router-dom"
 import {
-  AlertCircle,
-  ArrowLeft,
   ArrowRightLeft,
-  CheckCircle2,
   Clock,
-  ExternalLink,
-  Flame,
   LifeBuoy,
   Paperclip,
   RefreshCw,
   Send,
-  ShieldCheck,
   Sparkles,
-  User,
 } from "lucide-react"
 import {
   Avatar,
@@ -22,7 +15,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
   Dialog,
@@ -33,7 +25,6 @@ import {
   DialogTitle,
   EmptyState,
   Field,
-  Input,
   PageHeader,
   Select,
   SelectContent,
@@ -49,6 +40,7 @@ import {
   type SupportTicket,
 } from "@/services/ticketService"
 import { Student360Drawer } from "@/components/shared/Student360Drawer"
+import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 interface TicketDetailPageProps {
@@ -82,6 +74,7 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [replyText, setReplyText] = useState("")
   const [isSendingReply, setIsSendingReply] = useState(false)
+  const [aiDrafting, setAiDrafting] = useState(false)
   const [isSavingStatus, setIsSavingStatus] = useState(false)
   const [resolutionNotes, setResolutionNotes] = useState("")
 
@@ -147,14 +140,30 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
     if (!ticket) return
     setIsSavingStatus(true)
     try {
-      const updated = await updateTicketStatus(ticket.id, ticket.status, undefined, undefined)
-      // If endpoint doesn't support priority in patch directly, update local state
-      setTicket({ ...ticket, priority: newPriority })
+      setTicket(await updateTicketStatus(ticket.id, ticket.status, undefined, newPriority))
       onToast?.(`Priority set to ${newPriority}`)
     } catch (err: any) {
       onToast?.(err.message || "Failed to update priority")
     } finally {
       setIsSavingStatus(false)
+    }
+  }
+
+  // A reply drafted by the AI from the whole thread; the agent reviews and edits it before sending.
+  const draftWithAi = async () => {
+    if (!ticket || aiDrafting) return
+    setAiDrafting(true)
+    try {
+      const thread = [
+        { from: "learner" as const, name: ticket.studentName, text: ticket.description },
+        ...ticket.messages.slice(1).map((m) => ({ from: (m.role === "agent" || m.sender.includes("Support") ? "agent" : "learner") as "agent" | "learner", name: m.sender, text: m.message })),
+      ].filter((m) => m.text?.trim()).slice(-40)
+      const { reply } = await api.post<{ reply: string }>("/ai/support-reply", { subject: ticket.subject, category: ticket.category, thread, current: replyText })
+      setReplyText(reply)
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : "Couldn't draft a reply.")
+    } finally {
+      setAiDrafting(false)
     }
   }
 
@@ -181,7 +190,7 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
     const reply = `[Academic Action]: Batch transfer proposal to ${targetBatch} has been approved by Support.`
     try {
       await addTicketReply(ticket.id, reply)
-      onToast?.(`Student transferred to ${targetBatch}.`)
+      onToast?.(`Transfer to ${targetBatch} noted on the ticket. Move the student in Batches.`)
       await fetchTicket()
     } catch (err: any) {
       onToast?.(err.message || "Failed to process transfer.")
@@ -194,7 +203,7 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
     const reply = `[Academic Action]: Granted a ${extensionDays}-day extension for upcoming assessment submission.`
     try {
       await addTicketReply(ticket.id, reply)
-      onToast?.(`Granted ${extensionDays}-day assignment extension.`)
+      onToast?.(`${extensionDays}-day extension noted on the ticket. Change the due date in the course.`)
       await fetchTicket()
     } catch (err: any) {
       onToast?.(err.message || "Failed to grant extension.")
@@ -240,15 +249,6 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate("/support/inbox")}
-            >
-              <ArrowLeft className="mr-1.5 h-4 w-4" />
-              Inbox
-            </Button>
-
             {/* Priority Selector */}
             <Select
               value={ticket.priority}
@@ -417,6 +417,15 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
             <div className="border-t border-border bg-surface p-4 space-y-3">
               {/* Macro chips */}
               <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void draftWithAi()}
+                  disabled={aiDrafting}
+                  className="mr-1 inline-flex items-center gap-1 rounded-full border border-primary-border bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary-text transition-colors hover:bg-primary/15 disabled:opacity-60"
+                >
+                  <Sparkles className={cn("h-3 w-3", aiDrafting && "animate-pulse")} aria-hidden="true" />
+                  {aiDrafting ? "Drafting…" : replyText.trim() ? "Improve with AI" : "Draft with AI"}
+                </button>
                 <span className="text-[11px] text-muted-foreground font-medium mr-1">
                   Quick Macro:
                 </span>

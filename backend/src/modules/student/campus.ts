@@ -176,18 +176,42 @@ export async function campusRoutes(app: FastifyInstance, ctx: AppContext) {
 
 /** Public: anyone with a shared credential link sees what was earned and by whom, nothing else. */
 export async function publicCertificateRoutes(app: FastifyInstance, ctx: AppContext) {
-  app.get<{ Params: { credentialId: string } }>("/api/public/certificates/:credentialId", async (req) => {
-    const id = req.params.credentialId.slice(0, 64)
-    const current=await ctx.db.execute(sql`select cc.credential_id,cc.title,cc.course_title,cc.issued_at,cc.grade,cc.skills,u.full_name as recipient,cc.revoked_at
-      from lms.completion_credentials cc join lms.users u on u.id=cc.student_id where cc.credential_id=${id}`)
-    if(current.rows.length){const {revoked_at,...credential}=current.rows[0];if(revoked_at)throw notFound("This credential has been revoked. Contact support for its status.");return credential}
-    const [row] = await ctx.db
-      .select({ credential_id: certificates.credential_id, title: certificates.title, course_title: certificates.course_title, issued_at: certificates.issued_at, grade: certificates.grade, skills: certificates.skills, recipient: users.full_name })
-      .from(certificates)
-      .innerJoin(users, eq(users.id, certificates.student_id))
-      .where(and(eq(certificates.credential_id, id), eq(certificates.status, "Earned")))
-      .limit(1)
-    if (!row) throw notFound("No certificate has this credential id.")
-    return row
+  app.get<{ Params: { credentialId: string } }>("/api/public/certificates/:credentialId", async (req) => findCredential(ctx, req.params.credentialId))
+
+  // The link people post on LinkedIn, X or Facebook: a tiny page whose meta tags give the post its title, description and
+  // image, which then sends visitors on to the certificate's public page.
+  app.get<{ Params: { credentialId: string } }>("/api/public/certificates/:credentialId/share", async (req, reply) => {
+    const c = await findCredential(ctx, req.params.credentialId) as { credential_id: string; title: string; course_title: string; issued_at: Date | string; recipient: string }
+    const proto = String(req.headers["x-forwarded-proto"] ?? req.protocol).split(",")[0]
+    const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(",")[0]
+    const origin = `${proto}://${host}`
+    const page = `${origin}/verify/${encodeURIComponent(c.credential_id)}`
+    const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!)
+    const title = esc(`${c.recipient} earned "${c.title}" · Quantum School of AI`)
+    const description = esc(`Verified certificate for ${c.course_title}, issued ${new Date(c.issued_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Credential ${c.credential_id}.`)
+    reply.header("Content-Type", "text/html; charset=utf-8").header("Cache-Control", "public, max-age=600")
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title>
+<meta name="description" content="${description}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Quantum School of AI">
+<meta property="og:title" content="${title}"><meta property="og:description" content="${description}">
+<meta property="og:url" content="${esc(page)}"><meta property="og:image" content="${esc(origin)}/assets/logo.png">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">
+<meta http-equiv="refresh" content="0;url=${esc(page)}"></head>
+<body><p><a href="${esc(page)}">View the certificate</a></p></body></html>`
   })
+}
+
+async function findCredential(ctx: AppContext, credentialId: string) {
+  const id = credentialId.slice(0, 64)
+  const current=await ctx.db.execute(sql`select cc.credential_id,cc.title,cc.course_title,cc.issued_at,cc.grade,cc.skills,u.full_name as recipient,cc.revoked_at
+    from lms.completion_credentials cc join lms.users u on u.id=cc.student_id where cc.credential_id=${id}`)
+  if(current.rows.length){const {revoked_at,...credential}=current.rows[0];if(revoked_at)throw notFound("This credential has been revoked. Contact support for its status.");return credential}
+  const [row] = await ctx.db
+    .select({ credential_id: certificates.credential_id, title: certificates.title, course_title: certificates.course_title, issued_at: certificates.issued_at, grade: certificates.grade, skills: certificates.skills, recipient: users.full_name })
+    .from(certificates)
+    .innerJoin(users, eq(users.id, certificates.student_id))
+    .where(and(eq(certificates.credential_id, id), eq(certificates.status, "Earned")))
+    .limit(1)
+  if (!row) throw notFound("No certificate has this credential id.")
+  return row
 }

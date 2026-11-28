@@ -56,9 +56,9 @@ export async function loadQueue(db: Tx, user: AuthUser) {
       left join lms.evaluations e on e.submission_id = s.id
       left join lms.users eu on eu.id = e.evaluator_id
       left join lms.reevaluation_requests r on r.submission_id = s.id
-      order by s.submitted_at asc
+      order by s.submitted_at desc
       limit 2000`)
-  ).rows as Record<string, any>[]
+  ).rows.reverse() as Record<string, any>[] // newest 2000, shown oldest first: a cap never hides new submissions
 
   return rows.map((r) => {
     const state: QueueState = r.evaluation_status ?? (r.submission_status === "Graded" ? "released" : "pending")

@@ -19,7 +19,14 @@ process.on("SIGTERM", stop)
 process.on("SIGINT", stop)
 try {
   while (!stopping) {
-    const job = await claimJob(db, config.MEDIA_LEASE_SECONDS)
+    // A dropped database connection (ECONNRESET from the pooler) must not stop the worker: wait and ask again.
+    let job: Awaited<ReturnType<typeof claimJob>>
+    try { job = await claimJob(db, config.MEDIA_LEASE_SECONDS) }
+    catch (error) {
+      console.error(JSON.stringify({ event: "media_claim_failed", error: (error as Error)?.message }))
+      await delay(Math.max(5, config.MEDIA_POLL_SECONDS) * 1000)
+      continue
+    }
     if (!job) { await delay(config.MEDIA_POLL_SECONDS * 1000); continue }
     current = new AbortController()
     const controller = current
@@ -44,8 +51,9 @@ try {
         catch { console.error(JSON.stringify({ event: "media_auto_attach_skipped", asset: asset.id })) }
       }
     } catch (error) {
-      console.error(JSON.stringify({ event: "media_job_failed", job: job.id, attempt: job.attempts }))
-      await failJob(db, job, error)
+      console.error(JSON.stringify({ event: "media_job_failed", job: job.id, attempt: job.attempts, error: (error as Error)?.message }))
+      // If even this write fails, the lease runs out and the job is claimed again later.
+      try { await failJob(db, job, error) } catch { console.error(JSON.stringify({ event: "media_fail_record_failed", job: job.id })) }
     } finally { clearInterval(heartbeat); current = undefined }
   }
 } finally { await pool.end() }

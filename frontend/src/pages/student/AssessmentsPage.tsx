@@ -244,7 +244,7 @@ export default function AssessmentsPage({ assignments, onSubmitAssignment, quizz
                     <div className="mt-3 flex items-center justify-between gap-2">
                       <p className="min-w-0 truncate text-caption text-muted-foreground">{latestFeedback.title}</p>
                       <Badge tone="success" className="shrink-0">
-                        {latestFeedback.grade} · {latestFeedback.score}%
+                        {latestFeedback.grade} · {latestFeedback.score}/{latestFeedback.maxMarks}
                       </Badge>
                     </div>
                   </CardContent>
@@ -378,7 +378,7 @@ function Assignments({
                     <div className="flex shrink-0 items-center gap-2">
                       {a.status === "Graded" && (a.attemptsUsed??1)<(a.maxAttempts??1) && <Button size="sm" onClick={()=>onSubmit(a)}>New attempt</Button>}
                       {a.status === "Graded" && (
-                        <ProgressRing value={a.score ?? 0} size={46} thickness={4} tone="success" label={`Score ${a.score}%`}>
+                        <ProgressRing value={Math.round(((a.score ?? 0) / (a.maxMarks || 1)) * 100)} size={46} thickness={4} tone="success" label={`Score ${a.score}/${a.maxMarks}`}>
                           <span className="text-[11px] font-semibold tabular-nums text-foreground">{a.grade}</span>
                         </ProgressRing>
                       )}

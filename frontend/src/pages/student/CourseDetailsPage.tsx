@@ -1,6 +1,6 @@
 import CompletionProgress from "@/components/live/CompletionProgress"
 import RecordingLibrary from "@/components/live/RecordingLibrary"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import {
   AlertTriangle,
@@ -27,6 +27,7 @@ import {
   Timer,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useAiAssistant } from "@/components/shell/AiAssistantDialog"
 import { spring, transition } from "@/lib/motion"
 import { useSession } from "@/app/session"
 import {
@@ -161,7 +162,6 @@ function CourseView({
   onSelectCourse,
   onBackToCourses,
   onToast,
-  onOpenAiModal,
   assignments = [],
   onSubmitAssignment,
   quizzes = [],
@@ -224,10 +224,76 @@ function CourseView({
     if (isDone) setLessonComplete(active.lesson.id, false).catch((e: Error) => onToast(`Couldn't save your progress: ${e.message}`))
     else completeLesson(active.lesson.id)
   }
+  // Notes and coding exercises are working space: they take the full width, and opening one lines the stage up with the top.
+  const ai = useAiAssistant()
+  const wide = active?.lesson.type === "notes" || active?.lesson.type === "code"
+  const stageRef = useRef<HTMLDivElement>(null)
   const select = (lesson: LessonItem) => {
     setActiveId(lesson.id)
-    document.getElementById("main")?.scrollTo({ top: 0, behavior: "smooth" })
+    if (lesson.type === "notes" || lesson.type === "code") requestAnimationFrame(() => stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
+    else document.getElementById("main")?.scrollTo({ top: 0, behavior: "smooth" })
   }
+
+  const stage = active && (
+    <motion.div ref={stageRef} key={wide ? "wide" : "side"} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={transition.base} className={cn("scroll-mt-4", wide && "mb-5")}>
+      <LessonPlayer
+        lesson={active.lesson}
+        moduleTitle={modules[active.moduleIndex]?.title ?? ""}
+        poster={course.image}
+        completed={isDone}
+        onComplete={() => completeLesson(active.lesson.id)}
+      />
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-caption text-muted-foreground">
+            Lesson {activeIndex + 1} of {flat.length} · {active.lesson.duration}
+          </p>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.h2
+              key={active.lesson.id}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={transition.fast}
+              className="truncate text-lg font-semibold text-foreground"
+            >
+              {active.lesson.title}
+            </motion.h2>
+          </AnimatePresence>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="ghost" size="sm" aria-label="Explain this lesson with AI" leftIcon={<Sparkles aria-hidden="true" />} onClick={() => ai.open("Explain this lesson simply, with the key ideas and one example.", { context: { lessonId: active.lesson.id, lessonTitle: active.lesson.title }, ask: true })}>
+            <span className="hidden sm:inline">Explain this lesson</span>
+          </Button>
+          <Button variant="outline" size="icon-sm" aria-label="Previous lesson" disabled={!prev} onClick={() => prev && select(prev.lesson)}>
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+          <Button
+            size="sm"
+            variant={isDone ? "secondary" : "primary"}
+            aria-pressed={isDone}
+            leftIcon={isDone ? <CheckCircle2 className="text-success" aria-hidden="true" /> : <Check aria-hidden="true" />}
+            onClick={toggleDone}
+          >
+            {isDone ? "Completed" : "Mark complete"}
+          </Button>
+          <Tooltip content="Complete this lesson to unlock the next one" disabled={!next || unlocked.has(next.lesson.id)}>
+            <span>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Next lesson"
+                disabled={!next || !unlocked.has(next.lesson.id)}
+                onClick={() => next && select(next.lesson)}
+              >
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </span>
+          </Tooltip>
+        </div>
+      </div>
+    </motion.div>
+  )
 
   return (
     <div className="flex flex-col">
@@ -254,68 +320,11 @@ function CourseView({
         }
       />
 
+      {wide && stage}
+
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-5">
-          {active && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={transition.base}>
-              <LessonPlayer
-                lesson={active.lesson}
-                moduleTitle={modules[active.moduleIndex]?.title ?? ""}
-                poster={course.image}
-                completed={isDone}
-                onComplete={() => completeLesson(active.lesson.id)}
-              />
-              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-caption text-muted-foreground">
-                    Lesson {activeIndex + 1} of {flat.length} · {active.lesson.duration}
-                  </p>
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.h2
-                      key={active.lesson.id}
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={transition.fast}
-                      className="truncate text-lg font-semibold text-foreground"
-                    >
-                      {active.lesson.title}
-                    </motion.h2>
-                  </AnimatePresence>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <Button variant="ghost" size="sm" aria-label="Explain this lesson with AI" leftIcon={<Sparkles aria-hidden="true" />} onClick={onOpenAiModal}>
-                    <span className="hidden sm:inline">Explain this lesson</span>
-                  </Button>
-                  <Button variant="outline" size="icon-sm" aria-label="Previous lesson" disabled={!prev} onClick={() => prev && select(prev.lesson)}>
-                    <ChevronLeft aria-hidden="true" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={isDone ? "secondary" : "primary"}
-                    aria-pressed={isDone}
-                    leftIcon={isDone ? <CheckCircle2 className="text-success" aria-hidden="true" /> : <Check aria-hidden="true" />}
-                    onClick={toggleDone}
-                  >
-                    {isDone ? "Completed" : "Mark complete"}
-                  </Button>
-                  <Tooltip content="Complete this lesson to unlock the next one" disabled={!next || unlocked.has(next.lesson.id)}>
-                    <span>
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        aria-label="Next lesson"
-                        disabled={!next || !unlocked.has(next.lesson.id)}
-                        onClick={() => next && select(next.lesson)}
-                      >
-                        <ChevronRight aria-hidden="true" />
-                      </Button>
-                    </span>
-                  </Tooltip>
-                </div>
-              </div>
-            </motion.div>
-          )}
+          {!wide && stage}
 
           <Tabs value={tab} onValueChange={setTab} variant="underline">
             <TabsList aria-label="Course sections" className="w-full justify-start">

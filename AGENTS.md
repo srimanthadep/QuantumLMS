@@ -30,7 +30,8 @@ Full-stack Learning Management System monorepo segregated into `frontend/` and `
 - Settings live in `backend/.env` (`backend/.env.example` lists them) and `frontend/.env.local` (`frontend/.env.example`). Both are git-ignored. Never commit tokens, passwords or secret keys.
 - Schema changes: edit `backend/src/db/schema.ts`, then `npm run db:generate -- --name <change>`, `npm run db:migrate` and `npm run gen:types` (all in `backend/`).
 - Supabase's session pooler allows 15 clients in total, so keep `DATABASE_POOL_MAX` low (5 in development).
-- Local development needs three processes: `npm run cognito:local` (with `$env:CODE="123456"`), `npm run dev` in `backend/` (API on :4000) and `npm run dev` in `frontend/` (Vite proxies `/api` to the API).
+- Local development needs three processes: `npm run cognito:local` (with `$env:CODE="123456"`), `npm run dev` in `backend/` (API on :4000) and `npm run dev` in `frontend/` (Vite proxies `/api` to the API). Video uploads also need `npm run worker:media`, and QuantumLive classes need `npm run livekit:local` (both in `backend/`).
+- Live classes run on QuantumLive (in-app, self-hosted LiveKit; provider `own_stream`), Zoom or Google Meet. QuantumLive's API is in `backend/src/live/quantumlive.ts` and its classroom in `frontend/src/pages/live/` at `/live/:sessionId`.
 - Keep grading, quiz answers, ownership checks and author fields on the server; ids in request bodies are never trusted.
 
 ## Development Server

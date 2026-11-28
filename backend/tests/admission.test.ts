@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto"
 import { before, after, test } from "node:test"
 import { and, eq, sql } from "drizzle-orm"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
-import { batch_registrations, batch_students, batch_teachers, cohort_batches, course_offers, courses, enrollments, entitlement_grants, live_sessions, users } from "../src/db/schema.js"
+import { batch_registrations, batch_students, cohort_batches, course_offers, courses, enrollments, entitlement_grants, live_sessions } from "../src/db/schema.js"
 import { admit, cancelRegistration, reserveSeat } from "../src/learning/admission.js"
 import { grantAccess, hasEntitlement } from "../src/learning/entitlements.js"
 

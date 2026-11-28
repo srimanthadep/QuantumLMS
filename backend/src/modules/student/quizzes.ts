@@ -6,8 +6,8 @@ import type { FastifyBaseLogger, FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
 import type { Db, Tx } from "../../db/client.js"
-import { enrollments, quiz_attempts, quiz_questions, quizzes } from "../../db/schema.js"
-import { badRequest, forbidden, notFound } from "../../errors.js"
+import { quiz_attempts, quiz_questions, quizzes } from "../../db/schema.js"
+import { badRequest, notFound } from "../../errors.js"
 import { me, parse } from "../../http.js"
 import { fmtLocal } from "../../lib/time.js"
 import { notify } from "./notify.js"
@@ -77,9 +77,18 @@ export async function finalizeExpired(db: Tx, studentId?: string): Promise<numbe
     .select({ id: quiz_attempts.id })
     .from(quiz_attempts)
     .where(and(isNull(quiz_attempts.submitted_at), lt(quiz_attempts.deadline_at, cutoff), studentId ? eq(quiz_attempts.student_id, studentId) : undefined))
-  // Inside a transaction this opens a savepoint, so one attempt that can't be graded doesn't undo the others.
-  for (const { id } of open) await (db as Db).transaction((tx) => gradeAttempt(tx, id))
-  return open.length
+  // Inside a transaction this opens a savepoint, so one attempt that can't be graded doesn't undo the others;
+  // the savepoint re-throws, so the error is caught here and that attempt is retried on the next sweep.
+  let graded = 0
+  for (const { id } of open) {
+    try {
+      await (db as Db).transaction((tx) => gradeAttempt(tx, id))
+      graded++
+    } catch {
+      // left open for the next sweep
+    }
+  }
+  return graded
 }
 
 /**
@@ -186,7 +195,6 @@ export async function quizRoutes(app: FastifyInstance, ctx: AppContext) {
     return ctx.db.transaction(async (tx) => {
       const q = await tx.query.quizzes.findFirst({ where: eq(quizzes.id, req.params.id) })
       if (!q) throw notFound("Quiz not found.")
-      const enrolled = await tx.query.enrollments.findFirst({ where: and(eq(enrollments.student_id, s.id), eq(enrollments.course_id, q.course_id)) })
       await requireEntitlement(tx, s.id, q.course_id)
       const access=await assessmentAccess(tx,s.id,"quiz",q.id)
       const due=access.offering.context==="legacy"?q.due_at:access.due??q.due_at

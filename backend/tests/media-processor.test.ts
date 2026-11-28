@@ -75,3 +75,50 @@ test("a web-ready H.264 source is copied for 720p; anything else is encoded to H
     for (const v of copied.variants) assert.equal(await variantCodec(h, dir, v.key), "h264")
   } finally { await h.close(); await rm(dir, { recursive: true, force: true }) }
 })
+
+test("the cover picker skips black screens and takes a detailed frame from the video", async () => {
+  const { pickCoverFrame } = await import("../src/media/cover.js")
+  // Only the ffmpeg path matters here; no AI key, so the ranking alone decides.
+  const config = { MEDIA_FFMPEG: "ffmpeg", MEDIA_FFPROBE: "ffprobe" } as import("../src/config.js").Config
+  const dir = await mkdtemp(path.join(tmpdir(), "qlms-cover-"))
+  try {
+    const black = path.join(dir, "black.mp4"), detailed = path.join(dir, "detailed.mp4")
+    await runProcess("ffmpeg", ["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=10", "-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p", black])
+    await runProcess("ffmpeg", ["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=10", "-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p", detailed])
+    assert.equal(await pickCoverFrame(config, black, 4, dir), null, "a black video has no cover")
+    const frame = await pickCoverFrame(config, detailed, 4, dir)
+    assert.ok(frame && frame.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])), "a JPEG still comes back")
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("an AI edit plan is clamped to a mild range, and the crop always stays inside the frame", async () => {
+  const { sanitizePlan, editFilters } = await import("../src/media/cover.js")
+  const wild = sanitizePlan({ frame: 9, brightness: 3, contrast: -1, saturation: "lots", sharpen: 99, box_2d: [-50, 900, 2000, 1200] }, 4)
+  assert.equal(wild.frame, 3, "frame numbers are 1-based and capped")
+  assert.deepEqual([wild.brightness, wild.contrast, wild.saturation, wild.sharpen], [0.1, 0.95, 1.12, 1.4])
+  assert.ok(wild.subject.x + wild.subject.w <= 1 && wild.subject.y >= 0 && wild.subject.y + wild.subject.h <= 1, "boxes are clipped to the frame")
+  assert.deepEqual(sanitizePlan({ box_2d: "somewhere" }, 4).subject, { x: 0, y: 0, w: 1, h: 1 }, "no box means the whole frame")
+  for (const size of [{ width: 832, height: 464 }, { width: 1280, height: 720 }, { width: 720, height: 1280 }]) {
+    const crop = /crop=(\d+):(\d+):(\d+):(\d+)/.exec(editFilters(size, { ...wild, subject: { x: 0.85, y: 0.8, w: 0.15, h: 0.2 } }))!.slice(1).map(Number)
+    const [w, h, x, y] = crop
+    assert.ok(x + w <= size.width && y + h <= size.height, `crop fits ${size.width}x${size.height}`)
+    assert.ok(Math.abs(w / h - 16 / 9) < 0.02, "the crop is 16:9")
+  }
+})
+
+test("a browser recording without a duration (live WebM, like a QuantumLive class recording) is repaired and processed", async () => {
+  const h = await createHarness()
+  const dir = await mkdtemp(path.join(tmpdir(), "qlms-webm-test-"))
+  try {
+    const webm = path.join(dir, "class.webm")
+    await runProcess("ffmpeg", ["-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=10", "-t", "3", "-c:v", "libvpx", "-b:v", "300k", "-live", "1", "-f", "webm", webm])
+    assert.equal((await runProcess("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", webm])).trim(), "N/A", "the fixture has no duration, like MediaRecorder output")
+    await h.ctx.storage.put("videos/processor-fixture/class.webm", await readFile(webm), "video/webm")
+    const result = await processMedia(h.ctx.storage, { ...h.ctx.config, MEDIA_TEMP_BUDGET_BYTES: 32 * 1024 * 1024, MEDIA_JOB_TIMEOUT_SECONDS: 60, GEMINI_API_KEY: undefined },
+      "asset-webm", "videos/processor-fixture/class.webm", "attempt-one")
+    assert.ok(Math.abs(result.duration - 3) < 0.5, `duration ${result.duration}`)
+    assert.deepEqual(result.variants.map((v) => v.quality), ["720p", "480p"])
+  } finally { await h.close(); await rm(dir, { recursive: true, force: true }) }
+})

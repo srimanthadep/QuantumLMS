@@ -13,19 +13,13 @@ import { Input } from "./ui/input"
 import { Badge } from "./ui/badge"
 import { CustomSelect } from "./ui/select"
 import {
-  GraduationCap,
   UserPlus,
-  Receipt,
-  RotateCcw,
   ShieldAlert,
-  Calendar,
-  Clock,
 } from "lucide-react"
 import type {
   AdminCourse,
   AdminBatch,
   AdminTeacher,
-  AdminOrder,
   SecurityAuditLog,
 } from "../data/adminStore"
 import BatchFormDialog, { type BatchFormValues } from "../pages/admin/views/batches/BatchFormDialog"
@@ -211,87 +205,9 @@ export function ManualEnrolModal({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit">Complete Enrolment</Button>
+            <Button type="submit" disabled={submitting}>{submitting ? "Enrolling…" : "Complete Enrolment"}</Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function RefundConfirmDialog({
-  order,
-  isOpen,
-  onClose,
-  onConfirmRefund,
-}: {
-  order: AdminOrder | null
-  isOpen: boolean
-  onClose: () => void
-  onConfirmRefund: (orderId: string, reason: string) => Promise<void>
-}) {
-  const [reason, setReason] = useState("Customer requested cancellation before cohort start date")
-
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  if (!order) return null
-
-  const handleRefund = async () => {
-    if (pending) return
-    setPending(true); setError(null)
-    try { await onConfirmRefund(order.id, reason); onClose() }
-    catch (e) { setError((e as Error).message) }
-    finally { setPending(false) }
-  }
-
-  return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-danger-soft text-danger border border-danger/30">
-              <RotateCcw className="h-5 w-5" />
-            </div>
-            <div>
-              <DialogTitle>Confirm Refund</DialogTitle>
-              <DialogDescription>
-                Initiate gateway reversal for {order.orderNumber}
-              </DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
-
-        <div className="space-y-3 py-2 text-xs">
-          <div className="rounded-xl border border-border bg-surface-2 p-3 space-y-1.5">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Learner:</span>
-              <span className="font-semibold text-foreground">{order.studentName}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Course:</span>
-              <span className="font-medium text-foreground">{order.courseTitle}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Refund Amount:</span>
-              <span className="font-bold text-danger font-mono">₹{order.amount.toLocaleString("en-IN")}</span>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground">Refund Reason</label>
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} />
-          </div>
-        </div>
-
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={handleRefund} disabled={pending}>
-            Approve & Refund ₹{order.amount.toLocaleString("en-IN")}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

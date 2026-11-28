@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { Links } from "@/components/live/SessionScheduleForm"
 
-/** Zoom / Google Meet link inputs. Switching provider clears the links, as before. */
+/** QuantumLive (in-app, no links) or Zoom / Google Meet link inputs. Switching provider clears the links, as before. */
 export default function MeetingLinkFields({ value, onChange }: { value: Links; onChange: (v: Links) => void }) {
   const zoom = value.provider === "zoom_link"
   return (
@@ -14,10 +14,17 @@ export default function MeetingLinkFields({ value, onChange }: { value: Links; o
         value={value.provider}
         onChange={(provider) => onChange({ provider, join_url: "", host_url: "", passcode: "" })}
         options={[
+          { value: "own_stream" as Links["provider"], label: "QuantumLive" },
           { value: "zoom_link" as Links["provider"], label: "Zoom" },
           { value: "meet_link" as Links["provider"], label: "Google Meet" },
         ]}
       />
+      {value.provider === "own_stream" ? (
+        <p className="rounded-lg border border-primary-border bg-primary-soft/60 p-3 text-caption text-foreground">
+          <span className="font-semibold">Streams inside the app.</span> No meeting link needed: learners join from their schedule, and the teacher starts the class with Host.
+        </p>
+      ) : (
+      <>
       <Field label="Learner join link">
         <Input
           type="url"
@@ -35,6 +42,8 @@ export default function MeetingLinkFields({ value, onChange }: { value: Links; o
             <Input value={value.passcode} onChange={(e) => onChange({ ...value, passcode: e.target.value })} />
           </Field>
         </div>
+      )}
+      </>
       )}
     </div>
   )

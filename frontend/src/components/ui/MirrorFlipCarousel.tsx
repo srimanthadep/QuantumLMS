@@ -17,7 +17,6 @@ const RenderTarget = {
 // Paste into a Framer code component. Property controls included.
 import * as React from "react"
 import { useEffect, useRef, useState } from "react"
-const DEFAULT_IMAGES = [{"src":"https://images.unsplash.com/photo-1619896849560-f92c4330f1a6?auto=format&fit=crop&w=1200&q=80","alt":"A woman backlit by a low sun"},{"src":"https://images.unsplash.com/photo-1596999380413-92d171935be8?auto=format&fit=crop&w=1200&q=80","alt":"An orange umbrella on a beach under a clear sky"},{"src":"https://images.unsplash.com/photo-1760445529402-3accb85b4dfc?auto=format&fit=crop&w=1200&q=80","alt":"Wooden shelves striped with evening sun"},{"src":"https://images.unsplash.com/photo-1643804158865-df09560b2bcc?auto=format&fit=crop&w=1200&q=80","alt":"A film camera on a wooden table"}].map((image) => ({ image, offsetY: 0 }))
 
 // A row is { image, offsetY }; a bare image (lists saved before Y Offset existed) still reads.
 const imageOf = (v: any): string => (typeof v === "string" ? v : v && "image" in v ? imageOf(v.image) : v?.src || "")
@@ -621,7 +620,6 @@ function __OriginkitBase_MirrorFlipCarousel(props: any) {
             alt: typeof v === "object" ? v?.alt : undefined,
         }))
         .filter((f) => f.src || f.name)
-    const srcs = faces.map((f) => f.src)
     const fontFamily: string = props.font?.fontFamily || DEFAULT_FONT.fontFamily
     const fontWeight: any = props.font?.fontWeight || DEFAULT_FONT.fontWeight
     const bakeKey = faces.map((f) => `${f.src}@${f.offsetY}@${f.name || ""}@${f.company || ""}`).join("\n") + "|" + fontFamily + "|" + fontWeight

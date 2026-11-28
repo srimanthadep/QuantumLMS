@@ -1,8 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react"
 import {
   ArrowDown,
   ArrowUp,
+  BookOpenText,
   ChevronDown,
+  Code2,
+  Presentation,
   ChevronsUpDown,
   FileText,
   FlaskConical,
@@ -22,16 +25,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { CustomSelect } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import LessonPlayer from "@/pages/student/course/LessonPlayer"
 import type { ConfirmRequest } from "../shared/ConfirmDialog"
 import { PanelHeader, WorkspaceEmpty } from "./WorkspaceParts"
+import LessonContentDialog from "./LessonContentDialog"
+import LessonDialog from "./LessonDialog"
+import LessonContentStage from "@/components/lesson/LessonContentStage"
 import {
   formatRuntime,
-  LESSON_TYPE_OPTIONS,
   lessonHasPlayableVideo,
   toVideoEmbedUrl,
   type CourseModuleItem,
@@ -45,7 +48,6 @@ interface CourseCurriculumPanelProps {
   lessons: LessonRowItem[]
   /** Runs a content change, reloads the course and shows a toast. Resolves true on success. */
   mutate: (action: () => Promise<unknown>, message: string) => Promise<boolean>
-  onUploadVideo: (moduleId?: string) => void
   onConfirm: (request: ConfirmRequest) => void
   onToast: (msg: string) => void
 }
@@ -54,19 +56,20 @@ const TYPE_STYLE: Record<LessonType, { icon: typeof Video; tone: string; label: 
   video: { icon: Video, tone: "bg-primary-soft text-primary-text", label: "Video" },
   reading: { icon: FileText, tone: "bg-info-soft text-info", label: "Reading" },
   lab: { icon: FlaskConical, tone: "bg-warning-soft text-warning", label: "Lab" },
+  slides: { icon: Presentation, tone: "bg-secondary-soft text-secondary", label: "Slides" },
+  notes: { icon: BookOpenText, tone: "bg-success-soft text-success", label: "Notes" },
+  code: { icon: Code2, tone: "bg-primary-soft text-primary-text", label: "Coding exercise" },
 }
 
-interface LessonDraft {
-  title: string
-  type: LessonType
-  duration: string
-  summary: string
-}
+const CodeWorkspace = lazy(() => import("@/components/lesson/code/CodeWorkspace"))
 
-const EMPTY_LESSON: LessonDraft = { title: "", type: "video", duration: "15m", summary: "" }
+const CONTENT_TYPES: LessonType[] = ["slides", "notes", "code"]
+/** Whether a slides/notes/code lesson has what learners need. */
+const contentReady = (l: LessonRowItem) => (l.type === "code" ? Boolean(l.content?.has_exercise) : Boolean(l.content_key))
+
 
 /** Chapters and lessons: accordion list with reorder, edit, delete, upload and preview. */
-export default function CourseCurriculumPanel({ courseId, modules, lessons, mutate, onUploadVideo, onConfirm, onToast }: CourseCurriculumPanelProps) {
+export default function CourseCurriculumPanel({ courseId, modules, lessons, mutate, onConfirm, onToast }: CourseCurriculumPanelProps) {
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(modules.map((m) => m.id)))
   const [busyOrder, setBusyOrder] = useState(false)
 
@@ -78,10 +81,13 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
 
   // Lesson dialog: create inside a chapter, or edit an existing lesson.
   const [lessonTarget, setLessonTarget] = useState<{ moduleId: string; lesson?: LessonRowItem } | null>(null)
-  const [lessonDraft, setLessonDraft] = useState<LessonDraft>(EMPTY_LESSON)
-  const [savingLesson, setSavingLesson] = useState(false)
 
   const [preview, setPreview] = useState<{ lesson: LessonRowItem; moduleTitle: string } | null>(null)
+  const [contentLessonId, setContentLessonId] = useState<string | null>(null)
+  const [tryExercise, setTryExercise] = useState<{ lessonId: string; title: string; statement: string; starter: string } | null>(null)
+  // Follows the reloaded course, so the dialog sees a freshly uploaded file.
+  const contentLesson = lessons.find((l) => l.id === contentLessonId) ?? null
+  const setContentLesson = (l: LessonRowItem | null) => setContentLessonId(l?.id ?? null)
 
   // Newly added chapters open automatically; ones the admin collapsed stay collapsed.
   const [seen] = useState(() => new Set(modules.map((m) => m.id)))
@@ -150,34 +156,10 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
     })
 
   const openNewLesson = (moduleId: string) => {
-    setLessonDraft(EMPTY_LESSON)
     setLessonTarget({ moduleId })
     setOpenIds((prev) => new Set(prev).add(moduleId))
   }
-  const openEditLesson = (lesson: LessonRowItem) => {
-    setLessonDraft({ title: lesson.title, type: lesson.type, duration: lesson.duration || `${lesson.minutes || 15}m`, summary: lesson.summary || "" })
-    setLessonTarget({ moduleId: lesson.module_id, lesson })
-  }
-  const saveLesson = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!lessonTarget || !lessonDraft.title.trim()) return
-    setSavingLesson(true)
-    const body = {
-      title: lessonDraft.title.trim(),
-      type: lessonDraft.type,
-      duration: lessonDraft.duration,
-      minutes: parseInt(lessonDraft.duration, 10) || 15,
-      summary: lessonDraft.summary.trim(),
-    }
-    const ok = lessonTarget.lesson
-      ? await mutate(() => api.patch(`/admin/courses/${courseId}/lessons/${lessonTarget.lesson!.id}`, body), "Lesson saved. Learner progress is kept.")
-      : await mutate(
-          () => api.post(`/admin/courses/${courseId}/lessons`, { moduleId: lessonTarget.moduleId, ...body }),
-          lessonDraft.type === "video" ? "Lesson added. Upload a video to attach to it." : "Lesson added.",
-        )
-    setSavingLesson(false)
-    if (ok) setLessonTarget(null)
-  }
+  const openEditLesson = (lesson: LessonRowItem) => setLessonTarget({ moduleId: lesson.module_id, lesson })
   const deleteLesson = (l: LessonRowItem) =>
     onConfirm({
       title: `Remove "${l.title}"?`,
@@ -187,16 +169,21 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
     })
 
   const openLesson = (l: LessonRowItem, moduleTitle: string) => {
+    if (CONTENT_TYPES.includes(l.type)) {
+      // Ready content opens as learners see it; otherwise straight to uploading or writing it.
+      if (contentReady(l)) setPreview({ lesson: l, moduleTitle })
+      else setContentLesson(l)
+      return
+    }
     if (lessonHasPlayableVideo(l)) {
       setPreview({ lesson: l, moduleTitle })
       return
     }
-    if (l.type === "video") onToast("No processed video is attached yet. Use Upload video to add one.")
+    if (l.type === "video") onToast("No processed video is attached yet. Edit the lesson to add one.")
     openEditLesson(l)
   }
 
   const chapterIsNew = chapterTarget === "new"
-  const editingLesson = lessonTarget?.lesson
 
   return (
     <div className="space-y-4">
@@ -209,18 +196,12 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
         <Button size="sm" variant="outline" leftIcon={<Plus aria-hidden="true" />} onClick={openNewChapter}>
           Add chapter
         </Button>
-        <Button size="sm" leftIcon={<Upload aria-hidden="true" />} onClick={() => onUploadVideo()}>
-          Upload video
-        </Button>
       </PanelHeader>
 
       {modules.length === 0 ? (
-        <WorkspaceEmpty icon={Layers} title="No chapters yet" description="Add a chapter to group lessons, or upload a video lecture to start one.">
+        <WorkspaceEmpty icon={Layers} title="No chapters yet" description="Add a chapter, then add lessons to it.">
           <Button size="sm" variant="outline" leftIcon={<Plus aria-hidden="true" />} onClick={openNewChapter}>
             Add chapter
-          </Button>
-          <Button size="sm" leftIcon={<Upload aria-hidden="true" />} onClick={() => onUploadVideo()}>
-            Upload video
           </Button>
         </WorkspaceEmpty>
       ) : (
@@ -278,9 +259,6 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
                           <DropdownMenuItem onSelect={() => openNewLesson(m.id)}>
                             <Plus className="h-4 w-4" aria-hidden="true" /> Add lesson
                           </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => onUploadVideo(m.id)}>
-                            <Upload className="h-4 w-4" aria-hidden="true" /> Upload video here
-                          </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => openEditChapter(m)}>
                             <Pencil className="h-4 w-4" aria-hidden="true" /> Rename chapter
                           </DropdownMenuItem>
@@ -308,9 +286,6 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
                             <Button size="sm" variant="outline" leftIcon={<Plus aria-hidden="true" />} onClick={() => openNewLesson(m.id)}>
                               Add lesson
                             </Button>
-                            <Button size="sm" variant="outline" leftIcon={<Upload aria-hidden="true" />} onClick={() => onUploadVideo(m.id)}>
-                              Upload video
-                            </Button>
                           </div>
                         </div>
                       ) : (
@@ -337,9 +312,14 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
                                   <span className="min-w-0 flex-1">
                                     <span className="block truncate text-sm font-medium text-foreground group-hover:text-primary-text">{l.title}</span>
                                     <span className="block text-caption text-muted-foreground">
-                                      {style.label} · {l.duration || `${l.minutes}m`}
+                                      {[style.label, l.duration || (l.type === "video" ? "waiting for its video" : null)].filter(Boolean).join(" · ")}
                                     </span>
                                   </span>
+                                  {CONTENT_TYPES.includes(l.type) && (
+                                    <Badge tone={contentReady(l) ? "success" : "warning"} size="sm" dot={contentReady(l)} className="hidden shrink-0 sm:inline-flex">
+                                      {contentReady(l) ? (l.type === "code" ? "Exercise ready" : "Uploaded") : l.type === "code" ? "No exercise yet" : "No file yet"}
+                                    </Badge>
+                                  )}
                                   {l.type === "video" &&
                                     (playable ? (
                                       <Badge tone="success" size="sm" dot className="hidden shrink-0 sm:inline-flex">
@@ -364,6 +344,11 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
                                   >
                                     <ArrowDown aria-hidden="true" />
                                   </Button>
+                                  {CONTENT_TYPES.includes(l.type) && (
+                                    <Button size="icon-sm" variant="ghost" aria-label={`${l.type === "code" ? "Edit the exercise for" : "Upload content for"} ${l.title}`} onClick={() => setContentLesson(l)}>
+                                      <Upload aria-hidden="true" />
+                                    </Button>
+                                  )}
                                   <Button size="icon-sm" variant="ghost" aria-label={`Edit ${l.title}`} onClick={() => openEditLesson(l)}>
                                     <Pencil aria-hidden="true" />
                                   </Button>
@@ -422,46 +407,55 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
         </DialogContent>
       </Dialog>
 
-      {/* Lesson create / edit */}
-      <Dialog open={!!lessonTarget} onOpenChange={(o) => !o && !savingLesson && setLessonTarget(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{editingLesson ? "Edit lesson" : "Add lesson"}</DialogTitle>
-            <DialogDescription>
-              {lessonTarget ? `In ${modules.find((m) => m.id === lessonTarget.moduleId)?.title ?? "this chapter"}` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={saveLesson} className="space-y-4 py-1">
-            <Field label="Lesson title" required>
-              <Input autoFocus required value={lessonDraft.title} onChange={(e) => setLessonDraft((d) => ({ ...d, title: e.target.value }))} placeholder="e.g. Graph state checkpoints" />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Type">
-                <CustomSelect value={lessonDraft.type} onChange={(v) => setLessonDraft((d) => ({ ...d, type: v as LessonType }))} options={LESSON_TYPE_OPTIONS} />
-              </Field>
-              <Field label="Duration">
-                <Input value={lessonDraft.duration} onChange={(e) => setLessonDraft((d) => ({ ...d, duration: e.target.value }))} placeholder="e.g. 25m" />
-              </Field>
-            </div>
-            <Field label="Summary" hint={lessonDraft.type === "video" ? "Attach the video itself with Upload video once it is processed." : undefined}>
-              <Textarea rows={3} value={lessonDraft.summary} onChange={(e) => setLessonDraft((d) => ({ ...d, summary: e.target.value }))} placeholder="What learners will cover in this lesson" />
-            </Field>
-            <DialogFooter className="pt-1">
-              <Button type="button" variant="outline" onClick={() => setLessonTarget(null)} disabled={savingLesson}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={savingLesson} disabled={!lessonDraft.title.trim()}>
-                {editingLesson ? "Save lesson" : "Add lesson"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <LessonDialog
+        courseId={courseId}
+        target={lessonTarget}
+        moduleTitle={modules.find((m) => m.id === lessonTarget?.moduleId)?.title ?? "this chapter"}
+        onClose={() => setLessonTarget(null)}
+        mutate={mutate}
+        onEditExercise={(l) => {
+          setLessonTarget(null)
+          setContentLesson(l)
+        }}
+      />
+
+      <LessonContentDialog courseId={courseId} lesson={contentLesson} onClose={() => setContentLesson(null)} mutate={mutate} />
+      {tryExercise && (
+        <Suspense fallback={null}>
+          <CodeWorkspace {...tryExercise} submissions={[]} canSubmit={false} onClose={() => setTryExercise(null)} onSubmitted={() => {}} />
+        </Suspense>
+      )}
 
       {/* Video preview */}
       <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
-        <DialogContent className="max-w-4xl gap-0 overflow-hidden p-0">
-          {preview &&
+        <DialogContent className={cn("gap-0 overflow-hidden p-0", preview && CONTENT_TYPES.includes(preview.lesson.type) ? "max-h-[92dvh] max-w-5xl overflow-y-auto" : "max-w-4xl")}>
+          {preview && CONTENT_TYPES.includes(preview.lesson.type) && (
+            <>
+              <div className="flex items-center gap-3 border-b border-border bg-surface-2/60 px-5 py-3.5 pr-12">
+                <div className="min-w-0 flex-1">
+                  <DialogTitle className="truncate text-base">{preview.lesson.title}</DialogTitle>
+                  <DialogDescription className="truncate text-caption">Learner preview · {preview.moduleTitle}</DialogDescription>
+                </div>
+                <Button size="sm" variant="outline" leftIcon={<Upload aria-hidden="true" />} onClick={() => { setContentLesson(preview.lesson); setPreview(null) }}>
+                  {preview.lesson.type === "code" ? "Edit exercise" : "Replace file"}
+                </Button>
+              </div>
+              <div className="p-4">
+                <LessonContentStage
+                  lesson={preview.lesson}
+                  moduleTitle={preview.moduleTitle}
+                  completed={false}
+                  onComplete={() => {}}
+                  canSubmit={false}
+                  onOpenWorkspace={(exercise) => {
+                    setPreview(null)
+                    setTryExercise(exercise)
+                  }}
+                />
+              </div>
+            </>
+          )}
+          {preview && !CONTENT_TYPES.includes(preview.lesson.type) &&
             (() => {
               const { lesson, moduleTitle } = preview
               const embedUrl = toVideoEmbedUrl(lesson.video_url)

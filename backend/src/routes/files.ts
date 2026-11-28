@@ -1,4 +1,3 @@
-import { createReadStream } from "node:fs"
 import path from "node:path"
 import type { FastifyInstance } from "fastify"
 import type { AppContext } from "../context.js"
@@ -7,7 +6,6 @@ import { authenticate, me } from "../http.js"
 import { authorizeMediaKey, mediaKey, signedMedia } from "../storage/protected.js"
 import { eq } from "drizzle-orm"
 import { upload_intents } from "../db/schema.js"
-import { BUCKETS } from "../storage/storage.js"
 
 const TYPES: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
@@ -16,6 +14,15 @@ const TYPES: Record<string, string> = {
 }
 
 export async function fileRoutes(app: FastifyInstance, ctx: AppContext) {
+  // Course covers (AI drawings and stills from course videos): public like the catalog they appear in.
+  app.get<{ Params: { "*": string } }>("/api/files/covers/*", async (req, reply) => {
+    const key = `covers/${req.params["*"]}`
+    if (key.includes("..") || !/^covers\/[\w-]+\.(svg|jpg)$/.test(key) || !(await ctx.storage.head(key))) throw notFound("Cover not found.")
+    const url = await ctx.storage.createDownloadUrl(key, { expiresInSeconds: 3600 })
+    reply.header("Cache-Control", "public, max-age=3000")
+    return reply.redirect(url, 302)
+  })
+
   // Profile photos: a stable path that redirects to a short-lived link, so <img> tags need no token.
   app.get<{ Params: { "*": string } }>("/api/files/avatars/*", async (req, reply) => {
     const key = `avatars/${req.params["*"]}`

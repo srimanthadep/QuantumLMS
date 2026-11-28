@@ -1,6 +1,6 @@
 import { admit, cancelRegistration, lockBatch, availableSeats } from "../../learning/admission.js"
 import { setBatchPrice } from "../../learning/batch-offer.js"
-import { batch_registrations, seat_reservations } from "../../db/schema.js"
+import { batch_registrations } from "../../db/schema.js"
 import { asc, eq, inArray, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
@@ -12,7 +12,6 @@ import {
   cohort_batches,
   course_offers,
   courses,
-  enrollments,
   profiles,
   roll_number_seq,
   users,
@@ -247,26 +246,6 @@ export async function seedBatchesDefaults(dbOrTx: Db | Tx, { force = false } = {
       target: app_state.key,
       set: { value: true, updated_at: new Date() },
     })
-}
-
-let batchesSeedInFlight: Promise<void> | null = null
-
-export async function ensureBatchesSeeded(db: Db) {
-  const [marker] = await db
-    .select({ key: app_state.key })
-    .from(app_state)
-    .where(eq(app_state.key, BATCHES_INITIALIZED_KEY))
-    .limit(1)
-  if (marker) return
-
-  if (!batchesSeedInFlight) {
-    batchesSeedInFlight = db
-      .transaction((tx: Tx) => seedBatchesDefaults(tx, { force: false }))
-      .finally(() => {
-        batchesSeedInFlight = null
-      })
-  }
-  await batchesSeedInFlight
 }
 
 export async function findOrCreateStudentInTx(

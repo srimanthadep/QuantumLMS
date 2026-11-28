@@ -490,6 +490,8 @@ export function PlacementStoryFormDialog({
   const [highlight, setHighlight] = useState("")
   const [head, setHead] = useState("")
   const [quote, setQuote] = useState("")
+  const [image, setImage] = useState("")
+  const [video, setVideo] = useState("")
   const [themeId, setThemeId] = useState<string>(STORY_THEMES[0].id)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -506,6 +508,8 @@ export function PlacementStoryFormDialog({
       setHighlight(initialStory.highlight)
       setHead(initialStory.head)
       setQuote(initialStory.quote)
+      setImage(initialStory.image ?? "")
+      setVideo(initialStory.video ?? "")
       const matched = STORY_THEMES.find((t) => t.accent.toLowerCase() === initialStory.accent.toLowerCase())
       setThemeId(matched?.id ?? STORY_THEMES[0].id)
     } else {
@@ -517,6 +521,8 @@ export function PlacementStoryFormDialog({
       setHighlight("Featured Breakthrough")
       setHead("")
       setQuote("")
+      setImage("")
+      setVideo("")
       setThemeId(STORY_THEMES[0].id)
     }
   }, [open, initialStory])
@@ -530,6 +536,8 @@ export function PlacementStoryFormDialog({
     if (role.trim().length < 2) return setError("Role must be at least 2 characters.")
     if (head.trim().length < 3) return setError("Headline must be at least 3 characters.")
     if (quote.trim().length < 5) return setError("Story quote must be at least 5 characters.")
+    if (!isValidAssetOrUrl(image)) return setError("Photo URL must start with '/' or 'http(s)://'.")
+    if (!isValidAssetOrUrl(video)) return setError("Video URL must start with '/' or 'http(s)://'.")
 
     const resolvedFirst = (firstName.trim() || fullName.trim().split(/\s+/)[0] || fullName.trim()).slice(0, 60)
 
@@ -549,6 +557,8 @@ export function PlacementStoryFormDialog({
         glow: selectedTheme.glow,
         kickerClass: selectedTheme.kickerClass,
         avatarBg: selectedTheme.avatarBg,
+        image: image.trim(),
+        video: video.trim(),
       })
       onOpenChange(false)
     } catch (err) {
@@ -646,6 +656,18 @@ export function PlacementStoryFormDialog({
               required
             />
           </FormField>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <FormField label="Portrait Photo URL" hint="A tall photo works best (about 3:4)">
+              <Input value={image} onChange={(e) => setImage(e.target.value)} placeholder="https://…/photo.jpg" />
+            </FormField>
+            <FormField label="Story Video URL" hint="YouTube link or a .mp4 file">
+              <Input value={video} onChange={(e) => setVideo(e.target.value)} placeholder="https://youtube.com/shorts/…" />
+            </FormField>
+            {isValidAssetOrUrl(image) && image.trim() && (
+              <img src={image.trim()} alt="Photo preview" className="h-16 w-12 rounded-md border border-border object-cover" />
+            )}
+          </div>
 
           <FormField label="Card Color Theme">
             <div className="flex flex-wrap gap-2 pt-0.5">

@@ -26,22 +26,10 @@ export const transition = {
   slow: { duration: duration.slow, ease: ease.out } as Transition,
 }
 
-export const fadeIn: Variants = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: transition.base },
-  exit: { opacity: 0, transition: transition.fast },
-}
-
 export const fadeUp: Variants = {
   hidden: { opacity: 0, y: 8 },
   show: { opacity: 1, y: 0, transition: transition.base },
   exit: { opacity: 0, y: -4, transition: transition.fast },
-}
-
-export const scaleIn: Variants = {
-  hidden: { opacity: 0, scale: 0.96 },
-  show: { opacity: 1, scale: 1, transition: transition.base },
-  exit: { opacity: 0, scale: 0.98, transition: transition.fast },
 }
 
 export function staggerContainer(stagger = 0.04, delayChildren = 0): Variants {

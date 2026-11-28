@@ -1,5 +1,16 @@
-import { BotAvatar } from "bot-avatars"
+import { lazy, Suspense, type ComponentProps } from "react"
 import { Tooltip } from "@/components/ui/tooltip"
+
+const Bot = lazy(() => import("bot-avatars").then((m) => ({ default: m.BotAvatar })))
+
+/** The Clover bot, loaded on its own after the page so it stays out of the first download. */
+export function BotAvatar(props: ComponentProps<typeof Bot>) {
+  return (
+    <Suspense fallback={<span aria-hidden="true" className="block rounded-full bg-primary/15" style={{ width: props.size, height: props.size }} />}>
+      <Bot {...props} />
+    </Suspense>
+  )
+}
 
 interface CloverAssistantButtonProps {
   onOpen: () => void

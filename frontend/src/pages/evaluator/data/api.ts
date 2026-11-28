@@ -14,8 +14,8 @@ import type {
 
 /** Calls to /api/evaluator. Errors arrive as ApiError with a message that can be shown as is. */
 
-export const loadQueue = () => api.get<QueueData>("/evaluator/queue", "The queue couldn't be loaded.")
-export const loadReevaluations = () => api.get<ReevaluationItem[]>("/evaluator/reevaluations", "Re-evaluation requests couldn't be loaded.")
+export const loadQueue = () => api.get<QueueData>("/evaluator/queue", { bypassCache: true, fallback: "The queue couldn't be loaded." })
+export const loadReevaluations = () => api.get<ReevaluationItem[]>("/evaluator/reevaluations", { bypassCache: true, fallback: "Re-evaluation requests couldn't be loaded." })
 export const loadProfile = () => api.get<EvaluatorProfile>("/evaluator/profile", "Your evaluator profile couldn't be loaded.")
 export const loadReports = () => api.get<Reports>("/evaluator/reports", "Reports couldn't be loaded.")
 export const loadWorkspace = (id: string) => api.get<Workspace>(`/evaluator/submissions/${id}`, "This submission couldn't be opened.")

@@ -155,6 +155,41 @@
       "when": 1795685607060,
       "tag": "0021_job_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795762843618,
+      "tag": "0022_lesson_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795773572742,
+      "tag": "0023_lesson_video_durations",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795779391146,
+      "tag": "0024_placement_story_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795842500137,
+      "tag": "0025_media_poster",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795846744911,
+      "tag": "0026_live_presence",
+      "breakpoints": true
     }
   ]
 }

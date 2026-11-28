@@ -17,6 +17,7 @@ import {
   Textarea,
   type BadgeTone,
 } from "@/components/ui"
+import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { spring, transition } from "@/lib/motion"
 import type { StudentModuleSubmission } from "@/types"
@@ -127,15 +128,27 @@ export default function GradingSheet({ open, onOpenChange, assignmentId }: Gradi
     }
   }
 
-  const draft = () => {
-    if (!selected) return
+  // Drafts feedback with the AI from the score and the teacher's notes; falls back to a template if the AI is unavailable.
+  const draft = async () => {
+    if (!selected || !assignment) return
     setDrafting(true)
     const n = Number(score)
-    const pct = score.trim() !== "" && Number.isFinite(n) ? (n / max) * 100 : 80
-    setTimeout(() => {
-      setFeedback(suggestFeedback(firstName(selected.studentName), pct))
+    const hasScore = score.trim() !== "" && Number.isFinite(n)
+    try {
+      const { feedback: text } = await api.post<{ feedback: string }>("/ai/feedback-draft", {
+        assessment: assignment.title,
+        learner: selected.studentName,
+        ...(hasScore ? { score: n, maxScore: max } : {}),
+        work: selected.submittedFile ? `Submitted file: ${selected.submittedFile}` : "",
+        current: feedback,
+      })
+      setFeedback(text)
+    } catch (e) {
+      setFeedback(suggestFeedback(firstName(selected.studentName), hasScore ? (n / max) * 100 : 80))
+      notify(`AI draft unavailable, used a template instead. ${e instanceof Error ? e.message : ""}`.trim())
+    } finally {
       setDrafting(false)
-    }, 650)
+    }
   }
 
   const nudge = (ids: string[]) => {
@@ -344,7 +357,7 @@ export default function GradingSheet({ open, onOpenChange, assignmentId }: Gradi
                       <Field
                         label="Feedback"
                         aside={
-                          <Button size="sm" variant="ghost" loading={drafting} leftIcon={<Sparkles aria-hidden="true" />} onClick={draft}>
+                          <Button size="sm" variant="ghost" loading={drafting} leftIcon={<Sparkles aria-hidden="true" />} onClick={() => void draft()}>
                             Suggest feedback
                           </Button>
                         }

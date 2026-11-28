@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
@@ -86,10 +86,23 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
     // Only Support, Admin, and Super Admin can access the support desk endpoints
     scope.addHook("preHandler", authenticate(ctx, ["Support", "Admin", "Super Admin"]))
 
-    // List all tickets with joined student profiles & replies
+    // Student picker for staff-created tickets: up to 20 students whose name or email contains q.
+    scope.get("/api/support/students", async (req) => {
+      const { q } = parse(z.object({ q: z.string().trim().max(120).default("") }), req.query)
+      const like = `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`
+      const students = await db
+        .select({ id: users.id, full_name: users.full_name, email: users.email })
+        .from(users)
+        .innerJoin(profiles, eq(profiles.id, users.id))
+        .where(and(eq(users.role, "Student"), sql`${users.disabled_at} is null`, sql`(lower(${users.full_name}) like ${like} or lower(${users.email}) like ${like})`))
+        .orderBy(asc(users.full_name))
+        .limit(20)
+      return { students }
+    })
+
+    // The 200 newest tickets with joined student profiles & replies
     scope.get("/api/support/tickets", async () => {
-      const [rowsRes, allReplies] = await Promise.all([
-        db.execute(sql`
+      const rowsRes = await db.execute(sql`
           select
             t.id, t.student_id, t.category, t.subject, t.description, t.priority, t.status,
             t.attachment_name, t.attachment_size, t.attachment_path, t.resolution_notes,
@@ -102,10 +115,10 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
           join lms.users u on u.id = t.student_id
           left join lms.profiles p on p.id = t.student_id
           order by t.created_at desc
-        `),
-        db.select().from(ticket_replies).orderBy(asc(ticket_replies.created_at)),
-      ])
+          limit 200
+        `)
       const rows = rowsRes.rows as any[]
+      const allReplies = await db.select().from(ticket_replies).where(inArray(ticket_replies.ticket_id, rows.map((r) => String(r.id)))).orderBy(asc(ticket_replies.created_at))
 
       const repliesByTicket = new Map<string, typeof allReplies>()
       for (const reply of allReplies) {
@@ -149,7 +162,7 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
       return loadTicketWithDetails(db, req.params.id)
     })
 
-    // Update ticket status, priority, resolution notes, and last update by
+    // Update ticket status, priority and resolution notes; the updater is always the signed-in user.
     scope.patch<{ Params: { id: string } }>("/api/support/tickets/:id", async (req) => {
       const u = me(req)
       const cleanId = req.params.id.replace(/^#/, "").trim()
@@ -158,7 +171,6 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
           status: z.enum(["Open", "In Progress", "Resolved", "Closed"]).optional(),
           priority: z.enum(["Low", "Medium", "High", "Urgent"]).optional(),
           resolution_notes: z.string().max(5000).nullable().optional(),
-          last_update_by: z.string().max(120).nullable().optional(),
         }),
         req.body,
       )
@@ -174,7 +186,7 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
         const nextStatus = b.status ?? t.status
         const nextPriority = b.priority ?? t.priority
         const nextNotes = b.resolution_notes !== undefined ? b.resolution_notes : t.resolution_notes
-        const nextUpdater = b.last_update_by ?? u.full_name
+        const nextUpdater = u.full_name
         const now = new Date()
 
         await tx
@@ -283,7 +295,7 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
           text: reply.content,
           sender: "agent",
           senderName: u.full_name,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          time: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: ctx.config.CAMPUS_TZ }),
         }, {
           id: u.id,
           name: u.full_name,
@@ -299,7 +311,7 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
       const u = me(req)
       const b = parse(
         z.object({
-          student_id: z.string().uuid().optional(),
+          student_id: z.uuid("Choose the student this ticket is for."),
           category: z.string().trim().max(80).default("Other"),
           subject: z.string().trim().min(8, "Summarise the issue in at least 8 characters.").max(200),
           description: z.string().trim().min(20, "Describe what happened in at least 20 characters.").max(5000),
@@ -312,15 +324,14 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
       )
 
       return db.transaction(async (tx) => {
-        let studentId = b.student_id
-        if (!studentId) {
-          const [defaultStudent] = await tx
-            .select({ id: profiles.id })
-            .from(profiles)
-            .limit(1)
-          if (!defaultStudent) throw notFound("No student profile found to assign ticket to.")
-          studentId = defaultStudent.id
-        }
+        const studentId = b.student_id
+        const [student] = await tx
+          .select({ id: profiles.id })
+          .from(profiles)
+          .innerJoin(users, eq(users.id, profiles.id))
+          .where(and(eq(profiles.id, studentId), eq(users.role, "Student")))
+          .limit(1)
+        if (!student) throw notFound("Student not found.")
 
         const [{ n }] = (
           await tx.execute(sql`select nextval(${sql.raw(`'lms.${ticket_number_seq.seqName}'`)}) as n`)
@@ -342,7 +353,7 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
           })
           .returning()
 
-        const [firstReply] = await tx
+        await tx
           .insert(ticket_replies)
           .values({
             ticket_id: ticket.id,

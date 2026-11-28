@@ -29,6 +29,29 @@ export interface PlacementStoriesAdminControls {
   onDelete: (story: PlacementStory) => void
 }
 
+/** The id from a YouTube watch, share, shorts or embed link. */
+function youTubeId(url: string) {
+  const m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/i.exec(url)
+  return m?.[1] ?? null
+}
+
+/** Plays a story's video: YouTube in its own player, anything else as a video file. */
+function StoryVideo({ url, title, onEnded }: { url: string; title: string; onEnded: () => void }) {
+  const id = youTubeId(url)
+  if (id) {
+    return (
+      <iframe
+        title={title}
+        src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+        allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+        allowFullScreen
+        className="absolute inset-0 h-full w-full border-0 bg-black"
+      />
+    )
+  }
+  return <video src={url} title={title} autoPlay playsInline controls onEnded={onEnded} className="absolute inset-0 h-full w-full bg-black object-cover" />
+}
+
 interface PlacementStoriesProps {
   onNavigate?: (page: StudentNavPage, courseId?: string) => void
   className?: string
@@ -68,7 +91,7 @@ export default function PlacementStories({ onNavigate, className, adminControls 
   const handleScroll = (direction: "left" | "right") => {
     const el = scrollerRef.current
     if (!el) return
-    const cardStep = 260 // card width (244) + gap (16)
+    const cardStep = 216 // card width (200) + gap (16)
     const delta = direction === "left" ? -cardStep * 2 : cardStep * 2
     el.scrollBy({ left: delta, behavior: "smooth" })
   }
@@ -83,7 +106,7 @@ export default function PlacementStories({ onNavigate, className, adminControls 
       if (el.scrollLeft >= maxScroll - 10) {
         el.scrollTo({ left: 0, behavior: "smooth" })
       } else {
-        el.scrollBy({ left: 260, behavior: "smooth" })
+        el.scrollBy({ left: 216, behavior: "smooth" })
       }
     }, 5000)
 
@@ -92,7 +115,7 @@ export default function PlacementStories({ onNavigate, className, adminControls 
 
   // Modal story autoplay pace (6 seconds per story, driven by a single timeout + CSS animation)
   useEffect(() => {
-    if (activeStoryIndex === null || isStoryModalPaused || stories.length === 0) return
+    if (activeStoryIndex === null || isStoryModalPaused || stories.length === 0 || stories[activeStoryIndex]?.video) return
 
     const timer = setTimeout(() => {
       setActiveStoryIndex((curr) => {
@@ -102,7 +125,7 @@ export default function PlacementStories({ onNavigate, className, adminControls 
     }, 6000)
 
     return () => clearTimeout(timer)
-  }, [activeStoryIndex, isStoryModalPaused, stories.length])
+  }, [activeStoryIndex, isStoryModalPaused, stories])
 
   // Clamp or close modal if stories list shrinks while open
   useEffect(() => {
@@ -247,80 +270,50 @@ export default function PlacementStories({ onNavigate, className, adminControls 
             <button
               type="button"
               onClick={() => openStory(idx)}
-              aria-label={`${story.fullName} at ${story.company}`}
-              className="group relative flex h-[324px] w-[248px] flex-none cursor-pointer flex-col justify-between overflow-hidden rounded-[20px] border border-white/[0.12] p-5 text-left select-none shadow-[0_12px_28px_-10px_rgba(3,10,28,0.45)] transition-all duration-300 hover:-translate-y-1.5 hover:border-white/25 hover:shadow-[0_22px_40px_-14px_rgba(3,10,28,0.65)] focus-visible:outline-3 focus-visible:outline-[#6aa7ff] active:scale-[0.985]"
-              style={{
-                background: `radial-gradient(120% 80% at 92% 4%, ${story.glow} 0%, transparent 62%), linear-gradient(175deg, #0F182D 0%, #070C18 100%)`,
-              }}
+              aria-label={`${story.fullName} at ${story.company}${story.video ? ", play story video" : ""}`}
+              className="group relative flex h-[300px] w-[200px] flex-none cursor-pointer flex-col justify-end overflow-hidden rounded-2xl text-left select-none shadow-[0_10px_26px_-12px_rgba(3,10,28,0.55)] ring-1 ring-black/5 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_20px_36px_-14px_rgba(3,10,28,0.6)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              style={{ background: `linear-gradient(165deg, ${story.accent} 0%, #0B1222 78%)` }}
             >
-              {/* Subtle top edge specular shine & ambient editorial watermark */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
-              />
-              <Quote
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-2 top-11 h-24 w-24 rotate-180 text-white/[0.035] transition-transform duration-500 group-hover:scale-105"
-              />
-
-              {/* Top Meta: Crisp Non-Wrapping Company & Package Pills */}
-              <div className="relative z-10 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-1 text-[11px] font-semibold text-white/95 backdrop-blur-md">
-                    <Briefcase className="h-3 w-3 shrink-0 text-white/70" />
-                    <span className="truncate">{story.company}</span>
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-300/25 bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold tracking-tight text-amber-200 backdrop-blur-xs">
-                    <Trophy className="h-3 w-3 shrink-0 text-amber-300" />
-                    {story.package}
-                  </span>
-                </div>
-
-                <div className="space-y-1.5 pt-0.5">
-                  <p className={cn("text-[10px] font-bold uppercase tracking-[0.14em]", story.kickerClass)}>
-                    {story.highlight}
-                  </p>
-                  <h3 className="line-clamp-3 text-[15.5px] font-bold leading-[1.32] tracking-[-0.01em] text-white">
-                    {story.head}
-                  </h3>
-                </div>
-              </div>
-
-              {/* Editorial Quote Excerpt */}
-              <div className="relative z-10 my-auto py-1">
-                <p className="line-clamp-3 border-l-2 border-white/20 pl-2.5 text-[12px] leading-relaxed text-slate-300/90">
-                  “{story.quote}”
-                </p>
-              </div>
-
-              {/* Bottom Footer: Gradient Monogram Avatar + Name/Role + Glass Play Pill */}
-              <div className="relative z-10 flex items-center justify-between gap-2 border-t border-white/[0.1] pt-3.5">
-                <div className="flex min-w-0 items-center gap-2.5">
+              {story.image ? (
+                <img
+                  src={story.image}
+                  alt=""
+                  loading="lazy"
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                />
+              ) : (
+                // No photo yet: a poster built from the story itself.
+                <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center px-4 pt-12 text-center">
                   <div
-                    className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-xs font-bold text-white ring-1 ring-white/25 shadow-sm",
-                      story.avatarBg
-                    )}
-                  >
+                    className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:radial-gradient(white_1px,transparent_1px)] [background-size:14px_14px]"
+                  />
+                  <div className={cn("relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br text-2xl font-bold text-white ring-4 ring-white/25 shadow-lg", story.avatarBg)}>
                     {initials}
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold leading-tight text-white">
-                      {story.fullName}
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] leading-tight text-slate-400">
-                      {story.role}
-                    </p>
-                  </div>
+                  <p className="relative mt-4 line-clamp-3 text-[15px] font-bold leading-snug text-white">{story.head}</p>
                 </div>
+              )}
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/25" />
 
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/95 text-[#081022] shadow-sm transition-all duration-200 group-hover:scale-110 group-hover:bg-white group-hover:shadow-[0_0_16px_rgba(255,255,255,0.35)]">
-                  <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+              {story.package && (
+                <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/35 px-2 py-0.5 text-[11px] font-semibold text-white ring-1 ring-white/20 backdrop-blur-md">
+                  <Trophy className="h-3 w-3 text-amber-300" aria-hidden="true" />
+                  {story.package}
+                </span>
+              )}
+
+              <div className="relative z-10 flex items-end justify-between gap-2 p-3.5">
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-bold leading-tight text-white">{story.firstName || story.fullName}</p>
+                  <p className="mt-0.5 truncate text-[13px] text-white/75">@{story.company}</p>
                 </div>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white ring-1 ring-white/40 backdrop-blur-md transition-all duration-200 group-hover:scale-110 group-hover:bg-white group-hover:text-[#0B1222]">
+                  <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                </span>
               </div>
             </button>
             {adminControls && (
-              <div className="absolute right-3 bottom-[74px] z-20 flex items-center gap-1 rounded-full border border-white/20 bg-black/70 p-1 backdrop-blur-md">
+              <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded-full border border-white/20 bg-black/70 p-1 backdrop-blur-md">
                 <button
                   type="button"
                   aria-label={`Edit ${story.fullName}`}
@@ -382,7 +375,9 @@ export default function PlacementStories({ onNavigate, className, adminControls 
                           key={idx === activeStoryIndex ? `active-${activeStoryIndex}` : `seg-${idx}`}
                           className="h-full bg-white rounded-full origin-left"
                           style={
-                            idx === activeStoryIndex
+                            idx === activeStoryIndex && activeStory.video
+                              ? { width: "100%" }
+                              : idx === activeStoryIndex
                               ? {
                                   width: "100%",
                                   animation: "storyBarFill 6000ms linear forwards",
@@ -396,6 +391,20 @@ export default function PlacementStories({ onNavigate, className, adminControls 
                       </div>
                     ))}
                   </div>
+
+                  {activeStory.video ? (
+                    <StoryVideo
+                      key={activeStory.id}
+                      url={activeStory.video}
+                      title={`${activeStory.fullName} placement story`}
+                      onEnded={() => setActiveStoryIndex((c) => (c !== null && c < stories.length - 1 ? c + 1 : null))}
+                    />
+                  ) : (
+                    activeStory.image && (
+                      <img src={activeStory.image} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-30" />
+                    )
+                  )}
+                  {activeStory.video && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-20 h-28 bg-gradient-to-b from-black/70 to-transparent" />}
 
                   {/* Story Modal Header */}
                   <div className="relative z-30 flex items-center justify-between p-4 pt-6">
@@ -439,6 +448,8 @@ export default function PlacementStories({ onNavigate, className, adminControls 
                     </div>
                   </div>
 
+                  {!activeStory.video && (
+                  <>
                   {/* Tap Left / Right Hotspots for Quick Navigation */}
                   <button
                     type="button"
@@ -542,6 +553,8 @@ export default function PlacementStories({ onNavigate, className, adminControls 
                       )}
                     </div>
                   </div>
+                  </>
+                  )}
                 </motion.div>
               </div>
             )}

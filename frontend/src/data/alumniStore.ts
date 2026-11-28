@@ -59,6 +59,10 @@ export interface PlacementStory {
   glow: string
   kickerClass: string
   avatarBg: string
+  /** Portrait photo or video poster for the reel card. */
+  image?: string
+  /** A YouTube link or a direct video file URL. */
+  video?: string
 }
 
 export interface PlacementItem {

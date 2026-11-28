@@ -1,73 +1,5 @@
-import type { IconName } from "../../types"
 
 export type StudentNavPage = "Jobs & Applications" | "Dashboard" | "Live Class" | "Live Classes" | "My Courses" | "Course Details" | "Schedule" | "Timetable" | "Attendance" | "Assessments" | "Assignments" | "Quizzes" | "Grades & Certificates" | "Grades" | "Community" | "Communication" | "Discussions" | "Career Hub" | "My Notes" | "Certificates" | "Resume Building" | "Mock Interview" | "Events & Notices" | "Announcements" | "Profile" | "Settings" | "Support & Help" | "Support" | "Help Center" | "Alumni" | "Alumni Placements"
-
-export interface EducationEntry {
-  id: string
-  degree: string
-  institution: string
-  year: string
-  score: string
-  location?: string
-}
-
-export interface ProjectEntry {
-  id: string
-  title: string
-  role?: string
-  technologies: string
-  link?: string
-  description: string
-}
-
-export interface ExperienceEntry {
-  id: string
-  company: string
-  role: string
-  duration: string
-  location?: string
-  responsibilities: string
-}
-
-export interface CertificationEntry {
-  id: string
-  name: string
-  issuer: string
-  date: string
-  link?: string
-}
-
-export interface AchievementEntry {
-  id: string
-  title: string
-  year: string
-  description: string
-}
-
-export interface ResumeData {
-  personalInfo: {
-    fullName: string
-    headline: string
-    email: string
-    phone: string
-    location: string
-    linkedin: string
-    github: string
-    portfolio: string
-  }
-  summary: string
-  education: EducationEntry[]
-  skills: {
-    languages: string[]
-    frameworks: string[]
-    tools: string[]
-    concepts: string[]
-  }
-  projects: ProjectEntry[]
-  experience: ExperienceEntry[]
-  certifications: CertificationEntry[]
-  achievements: AchievementEntry[]
-}
 
 export interface CourseItem {
   id: string
@@ -104,7 +36,7 @@ export interface LessonItem {
   title: string
   duration: string
   minutes?: number
-  type: "video" | "reading" | "lab"
+  type: "video" | "reading" | "lab" | "slides" | "notes" | "code"
   status: "Completed" | "In Progress" | "Locked"
   summary: string
   videoUrl?: string
@@ -311,25 +243,13 @@ export interface CertificateItem {
   title: string
   course: string
   issueDate: string
+  /** ISO time it was issued; null until earned. */
+  issuedAt?: string | null
   credentialId: string
   grade: string
   skills: string[]
   status: "Earned" | "In Progress"
   progress?: number
-}
-
-export interface CommunityPost {
-  id: string
-  author: string
-  avatar: string
-  badge: string
-  time: string
-  channel: string
-  title: string
-  content: string
-  likes: number
-  replies: number
-  isLiked?: boolean
 }
 
 export interface FaqItem {
@@ -419,39 +339,3 @@ export interface InterviewQuestion {
   tip: string
 }
 
-export interface InterviewSetup {
-  jobRole: string
-  experienceLevel: "Fresher" | "1-2 Years" | "3-5 Years" | "5+ Years"
-  questionCount: number
-  durationMinutes: number
-}
-
-export interface InterviewQuestionResponse {
-  questionId: string
-  questionText: string
-  answerText: string
-  scorePercent: number
-  feedback: string
-  conceptsFound: string[]
-  conceptsMissed: string[]
-}
-
-export interface InterviewHistoryItem {
-  id: string
-  date: string
-  type: InterviewType
-  role: string
-  score: number // 0-100 percentage
-  totalQuestions: number
-  completedQuestions: number
-  durationMinutes: number
-  timeSpentSeconds: number
-  responses: InterviewQuestionResponse[]
-}
-
-export interface InterviewStats {
-  totalInterviews: number
-  averageScore: number
-  practiceHours: number
-  interviewsCompleted: number
-}

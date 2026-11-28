@@ -30,7 +30,8 @@ import { CustomSelect } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
-import type { Links } from "@/components/live/SessionScheduleForm"
+import { PROVIDER_LABEL, type Links } from "@/components/live/SessionScheduleForm"
+import { useNavigate } from "react-router-dom"
 import { api } from "@/lib/api"
 import { cn, dayInZone as dayKey } from "@/lib/utils"
 import { deviceTimezone, EmptyBlock, InlineAlert, MiniStat, TabHeader, toLocalInput } from "../parts"
@@ -39,10 +40,12 @@ import ScheduleSheet from "./ScheduleSheet"
 
 type View = "upcoming" | "past" | "all"
 type Operation = "attendance" | "settings" | "reschedule" | "cancel" | "override"
-type JoinRecord = { student_id: string; name: string; joined_at: string; last_joined_at: string; join_clicks: number }
+type JoinRecord = { student_id: string; name: string; joined_at: string; last_joined_at: string; join_clicks: number; present_seconds?: number; stays?: number; in_class?: boolean }
+/** "42 min", "1 h 5 min", "under a minute". */
+const presence = (s: number) => (s < 60 ? "under a minute" : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`)
 
 const STATUS_TONE: Record<DatedSession["status"], BadgeTone> = { Scheduled: "info", Live: "live", Ended: "neutral", Cancelled: "danger" }
-const PROVIDER: Record<string, string> = { zoom_link: "Zoom", meet_link: "Google Meet" }
+const PROVIDER = PROVIDER_LABEL
 const OP_TITLE: Record<Operation, string> = { attendance: "Join records", settings: "Meeting link", reschedule: "Reschedule class", cancel: "Cancel class", override: "Override status" }
 
 const timeLabel = (iso: string, tz?: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: tz })
@@ -65,13 +68,32 @@ function countdown(ms: number) {
 }
 
 interface BatchSessionsPanelProps {
-  batchId: string
+  /** One batch's classes; without it, every class the viewer can see across their batches. */
+  batchId?: string
+  /** Teachers don't get the admin-only status override. */
+  role?: "Admin" | "Teacher"
+  /** Batches to schedule for when no batchId is given. */
+  batches?: { id: string; name: string }[]
   /** Opens the Recordings tab with this ended class selected. */
   onManageRecording?: (sessionId: string) => void
+  /** Opens the in-app live studio for a class. */
+  onOpenStudio?: (session: DatedSession) => void
+  title?: string
+  description?: string
 }
 
-/** Live sessions tab for one batch: next class, an agenda grouped by day, and every class action. */
-export default function BatchSessionsPanel({ batchId, onManageRecording }: BatchSessionsPanelProps) {
+/** Live sessions for one batch (or all of a teacher's): next class, an agenda grouped by day, and every class action. */
+export default function BatchSessionsPanel({
+  batchId,
+  role = "Admin",
+  batches = [],
+  onManageRecording,
+  onOpenStudio,
+  title = "Live sessions",
+  description = "Every class for this batch, shown in the batch's timezone.",
+}: BatchSessionsPanelProps) {
+  const navigate = useNavigate()
+  const [scheduleFor, setScheduleFor] = useState<string | null>(null)
   const [sessions, setSessions] = useState<DatedSession[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -92,12 +114,13 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
   const [override, setOverride] = useState("Scheduled")
   const [links, setLinks] = useState<Links>({ provider: "zoom_link", join_url: "", host_url: "", passcode: "" })
   const [records, setRecords] = useState<JoinRecord[]>([])
+  const [verified, setVerified] = useState(false)
   const [dialogError, setDialogError] = useState("")
   const [dialogNote, setDialogNote] = useState("")
 
   const reload = useCallback(async () => {
     try {
-      const r = await api.get<{ sessions: DatedSession[]; now: string }>(`/sessions?${new URLSearchParams({ batch_id: batchId })}`, { bypassCache: true })
+      const r = await api.get<{ sessions: DatedSession[]; now: string }>(`/sessions?${new URLSearchParams(batchId ? { batch_id: batchId } : {})}`, { bypassCache: true })
       setSessions(r.sessions)
       setOffset(Date.parse(r.now) - Date.now())
       setError("")
@@ -161,6 +184,8 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
   }
 
   async function openHost(s: DatedSession) {
+    // QuantumLive classes open the in-app classroom; the room page signs the host in.
+    if (s.provider === "own_stream") return navigate(`/live/${s.id}`)
     const popup = window.open("about:blank", "_blank")
     if (popup) popup.opener = null
     setHostLink(null)
@@ -192,8 +217,9 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
         s.id,
         async () => {
           if (op === "attendance") {
-            const r = await api.get<{ records: JoinRecord[] }>(`/sessions/${s.id}/attendance`, { bypassCache: true })
+            const r = await api.get<{ records: JoinRecord[]; verified?: boolean }>(`/sessions/${s.id}/attendance`, { bypassCache: true })
             setRecords(r.records)
+            setVerified(Boolean(r.verified))
           } else {
             const r = await api.get<{ session: Links }>(`/sessions/${s.id}/settings`, { bypassCache: true })
             setLinks({ provider: r.session.provider, join_url: r.session.join_url ?? "", host_url: r.session.host_url ?? "", passcode: r.session.passcode ?? "" })
@@ -225,13 +251,36 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
 
   return (
     <div className="space-y-5">
-      <TabHeader title="Live sessions" description="Every class for this batch, shown in the batch's timezone.">
+      <TabHeader title={title} description={description}>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Reload classes" onClick={() => void reload()}>
           <RefreshCw aria-hidden="true" />
         </Button>
-        <Button type="button" size="sm" leftIcon={<CalendarPlus aria-hidden="true" />} onClick={() => setScheduling(true)}>
-          Schedule classes
-        </Button>
+        {batchId ? (
+          <Button type="button" size="sm" leftIcon={<CalendarPlus aria-hidden="true" />} onClick={() => setScheduling(true)}>
+            Schedule classes
+          </Button>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size="sm" leftIcon={<CalendarPlus aria-hidden="true" />} disabled={!batches.length}>
+                Schedule classes
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              {batches.map((b) => (
+                <DropdownMenuItem
+                  key={b.id}
+                  onSelect={() => {
+                    setScheduleFor(b.id)
+                    setScheduling(true)
+                  }}
+                >
+                  <CalendarDays className="h-4 w-4" aria-hidden="true" /> {b.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </TabHeader>
 
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
@@ -267,7 +316,7 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
               </p>
             </div>
             <Button size="sm" className="shrink-0" leftIcon={<ExternalLink aria-hidden="true" />} loading={busy === nextClass.id} disabled={Boolean(busy)} onClick={() => void openHost(nextClass)}>
-              Open host link
+              {nextClass.provider === "own_stream" ? "Start class" : "Open host link"}
             </Button>
           </Card>
         ) : (
@@ -312,9 +361,9 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
             <EmptyBlock
               icon={Video}
               title={view === "past" ? "No past classes yet" : "No classes scheduled"}
-              description="Assign a teacher in Admissions & team, then schedule weekly classes or a single session."
+              description={role === "Teacher" ? "Schedule weekly classes or a single session for one of your batches." : "Assign a teacher in Admissions & team, then schedule weekly classes or a single session."}
             >
-              {view !== "past" && (
+              {view !== "past" && batchId && (
                 <Button size="sm" leftIcon={<CalendarPlus aria-hidden="true" />} onClick={() => setScheduling(true)}>
                   Schedule classes
                 </Button>
@@ -350,6 +399,12 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
                                 <Avatar name={s.teacher_name || "?"} size="xs" />
                                 {s.teacher_name ?? "Teacher pending"}
                               </span>
+                              {!batchId && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-medium text-foreground/80">{s.batch_name}</span>
+                                </>
+                              )}
                               <span aria-hidden="true">·</span>
                               <span>{PROVIDER[s.provider] ?? "No provider"}</span>
                               {s.join_clicks != null && s.status === "Ended" && (
@@ -380,6 +435,11 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
                               Recording
                             </Button>
                           )}
+                          {eligible && onOpenStudio && (
+                            <Button size="sm" variant="outline" leftIcon={<Radio aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => onOpenStudio(s)}>
+                              Studio
+                            </Button>
+                          )}
                           {eligible && (
                             <Button size="sm" variant={s.status === "Live" ? "primary" : "ghost"} leftIcon={<ExternalLink aria-hidden="true" />} loading={rowBusy} disabled={Boolean(busy)} onClick={() => void openHost(s)}>
                               Host
@@ -405,9 +465,11 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
                                   <CalendarClock className="h-4 w-4" aria-hidden="true" /> Reschedule
                                 </DropdownMenuItem>
                               )}
-                              <DropdownMenuItem onSelect={() => void openDialog(s, "override")}>
-                                <Radio className="h-4 w-4" aria-hidden="true" /> Override status
-                              </DropdownMenuItem>
+                              {role === "Admin" && (
+                                <DropdownMenuItem onSelect={() => void openDialog(s, "override")}>
+                                  <Radio className="h-4 w-4" aria-hidden="true" /> Override status
+                                </DropdownMenuItem>
+                              )}
                               {beforeStart && (
                                 <>
                                   <DropdownMenuSeparator />
@@ -429,7 +491,7 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
         )}
       </Card>
 
-      <ScheduleSheet open={scheduling} onOpenChange={setScheduling} batchId={batchId} onSaved={() => void reload()} />
+      {(batchId || scheduleFor) && <ScheduleSheet open={scheduling} onOpenChange={setScheduling} batchId={batchId ?? scheduleFor!} onSaved={() => void reload()} />}
 
       <Dialog open={Boolean(selected)} onOpenChange={(v) => !v && !busy && setSelected(null)}>
         <DialogContent className="max-w-lg">
@@ -445,7 +507,7 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
 
           {operation === "attendance" ? (
             <div className="space-y-3">
-              <p className="text-caption text-muted-foreground">Link clicks, not verified presence in the meeting.</p>
+              <p className="text-caption text-muted-foreground">{verified ? "Verified by QuantumLive: time each learner actually spent in the class." : "Link clicks, not verified presence in the meeting."}</p>
               {busy ? (
                 <Skeleton className="h-24" />
               ) : records.length ? (
@@ -457,9 +519,15 @@ export default function BatchSessionsPanel({ batchId, onManageRecording }: Batch
                         <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
                         <p className="text-caption text-muted-foreground">First click {new Date(r.joined_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
                       </div>
-                      <Badge tone="neutral" size="sm">
-                        {r.join_clicks} {r.join_clicks === 1 ? "click" : "clicks"}
-                      </Badge>
+                      {verified ? (
+                        <Badge tone={r.in_class ? "success" : r.present_seconds ? "primary" : "neutral"} size="sm">
+                          {r.in_class ? `In class · ${presence(r.present_seconds ?? 0)}` : r.present_seconds ? presence(r.present_seconds) : "Never entered"}
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral" size="sm">
+                          {r.join_clicks} {r.join_clicks === 1 ? "click" : "clicks"}
+                        </Badge>
+                      )}
                     </li>
                   ))}
                 </ul>

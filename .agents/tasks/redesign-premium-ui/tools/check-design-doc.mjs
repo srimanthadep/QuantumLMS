@@ -9,7 +9,6 @@ const fe = process.argv[2] ?? fileURLToPath(new URL("../../../../frontend", impo
 const doc = fs.readFileSync(`${fe}/design.md`, "utf8")
 const tokens = fs.readFileSync(`${fe}/src/styles/tokens.css`, "utf8")
 const indexCss = fs.readFileSync(`${fe}/src/index.css`, "utf8")
-const legacyCss = fs.readFileSync(`${fe}/src/styles/legacy.css`, "utf8")
 const motion = fs.readFileSync(`${fe}/src/lib/motion.ts`, "utf8")
 
 let failures = 0
@@ -44,11 +43,10 @@ const dark = block(tokens, /\n\.dark\s*\{/)
 const accent = (name, isDark) => block(tokens, new RegExp(`\\n${isDark ? "\\.dark" : ""}\\[data-accent="${name}"\\]\\s*\\{`))
 
 // 1. Every --variable named in the doc is defined somewhere.
-const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g), ...indexCss.matchAll(/(--[\w-]+)\s*:/g), ...legacyCss.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]))
+const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g), ...indexCss.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]))
 const named = new Set([...doc.matchAll(/`(--[\w-]+?)(\*|…)?`/g)].filter((m) => !m[2]).map((m) => m[1]))
 for (const n of [...doc.matchAll(/\(`(--[\w-]+)`/g)].map((m) => m[1])) named.add(n)
 for (const v of named) ok(defined.has(v), `variable ${v} named in design.md is not defined`)
-ok(/--noorly-[\w-]+\s*:/.test(legacyCss), "legacy --noorly-* aliases missing")
 
 // 2. Colour table: token exists in both themes and hex values match.
 const hex = (s) => (s.match(/#[0-9a-f]{3,8}/i) || [""])[0].toLowerCase()

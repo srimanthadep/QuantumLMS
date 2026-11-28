@@ -1,8 +1,8 @@
 import { hasEntitlement } from "../learning/entitlements.js"
-import { and, eq, sql, type SQLWrapper } from "drizzle-orm"
+import { sql, type SQLWrapper } from "drizzle-orm"
 import type { AuthUser } from "./users.js"
 import type { Tx } from "../db/client.js"
-import { courses, enrollments } from "../db/schema.js"
+import { courses } from "../db/schema.js"
 import { forbidden } from "../errors.js"
 
 export const isAdmin = (u: AuthUser) => u.role === "Admin" || u.role === "Super Admin"

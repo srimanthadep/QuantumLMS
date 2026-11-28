@@ -58,9 +58,9 @@ import {
   Textarea,
 } from "@/components/ui"
 import CopyButton from "@/components/student/CopyButton"
-import type { FaqItem, StudentNavPage, SupportTicket, TicketCategory, TicketPriority, TicketReply, TicketStatus } from "./studentTypes"
+import type { FaqItem, StudentNavPage, SupportTicket, TicketCategory, TicketPriority, TicketStatus } from "./studentTypes"
 import { useStudentData, useStudentResource } from "./data/StudentDataProvider"
-import { useChannel, ws } from "@/lib/ws"
+import { useChannel } from "@/lib/ws"
 import {
   attachmentUrl,
   createTicket,
@@ -94,7 +94,6 @@ const TICKET_CATEGORIES: TicketCategory[] = [
   "Notifications",
   "Others",
 ]
-const PRIORITIES: TicketPriority[] = ["Low", "Medium", "High", "Urgent"]
 const STATUS_TONE: Record<TicketStatus, "warning" | "info" | "success" | "neutral"> = { Open: "warning", "In Progress": "info", Resolved: "success", Closed: "neutral" }
 const PRIORITY_TONE: Record<TicketPriority, "neutral" | "info" | "warning" | "danger"> = { Low: "neutral", Medium: "info", High: "warning", Urgent: "danger" }
 const POPULAR = ["Submit assignment", "Attendance", "GPU cluster", "Transcript", "Schedule"]
@@ -763,23 +762,12 @@ function LiveChat({ open, onClose, userName, userAvatar }: { open: boolean; onCl
   const end = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const messages = [greeting, ...(chat.data ?? []).map(toMessage), ...pending]
+  const append = (rows: ChatRow[]) => chat.mutate((list) => [...list, ...rows.filter((r) => !list.some((m) => String(m.id) === String(r.id)))])
 
   // Real-time bi-directional messaging with support staff over WebSockets
   useChannel(open && uid ? `chat:${uid}` : null, (event, payload) => {
     if (event === "message" && payload) {
-      chat.mutate((list) => {
-        if (list.some((m) => String(m.id) === String(payload.id))) return list
-        return [
-          ...list,
-          {
-            id: payload.id,
-            student_id: uid,
-            sender: "agent",
-            body: payload.text,
-            created_at: new Date().toISOString(),
-          } as ChatRow,
-        ]
-      })
+      append([{ id: payload.id, student_id: uid, sender: payload.sender === "student" ? "student" : "agent", body: payload.text, created_at: new Date().toISOString() } as ChatRow])
     }
   })
 
@@ -800,12 +788,13 @@ function LiveChat({ open, onClose, userName, userAvatar }: { open: boolean; onCl
       const mine = rows.filter((r) => r.sender === "student")
       const agent = rows.filter((r) => r.sender === "agent")
       setPending((p) => p.filter((m) => m.id !== temp.id))
-      chat.mutate((list) => [...list, ...mine])
+      if (!chat.data) void chat.reload()
+      append(mine)
       // A short pause so the reply reads like someone typed it.
       clearTimeout(timer.current)
       timer.current = setTimeout(() => {
         setTyping(false)
-        chat.mutate((list) => [...list, ...agent])
+        append(agent)
       }, 900)
     } catch {
       setTyping(false)

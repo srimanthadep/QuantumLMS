@@ -139,15 +139,20 @@ function getWsStats() {
       cleanupSocket(socket)
       validators.delete(socket)
       clearInterval(revalidate)
-      connections.set(user.id, Math.max(0, (connections.get(user.id) ?? 1) - 1))
+      const left = (connections.get(user.id) ?? 1) - 1
+      if (left > 0) connections.set(user.id, left)
+      else connections.delete(user.id) // no entry kept for users who have gone
     }
+    let validatedAt = Date.now()
     const validate = async () => {
       user = await ctx.resolveUser(await ctx.verifyToken(user.token))
       for (const channel of clientSubscriptions.get(socket) ?? []) {
         if (!(await canSubscribe(ctx, user, channel))) unsubscribeFromChannel(socket, channel)
       }
+      validatedAt = Date.now()
     }
-    validators.set(socket,validate)
+    // Delivery re-checks a socket only when its last check is older than the 15 s revalidation period.
+    validators.set(socket, () => (Date.now() - validatedAt < 15_000 ? Promise.resolve() : validate()))
     const revalidate = setInterval(() => { void validate().catch(() => { socket.close(1008, "Session expired"); clean() }) }, 15_000)
     revalidate.unref()
     let queue = Promise.resolve()

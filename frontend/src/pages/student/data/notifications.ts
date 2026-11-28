@@ -3,7 +3,7 @@ import { api, type Tables } from "@/lib/api"
 export type NotificationRow = Tables<"notifications">
 
 export async function loadNotifications(): Promise<NotificationRow[]> {
-  return api.get<NotificationRow[]>("/student/notifications")
+  return api.get<NotificationRow[]>("/student/notifications", { bypassCache: true })
 }
 
 export async function markNotificationRead(id: string) {

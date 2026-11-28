@@ -1,18 +1,7 @@
 import { useState } from "react"
 import {
-  Award,
-  CheckCircle2,
-  Clock,
-  Filter,
-  LifeBuoy,
-  MessageSquare,
   Search,
-  Shield,
-  Star,
-  TrendingUp,
-  UserCheck,
   Users,
-  Zap,
 } from "lucide-react"
 import {
   Avatar,
@@ -20,9 +9,7 @@ import {
   Button,
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
-  CardTitle,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -129,7 +116,7 @@ const AGENTS: SupportAgent[] = [
 ]
 
 export default function SupportAgentsPage({ onToast }: SupportAgentsPageProps) {
-  const [agents, setAgents] = useState<SupportAgent[]>(AGENTS)
+  const agents = AGENTS
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
 

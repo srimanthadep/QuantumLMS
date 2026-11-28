@@ -3,12 +3,10 @@ import { Link } from "react-router-dom";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
 import {
-  User,
   HelpCircle,
   ArrowRightLeft,
   Clock,
@@ -17,7 +15,6 @@ import {
   Award,
   Sparkles,
   BookOpen,
-  X,
 } from "lucide-react";
 import { useNotifications } from "@/context/NotificationContext";
 

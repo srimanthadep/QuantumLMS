@@ -319,7 +319,7 @@ About 70k lines of existing pages had to look coherent in both themes before eac
      - `strip-dark-overrides.mjs` removed 85 `dark:` palette overrides in four student pages. The bridge already inverts those utilities, so the overrides inverted them twice, which put dark text on dark cards.
      - `fix-legacy-contrast.mjs` switched 33 `legacy.css` text colours from the solid accent to `--primary-text`, and moved the `.status` badges to status tokens.
      - `fix-hex-contrast.mjs` and `fix-contrast-pass2.mjs` replaced 45 hard-coded colours and `text-black` uses that failed AA in one of the themes.
-3. **`src/styles/legacy.css`** holds the old component CSS moved out of `index.css`. The old variable names (`--purple`, `--lavender`, `--noorly-*`, `--bg-custom`, …) are aliased to tokens at the top of the file.
+3. **`src/styles/legacy.css`** held the old component CSS moved out of `index.css`. Nothing imported it any more, so it was deleted on 26 Nov 2026 (it is in the git history), together with `count-legacy.mjs` and `check-legacy-classes.mjs`.
 
 The bridge generator (`gen-palette-bridge.mjs`) and the contrast checkers live **outside the app source** in `.agents/tasks/redesign-premium-ui/tools/`. Vite never bundles them. To change the bridge, edit the generator there and regenerate. Don't edit the CSS directly.
 

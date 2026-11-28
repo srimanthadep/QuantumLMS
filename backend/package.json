@@ -22,7 +22,8 @@
     "test": "tsx scripts/test-isolated.ts",
     "test:ci": "tsx scripts/test-isolated.ts",
     "worker:media": "tsx --env-file=.env src/media/worker.ts",
-    "media:reconcile": "tsx --env-file=.env scripts/reconcile-media.ts"
+    "media:reconcile": "tsx --env-file=.env scripts/reconcile-media.ts",
+    "livekit:local": "tsx --env-file=.env scripts/livekit-local.ts"
   },
   "engines": {
     "node": ">=22"
@@ -38,6 +39,7 @@
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.7",
     "jose": "^6.2.15",
+    "livekit-server-sdk": "^2.20.1",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },

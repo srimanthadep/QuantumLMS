@@ -1,19 +1,7 @@
 import { apiWebSocketUrl } from "./api"
 import { accessToken } from "./auth"
 import { onSessionReset, sessionGeneration } from "./sessionBoundary"
-import { useEffect, useRef, useState, useCallback } from "react"
-
-export interface WsEventMessage {
-  channel: string
-  event: string
-  payload?: any
-  sender?: {
-    id?: string
-    name?: string
-    role?: string
-  }
-  timestamp?: string
-}
+import { useEffect, useRef, useState } from "react"
 
 type MessageListener = (event: string, payload: any, sender?: any) => void
 
@@ -76,7 +64,8 @@ class WebSocketClient {
     try {
       const token = await accessToken()
       if (!token || generation !== sessionGeneration() || this.socket) { this.setStatus("disconnected"); return }
-      this.socket = new WebSocket(this.getUrl(), ["qlms", `bearer.${token}`])
+      const socket = new WebSocket(this.getUrl(), ["qlms", `bearer.${token}`])
+      this.socket = socket
 
       this.socket.onopen = () => {
         this.setStatus("connected")
@@ -111,6 +100,8 @@ class WebSocketClient {
       }
 
       this.socket.onclose = () => {
+        // Forget the closed socket, or connect() and subscribe() would treat it as live and never reconnect.
+        if (this.socket === socket) this.socket = null
         this.setStatus("disconnected")
         this.stopHeartbeat()
         this.scheduleReconnect()

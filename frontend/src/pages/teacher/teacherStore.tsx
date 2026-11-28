@@ -86,11 +86,6 @@ function recompute(c: CourseItem): CourseItem {
   return { ...c, modules, lessonsCount: lessons.length, progress }
 }
 
-/** Seed assignments per course module (empty by default). */
-function seedAssignments(_courses: CourseItem[]): Record<string, ModuleAssignmentItem> {
-  return {}
-}
-
 const EMPTY_MONITORING: AIMonitoringData = {
   lastUpdated: "",
   overallStatus: "Optimal",
@@ -206,7 +201,7 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
             endTime: new Intl.DateTimeFormat("en-GB", { timeZone: c.timezone, hour: "2-digit", minute: "2-digit" }).format(new Date(c.ends_at)),
             durationMinutes: (Date.parse(c.ends_at) - Date.parse(c.starts_at)) / 60000,
             status: c.status === "Live" ? "Live Now" : c.status === "Ended" ? "Completed" : c.status,
-            platform: c.provider === "meet_link" ? "Google Meet" : "Zoom",
+            platform: c.provider === "own_stream" ? "QuantumLive" : c.provider === "meet_link" ? "Google Meet" : "Zoom",
             meetingUrl: undefined,
             instructorName: c.teacher_name || "Teacher pending",
             enrolledCount: 0,
@@ -383,9 +378,9 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
             : d,
         ),
       )
-      api.post(`/teacher/doubts/${id}/reply`, { answer: text }).catch(() => {})
+      api.post(`/teacher/doubts/${id}/reply`, { answer: text }).catch((e: Error) => onToast(e.message || "Your reply couldn't be saved. Try again."))
     },
-    [user.name, user.avatar],
+    [user.name, user.avatar, onToast],
   )
   const setDoubtStatus = useCallback((id: string, status: DoubtItem["status"]) => setDoubts((list) => list.map((d) => (d.id === id ? { ...d, status } : d))), [])
 

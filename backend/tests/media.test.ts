@@ -18,7 +18,7 @@ after(async () => { await h.ctx.db.delete(courses).where(eq(courses.id, course))
 async function upload(bytes = Buffer.from("0000ftypfake video fixture")) {
   const response = await admin.call("POST", "/api/admin/media/uploads", { courseId: course, filename: "lesson.mp4", contentType: "video/mp4", bytes: bytes.length })
   assert.equal(response.status, 200, JSON.stringify(response.body))
-  const { asset, upload } = response.body
+  const { asset } = response.body
   await h.ctx.storage.put(asset.source_key, bytes, "video/mp4")
   const queued = await admin.call("POST", `/api/admin/media/${asset.id}/finalize`, {})
   assert.equal(queued.status, 200, JSON.stringify(queued.body))
@@ -108,6 +108,7 @@ test("an upload remembers its lesson, and a finished video fills that lesson onl
   const attached = await attachAssetToLesson(h.ctx.db, first.id, target, first.owner_id, { onlyIfEmpty: true })
   assert.equal(attached?.media_asset_id, first.id)
   assert.equal(attached?.minutes, 3)
+  assert.equal(attached?.duration, "2 min", "the lesson shows the video's own length, not what was typed")
   // A second upload for the same lesson waits for an author instead of replacing the video on its own.
   const second = await ready(target)
   assert.equal(await attachAssetToLesson(h.ctx.db, second.id, target, second.owner_id, { onlyIfEmpty: true }), null)

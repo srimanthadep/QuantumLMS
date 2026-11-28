@@ -15,7 +15,6 @@ const RenderTarget = {
 
 // Delivered by Originkit · stack: framer
 // Paste into a Framer code component. Property controls included.
-import * as React from "react"
 import { useEffect, useRef } from "react"
 
 /** Tuning values. Stripped at publish; the tuned values are baked in here. */
@@ -106,11 +105,6 @@ function parseColor(c: string): [number, number, number, number] {
         return [p[0] || 0, p[1] || 0, p[2] || 0, p[3] ?? 1]
     }
     return [0, 0, 0, 1]
-}
-
-function rgba(c: string, a = 1) {
-    const [r, g, b, al] = parseColor(c)
-    return `rgba(${r | 0},${g | 0},${b | 0},${al * a})`
 }
 
 function mix(c1: string, c2: string, t: number) {

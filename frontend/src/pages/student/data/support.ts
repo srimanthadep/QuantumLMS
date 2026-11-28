@@ -110,7 +110,7 @@ export async function attachmentUrl(path: string): Promise<string> {
 export type ChatRow = Tables<"support_chat_messages">
 
 export async function loadChat(): Promise<ChatRow[]> {
-  return api.get<ChatRow[]>("/student/support/chat")
+  return api.get<ChatRow[]>("/student/support/chat", { bypassCache: true })
 }
 
 /** Sends a message; resolves to the stored message and the agent's reply. */

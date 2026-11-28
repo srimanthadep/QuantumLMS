@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { motion } from "framer-motion"
-import { ArrowRight, FileText, Mic, Users } from "lucide-react"
+import { ArrowRight, Briefcase, FileText, Mic, Users } from "lucide-react"
+import PlacementWorkspace from "@/components/placement/PlacementWorkspace"
 import { transition } from "@/lib/motion"
 import { Button, EmptyState, PageHeader, Progress, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui"
 import ProgressRing from "@/components/charts/ProgressRing"
@@ -11,7 +12,7 @@ import ResumeStudio from "./career/ResumeStudio"
 import { useStudentData, useStudentResource } from "./data/StudentDataProvider"
 import { loadCareer, saveInterview, saveResume, starterResume, type CareerData } from "./data/career"
 
-type CareerTab = "interviews" | "resume"
+type CareerTab = "jobs" | "interviews" | "resume"
 
 interface CareerHubPageProps {
   onToast: (msg: string) => void
@@ -20,10 +21,13 @@ interface CareerHubPageProps {
   initialTab?: CareerTab
 }
 
-export default function CareerHubPage({ onToast, initialTab = "interviews" }: CareerHubPageProps) {
+/** Career: jobs and applications, mock interviews and the resume, as tabs of one page. */
+export default function CareerHubPage({ onToast, onNavigate, initialTab = "jobs" }: CareerHubPageProps) {
   const { profile, isDemo } = useStudentData()
   const res = useStudentResource<CareerData>("career", loadCareer, 120_000)
   const [tab, setTab] = useState<CareerTab>(initialTab)
+  // Links to "Resume Building" or "Jobs & Applications" land on the matching tab even when the page is already open.
+  useEffect(() => setTab(initialTab), [initialTab])
   const patternId = `career-grid-${useId().replace(/:/g, "")}`
   const { mutate } = res
 
@@ -75,7 +79,7 @@ export default function CareerHubPage({ onToast, initialTab = "interviews" }: Ca
   if (res.error && !res.data) {
     return (
       <div className="flex flex-col">
-        <PageHeader eyebrow="Career" title="Career Hub" description="Practise interviews and polish your resume." />
+        <PageHeader eyebrow="Career" title="Career" description="Find jobs, practise interviews and polish your resume." />
         <EmptyState
           icon={<Users aria-hidden="true" />}
           title="The Career Hub didn't load"
@@ -101,7 +105,7 @@ export default function CareerHubPage({ onToast, initialTab = "interviews" }: Ca
 
   return (
     <div className="flex flex-col">
-      <PageHeader eyebrow="Career" title="Career Hub" description="Practise interviews and polish your resume." />
+      <PageHeader eyebrow="Career" title="Career" description="Find jobs, practise interviews and polish your resume." />
 
       <motion.section
         initial={{ opacity: 0, y: 8 }}
@@ -167,6 +171,10 @@ export default function CareerHubPage({ onToast, initialTab = "interviews" }: Ca
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as CareerTab)}>
         <TabsList aria-label="Career tools">
+          <TabsTrigger value="jobs">
+            <Briefcase className="h-4 w-4" aria-hidden="true" />
+            Jobs &amp; applications
+          </TabsTrigger>
           <TabsTrigger value="interviews">
             <Mic className="h-4 w-4" aria-hidden="true" />
             Mock interviews
@@ -176,6 +184,9 @@ export default function CareerHubPage({ onToast, initialTab = "interviews" }: Ca
             Resume
           </TabsTrigger>
         </TabsList>
+        <TabsContent value="jobs" className="mt-5">
+          <PlacementWorkspace role="Student" onResume={() => setTab("resume")} onInterviews={() => setTab("interviews")} onSupport={() => onNavigate?.("Support & Help")} />
+        </TabsContent>
         <TabsContent value="interviews" className="mt-5">
           <InterviewStudio
             history={history}

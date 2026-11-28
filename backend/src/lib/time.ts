@@ -67,7 +67,6 @@ export function isoDow(isoDay: string): number {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 /** "Oct 22, 9:00 AM" in campus time, for messages. */
 export function fmtLocal(at: Date, tz: string): string {
@@ -76,32 +75,4 @@ export function fmtLocal(at: Date, tz: string): string {
   return `${MONTHS[p.m - 1]} ${p.d}, ${h12}:${pad(p.mm)} ${p.hh < 12 ? "AM" : "PM"}`
 }
 
-/** "Oct 22" in campus time. */
-export function fmtMonthDay(at: Date, tz: string): string {
-  const p = localParts(at, tz)
-  return `${MONTHS[p.m - 1]} ${p.d}`
-}
-
-/** "Fri, Oct 24" for a calendar date. */
-export function fmtWeekdayDate(isoDay: string): string {
-  const [, m, d] = isoDay.split("-").map(Number)
-  return `${DAYS[isoDow(isoDay) - 1]}, ${MONTHS[m - 1]} ${d}`
-}
-
-/** "Nov 2026" for a calendar date. */
-export function fmtMonthYear(isoDay: string): string {
-  const [y, m] = isoDay.split("-").map(Number)
-  return `${MONTHS[m - 1]} ${y}`
-}
-
-/** "05:00 PM" <-> minutes since midnight. */
-export function slotMinutes(slot: string): number | null {
-  const m = /^(0[1-9]|1[0-2]):([0-5][0-9]) (AM|PM)$/.exec(slot)
-  if (!m) return null
-  return ((Number(m[1]) % 12) + (m[3] === "PM" ? 12 : 0)) * 60 + Number(m[2])
-}
-export function slotLabel(minutes: number): string {
-  const h = Math.floor(minutes / 60) % 24
-  return `${pad(h % 12 === 0 ? 12 : h % 12)}:${pad(minutes % 60)} ${h < 12 ? "AM" : "PM"}`
-}
 export const hhmm = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`

@@ -54,6 +54,14 @@ const schema = z.object({
   REPLAY_ENABLED: bool.default(true),
   ZOOM_RECORDING_WEBHOOK_ENABLED: bool.default(false),
   ZOOM_RECORDING_WEBHOOK_SECRET: z.string().min(16).optional(),
+  /** Google Gemini key for the AI features; without it they answer "not set up". */
+  GEMINI_API_KEY: z.string().min(10).optional(),
+  /** Comma-separated models to try in order (defaults suit the free tier). */
+  GEMINI_MODELS: z.string().optional(),
+  /** QuantumLive: the self-hosted LiveKit server browsers connect to (ws:// locally, wss:// in production). */
+  LIVEKIT_URL: z.string().regex(/^wss?:\/\//, "LIVEKIT_URL must start with ws:// or wss://").optional(),
+  LIVEKIT_API_KEY: z.string().min(3).optional(),
+  LIVEKIT_API_SECRET: z.string().min(32).optional(),
   MEDIA_MAX_UPLOAD_BYTES: z.coerce.number().int().positive().max(5 * 1024 ** 3).default(5 * 1024 ** 3),
   MEDIA_MAX_DURATION_SECONDS: z.coerce.number().int().positive().default(8 * 3600),
   MEDIA_TEMP_BUDGET_BYTES: z.coerce.number().int().positive().default(16 * 1024 ** 3),

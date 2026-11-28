@@ -12,15 +12,11 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import {
-  GraduationCap,
   Plus,
   Star,
-  Users,
   BookOpen,
   Mail,
   Search,
-  Radio,
-  Sparkles,
   Edit2,
   Trash2,
 } from "lucide-react"

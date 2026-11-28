@@ -165,3 +165,49 @@ export const toLocalInput = (value: string | null | undefined) => {
 }
 
 export const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+/** A summary tile in a batch page's top strip. */
+export function Stat({
+  icon: Icon,
+  label,
+  value,
+  hint,
+  tone,
+  children,
+}: {
+  icon: LucideIcon
+  label: string
+  value: string
+  hint?: string
+  tone?: "warning"
+  children?: ReactNode
+}) {
+  return (
+    <div className="min-w-0 bg-surface p-4">
+      <dt className="flex items-center gap-1.5 text-caption text-muted-foreground">
+        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        {label}
+      </dt>
+      <dd className={cn("mt-1 truncate text-lg font-semibold tabular-nums tracking-tight text-foreground", tone === "warning" && "text-warning")} title={value}>
+        {value}
+      </dd>
+      {hint && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{hint}</p>}
+      {children}
+    </div>
+  )
+}
+
+/** One label/value row in a batch's Details card. */
+export function Detail({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="flex shrink-0 items-center gap-2 text-muted-foreground">
+        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        {label}
+      </dt>
+      <dd className="min-w-0 truncate text-right font-medium text-foreground" title={value}>
+        {value}
+      </dd>
+    </div>
+  )
+}

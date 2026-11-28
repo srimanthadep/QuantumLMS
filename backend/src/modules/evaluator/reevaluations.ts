@@ -13,7 +13,7 @@ import { assertAssigned, cleanScores, letterGrade, rubricFor, scaled } from "./g
 import { evaluationInput } from "./queue.js"
 
 /** Re-evaluation requests on the assignments the evaluator marks, newest first. */
-export async function loadReevaluations(db: Tx, user: AuthUser) {
+export async function loadReevaluations(db: Tx, user: AuthUser, id?: string) {
   const rows = (
     await db.execute(sql`
       select r.id, r.status, r.reason, r.created_at, r.updated_at, r.resolved_at, r.original_score, r.revised_score, r.resolution,
@@ -28,6 +28,7 @@ export async function loadReevaluations(db: Tx, user: AuthUser) {
       join lms.users u on u.id = s.student_id
       left join lms.profiles p on p.id = s.student_id
       left join lms.users hu on hu.id = r.handled_by
+      ${id ? sql`where r.id = ${id}::uuid` : sql``}
       order by case when r.status in ('Pending', 'In Review') then 0 else 1 end, r.created_at desc`)
   ).rows as Record<string, any>[]
   return rows.map((r) => ({
@@ -93,7 +94,7 @@ export async function reevaluationRoutes(app: FastifyInstance, ctx: AppContext) 
       if (r.status === "In Review") return
       await tx.update(reevaluation_requests).set({ status: "In Review", handled_by: u.id, updated_at: new Date() }).where(eq(reevaluation_requests.id, r.id))
     })
-    return (await loadReevaluations(db, u)).find((r) => r.id === req.params.id)
+    return (await loadReevaluations(db, u, req.params.id))[0]
   })
 
   /**
@@ -139,6 +140,6 @@ export async function reevaluationRoutes(app: FastifyInstance, ctx: AppContext) 
         .where(eq(reevaluation_requests.id, r.id))
       await notify(tx, s.student_id, "grade", "Score revised", `${a.title}: ${r.original_score} → ${score}/${a.max_marks} (${grade}). ${b.resolution}`.slice(0, 600), "assessments")
     })
-    return (await loadReevaluations(db, u)).find((r) => r.id === req.params.id)
+    return (await loadReevaluations(db, u, req.params.id))[0]
   })
 }

@@ -1,7 +1,4 @@
-import { SupportTicket as BaseSupportTicket } from "@/types/lms";
 import {
-  getAllTickets,
-  getTicketById,
   type SupportTicket as ServiceSupportTicket,
 } from "@/services/ticketService";
 
@@ -21,8 +18,6 @@ export type SupportCategory =
   | "Technical Support"
   | "Communication & Notifications"
   | "General Help & Feedback";
-
-export type SupportPriority = "urgent" | "high" | "medium" | "low";
 
 export interface SupportCategoryInfo {
   id: SupportCategory;
@@ -111,63 +106,3 @@ export const SUPPORT_CATEGORIES: SupportCategoryInfo[] = [
 // Unified support ticket interface extending the service ticket
 export type SupportTicket = ServiceSupportTicket;
 
-// In-memory cache populated from live Supabase queries
-let cachedTickets: SupportTicket[] = [];
-
-/**
- * Synchronous accessor for backwards-compatibility.
- * Returns cached records from live database or empty array.
- */
-export function getAllSupportTickets(): SupportTicket[] {
-  return cachedTickets;
-}
-
-/**
- * Synchronous accessor by ID for backwards-compatibility.
- */
-export function getSupportTicketById(id?: string): SupportTicket | undefined {
-  if (!id) return undefined;
-  const cleanId = id.trim().toLowerCase().replace(/^#/, "");
-  return cachedTickets.find(
-    (t) =>
-      t.id.toLowerCase() === cleanId ||
-      t.ticketNumber.toLowerCase().replace(/^#/, "") === cleanId ||
-      t.id.toLowerCase().includes(cleanId)
-  );
-}
-
-/**
- * Asynchronous loader that fetches real tickets from Supabase and caches them in memory.
- */
-export async function getAllSupportTicketsAsync(): Promise<SupportTicket[]> {
-  try {
-    const data = await getAllTickets();
-    cachedTickets = data;
-    return data;
-  } catch (err) {
-    console.error("Failed to fetch tickets from Supabase:", err);
-    return cachedTickets;
-  }
-}
-
-/**
- * Asynchronous loader for a single ticket by ID.
- */
-export async function getSupportTicketByIdAsync(
-  id?: string
-): Promise<SupportTicket | null> {
-  if (!id) return null;
-  try {
-    const ticket = await getTicketById(id);
-    if (ticket) {
-      // update cache
-      const idx = cachedTickets.findIndex((t) => t.id === ticket.id);
-      if (idx >= 0) cachedTickets[idx] = ticket;
-      else cachedTickets.push(ticket);
-    }
-    return ticket;
-  } catch (err) {
-    console.error("Failed to fetch ticket from Supabase:", err);
-    return getSupportTicketById(id) || null;
-  }
-}

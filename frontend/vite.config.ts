@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite"
 import path from "node:path"
 import localPasswordAccounts, { allowsSavedAccounts } from "./localPasswordAccounts"
 
-import siteConfiguration from "./.figma/make/site.json"
+import siteConfiguration from "../.figma/make/site.json"
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode, command, isPreview }) => {

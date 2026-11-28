@@ -54,6 +54,8 @@ export interface PlacementStoryDto {
   glow: string
   kickerClass: string
   avatarBg: string
+  image: string
+  video: string
 }
 
 export interface RecentPlacementDto {
@@ -111,6 +113,8 @@ export function mapStoryRow(row: typeof placement_stories.$inferSelect): Placeme
     glow: row.glow,
     kickerClass: row.kicker_class,
     avatarBg: row.avatar_bg,
+    image: row.image,
+    video: row.video,
   }
 }
 
@@ -181,26 +185,6 @@ export async function seedAlumniDefaults(dbOrTx: Db | Tx, opts: { force?: boolea
       target: app_state.key,
       set: { value: true, updated_at: new Date() },
     })
-}
-
-let seedInFlight: Promise<void> | null = null
-
-export async function ensureAlumniSeeded(db: Db) {
-  const [marker] = await db
-    .select({ key: app_state.key })
-    .from(app_state)
-    .where(eq(app_state.key, ALUMNI_INITIALIZED_KEY))
-    .limit(1)
-  if (marker) return
-
-  if (!seedInFlight) {
-    seedInFlight = db
-      .transaction((tx: Tx) => seedAlumniDefaults(tx, { force: false }))
-      .finally(() => {
-        seedInFlight = null
-      })
-  }
-  await seedInFlight
 }
 
 export async function getAlumniNetwork(db: Db): Promise<AlumniNetworkResponse> {

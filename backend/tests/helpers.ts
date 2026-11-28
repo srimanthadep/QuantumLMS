@@ -13,6 +13,7 @@ import { loadConfig } from "../src/config.js"
 import type { AppContext } from "../src/context.js"
 import { users } from "../src/db/schema.js"
 import { modules } from "../src/modules.js"
+import type { Gemini } from "../src/ai/gemini.js"
 import { assertTestDatabase, testDatabaseUrl } from "./isolation.js"
 
 export const TEST_DOMAIN = "test.quantumlms.dev"
@@ -38,7 +39,7 @@ export interface TestUser {
 }
 
 /** An app wired to the real database, with a local token issuer, a fake Cognito and a temporary upload folder. */
-export async function createHarness(): Promise<TestHarness> {
+export async function createHarness(opts: { ai?: Gemini } = {}): Promise<TestHarness> {
   const databaseUrl = testDatabaseUrl()
   const { privateKey, publicKey } = await generateKeyPair("RS256")
   const jwk: JWK = { ...(await exportJWK(publicKey)), kid: "test-key", alg: "RS256", use: "sig" }
@@ -86,11 +87,14 @@ export async function createHarness(): Promise<TestHarness> {
     SCHEDULE_SWEEP_SECONDS: "0",
     PAYMENT_SWEEP_SECONDS: "0",
     RAZORPAY_KEY_ID: undefined, RAZORPAY_KEY_SECRET: undefined, RAZORPAY_WEBHOOK_SECRET: undefined,
+    // Tests never call the real AI service; a test that needs answers passes a fake.
+    GEMINI_API_KEY: undefined,
     // Two test files run at once next to the dev server; Supabase's session pooler allows 15 clients in total.
     DATABASE_POOL_MAX: "4",
   })
   const verifyToken = createTokenVerifier({ issuer: ISSUER, jwksUri: `${ISSUER}/.well-known/jwks.json`, clientId: CLIENT_ID, keys })
   const ctx = createContext(config, { cognito, verifyToken })
+  if (opts.ai) ctx.ai = opts.ai
   await assertTestDatabase(ctx.pool)
   const app = await buildApp(ctx, { logger: false, modules })
   const created: string[] = []

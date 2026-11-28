@@ -32,15 +32,6 @@ export function batchStatusTone(
     BATCH_STATUS_TONE[batch.status]
   )
 }
-export const BATCH_STATUS_OPTIONS: {
-  value: AdminBatch["status"]
-  label: string
-}[] = [
-  { value: "Upcoming", label: "Upcoming" },
-  { value: "Active", label: "Active" },
-  { value: "Completed", label: "Completed" },
-  { value: "Archived", label: "Archived" },
-]
 export const TIMEZONES = [
   { value: "Asia/Kolkata", label: "IST — Asia/Kolkata (UTC+5:30)" },
   { value: "UTC", label: "UTC — Coordinated Universal Time" },

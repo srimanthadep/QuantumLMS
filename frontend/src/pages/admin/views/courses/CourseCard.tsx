@@ -54,7 +54,7 @@ function CourseCard({ course, onOpen, onEdit, onToggleStatus, onDelete, selectin
         selected && "border-primary ring-2 ring-primary/40",
       )}
     >
-      <CourseCover title={course.title} category={course.category} showTitle={false} className={cn("aspect-[16/8]", course.status === "Archived" && "grayscale-[60%]")}>
+      <CourseCover title={course.title} category={course.category} image={course.image} showTitle={false} className={cn("aspect-[16/8]", course.status === "Archived" && "grayscale-[60%]")}>
         <span className={cn(CHIP, "absolute left-3 top-3 z-10 max-w-[65%] truncate")}>{course.category}</span>
         {selecting ? (
           <span className="absolute right-2.5 top-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-md bg-ink-950/70 ring-1 ring-white/15 backdrop-blur-sm">

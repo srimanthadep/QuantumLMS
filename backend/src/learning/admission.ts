@@ -28,7 +28,8 @@ export async function admit(tx: Tx, input: { batchId: string; student: string; c
   if (!student || student.role !== "Student" || student.disabled_at) throw badRequest("Select an active student account")
   const [existing] = await tx.select().from(batch_registrations).where(and(eq(batch_registrations.batch_id, batch.id), eq(batch_registrations.student_id, input.student)))
   if (existing && existing.state !== "cancelled" && !input.allowUpdate) return { skipped: true, waitlisted: existing.state === "waitlisted" }
-  assertAdmissionWindow(batch)
+  // A learner who already holds a seat is only having their roster status edited; the admission window is for new places.
+  if (!existing || !["confirmed", "paused"].includes(existing.state)) assertAdmissionWindow(batch)
   let status = input.status ?? "Active"
   if (status !== "Waitlisted" && await availableSeats(tx, batch, input.student) === 0) {
     if (input.autoWaitlist) status = "Waitlisted"

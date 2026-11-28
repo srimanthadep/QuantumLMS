@@ -15,7 +15,6 @@ const TicketDetailPage = lazy(() => import("./TicketDetailPage"))
 const LiveChatPage = lazy(() => import("./LiveChatPage"))
 const KnowledgeBasePage = lazy(() => import("./KnowledgeBasePage"))
 const SupportAgentsPage = lazy(() => import("./SupportAgentsPage"))
-const SupportAnalyticsPage = lazy(() => import("./SupportAnalyticsPage"))
 const SupportSettingsPage = lazy(() => import("./SupportSettingsPage"))
 
 export interface SupportPortalProps {
@@ -31,7 +30,6 @@ const NAV_PATHS: Record<string, string> = {
   "live-chat": "/support/live-chat",
   "knowledge-base": "/support/knowledge-base",
   agents: "/support/agents",
-  analytics: "/support/analytics",
   settings: "/support/settings",
 }
 
@@ -41,7 +39,6 @@ function navIdFor(pathname: string): string {
   if (path.startsWith("/support/live-chat")) return "live-chat"
   if (path.startsWith("/support/knowledge-base")) return "knowledge-base"
   if (path.startsWith("/support/agents")) return "agents"
-  if (path.startsWith("/support/analytics")) return "analytics"
   if (path.startsWith("/support/placements")) return "placements"
   if (path.startsWith("/support/settings")) return "settings"
   return "dashboard"
@@ -71,6 +68,7 @@ function SupportPageFallback() {
 }
 
 function useSupportNotifications(tickets: SupportTicket[]): NotificationSource {
+  const navigate = useNavigate()
   const [read, setRead] = useState<Set<string>>(new Set())
 
   const items = useMemo(() => {
@@ -99,7 +97,11 @@ function useSupportNotifications(tickets: SupportTicket[]): NotificationSource {
 
   return {
     items,
-    onSelect: (n) => setRead((prev) => new Set([...prev, n.id])),
+    onSelect: (n) => {
+      setRead((prev) => new Set([...prev, n.id]))
+      const to = items.find((i) => i.id === n.id)?.to
+      if (to) navigate(to)
+    },
     onMarkAllRead: () => setRead(new Set(items.map((i) => i.id))),
   }
 }
@@ -147,7 +149,6 @@ export default function SupportPortal({ currentUser, onOpenAiModal, onToast }: S
             <Route path="live-chat" element={<LiveChatPage onToast={onToast} />} />
             <Route path="knowledge-base" element={<KnowledgeBasePage onToast={onToast} />} />
             <Route path="agents" element={<SupportAgentsPage onToast={onToast} />} />
-            <Route path="analytics" element={<SupportAnalyticsPage />} />
             <Route path="settings" element={<SupportSettingsPage onToast={onToast} />} />
             <Route path="placements" element={<PlacementWorkspace role="Support" />} />
             <Route path="*" element={<Navigate to="/support" replace />} />

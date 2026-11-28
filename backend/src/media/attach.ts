@@ -1,8 +1,11 @@
 import { and, eq } from "drizzle-orm"
 import type { Db } from "../db/client.js"
-import { lessons, media_assets, media_variants } from "../db/schema.js"
+import { courses, lessons, media_assets, media_variants } from "../db/schema.js"
 import { badRequest, notFound } from "../errors.js"
-import { contentChanged, lockCourse, snapshotLesson } from "../learning/content.js"
+import { contentChanged, lessonLength, lockCourse, snapshotLesson } from "../learning/content.js"
+
+/** Course covers taken from a course's own video. */
+export const VIDEO_COVER_PREFIX = "/api/files/covers/frame-"
 
 /**
  * Puts a processed video on a course lesson. Used by the "Attach" action and by the worker, which attaches an upload to
@@ -28,8 +31,14 @@ export async function attachAssetToLesson(db: Db, assetId: string, lessonId: str
     if (opts.onlyIfEmpty && current.media_asset_id) return null
     await snapshotLesson(tx, current, actorId, "replace-media")
     const [row] = await tx.update(lessons).set({ media_asset_id: asset.id, video_url: `/api/files/videos/${preferred.key}`,
-      video_qualities: qualities, minutes: Math.ceil((asset.duration_seconds ?? 0) / 60) }).where(eq(lessons.id, current.id)).returning()
+      // The lesson's length is the video's own.
+      video_qualities: qualities, ...lessonLength(asset.duration_seconds ?? 0) }).where(eq(lessons.id, current.id)).returning()
     await contentChanged(tx, courseId, actorId, "lesson.media-replaced")
+    // A course with a video wears a still from it. The first video to provide one sets it; later ones keep it.
+    if (freshAsset.poster_key) {
+      const [course] = await tx.select({ image: courses.image }).from(courses).where(eq(courses.id, courseId))
+      if (!course?.image.startsWith(VIDEO_COVER_PREFIX)) await tx.update(courses).set({ image: `/api/files/${freshAsset.poster_key}` }).where(eq(courses.id, courseId))
+    }
     return row
   })
 }

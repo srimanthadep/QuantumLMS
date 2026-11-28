@@ -50,6 +50,7 @@ export async function listSessions(db: Tx, user: AuthUser, input: { id?: string;
     left join lms.session_attendance a on a.session_id=s.id and a.student_id=${user.id}::uuid
     where ${sessionScope(user)} ${input.id ? sql`and s.id=${input.id}` : sql``} ${input.batch_id ? sql`and b.id=${input.batch_id}` : sql``}
     ${input.from ? sql`and s.ends_at>=${input.from}::timestamptz` : sql``} ${input.to ? sql`and s.starts_at<=${input.to}::timestamptz` : sql``}
-    order by s.starts_at,s.id limit 2000`)
-  return result.rows
+    order by s.starts_at desc,s.id desc limit 2000`)
+  // The latest 2000, returned oldest first: a cap drops the oldest classes, never the upcoming ones.
+  return result.rows.reverse()
 }

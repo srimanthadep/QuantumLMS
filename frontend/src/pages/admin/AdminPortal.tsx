@@ -1,5 +1,4 @@
 import usePersistedNotifications from "@/lib/usePersistedNotifications"
-import PlacementWorkspace from "@/components/placement/PlacementWorkspace"
 import { lazy, Suspense, useState } from "react"
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom"
 import AppShell from "@/components/shell/AppShell"
@@ -23,7 +22,6 @@ const TeachersView = lazy(() => import("./views/TeachersView"))
 const StudentsView = lazy(() => import("./views/StudentsView"))
 const OrdersView = lazy(() => import("./views/OrdersView"))
 const AlumniView = lazy(() => import("./views/AlumniView"))
-const ReportsView = lazy(() => import("./views/ReportsView"))
 const VideoUploadsView = lazy(() => import("./views/VideoUploadsView"))
 const SettingsView = lazy(() => import("./views/SettingsView"))
 const TeacherApprovalsView = lazy(() => import("./views/TeacherApprovalsView"))
@@ -45,7 +43,6 @@ interface AdminPortalProps {
 }
 
 const NAV_PATHS: Record<string, string> = {
-  placements: "/admin/placements",
   overview: "/admin/overview",
   approvals: "/admin/approvals",
   courses: "/admin/courses",
@@ -55,7 +52,6 @@ const NAV_PATHS: Record<string, string> = {
   alumni: "/admin/alumni",
   orders: "/admin/orders",
   uploads: "/admin/uploads",
-  reports: "/admin/reports",
   settings: "/admin/settings",
 }
 
@@ -223,14 +219,10 @@ export default function AdminPortal({
             />
             <Route path="/uploads" element={<VideoUploadsView onToast={onToast} />} />
             <Route
-              path="/reports"
-              element={<ReportsView store={store} onToast={onToast} />}
-            />
-            <Route
               path="/settings"
               element={<SettingsView store={store} onToast={onToast} />}
             />
-            <Route path="placements" element={<PlacementWorkspace role="Admin" />} />
+            <Route path="placements" element={<Navigate to="/admin/alumni?tab=jobs" replace />} />
             <Route path="*" element={<Navigate to="/admin/overview" replace />} />
           </Routes>
         </Suspense>

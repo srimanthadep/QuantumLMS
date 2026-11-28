@@ -1,8 +1,6 @@
 import { useState, useMemo } from "react"
 import {
-  Clock,
   Eye,
-  Filter,
   Search,
   ShieldAlert,
 } from "lucide-react"

@@ -9,13 +9,14 @@ import { TeacherDataProvider, useTeacherData } from "./teacherStore"
 const TeacherDashboardPage = lazy(() => import("./TeacherDashboardPage"))
 const CoursesPage = lazy(() => import("./CoursesPage"))
 const CourseWorkspacePage = lazy(() => import("./course/CourseWorkspacePage"))
+const BatchesPage = lazy(() => import("./BatchesPage"))
+const TeacherBatchWorkspacePage = lazy(() => import("./batches/TeacherBatchWorkspacePage"))
 const LiveClassesPage = lazy(() => import("./LiveClassesPage"))
 const LiveStudioPage = lazy(() => import("./live/LiveStudioPage"))
 const RecordingsPage = lazy(() => import("./RecordingsPage"))
 const RecordingReviewPage = lazy(() => import("./recordings/RecordingReviewPage"))
 const StudentsPage = lazy(() => import("./StudentsPage"))
 const DoubtsPage = lazy(() => import("./DoubtsPage"))
-const CalendarPage = lazy(() => import("./CalendarPage"))
 const AnalyticsPage = lazy(() => import("./AnalyticsPage"))
 const SupportPage = lazy(() => import("./SupportPage"))
 const SettingsPage = lazy(() => import("./SettingsPage"))
@@ -28,11 +29,11 @@ interface TeacherPortalProps {
 const NAV_PATHS: Record<string, string> = {
   dashboard: "/teacher",
   courses: "/teacher/courses",
+  batches: "/teacher/batches",
   live: "/teacher/live-class",
   recordings: "/teacher/recordings",
   students: "/teacher/students",
   doubts: "/teacher/doubts",
-  calendar: "/teacher/calendar",
   analytics: "/teacher/analytics",
   support: "/teacher/support",
   settings: "/teacher/settings",
@@ -41,11 +42,11 @@ const NAV_PATHS: Record<string, string> = {
 /** First path segment after /teacher -> shell nav id. */
 const SEGMENT_TO_NAV: Record<string, string> = {
   courses: "courses",
+  batches: "batches",
   "live-class": "live",
   recordings: "recordings",
   students: "students",
   doubts: "doubts",
-  calendar: "calendar",
   analytics: "analytics",
   support: "support",
   settings: "settings",
@@ -153,6 +154,8 @@ function TeacherShell() {
             <Route index element={<TeacherDashboardPage />} />
             <Route path="courses" element={<CoursesPage />} />
             <Route path="courses/:courseId" element={<CourseWorkspacePage />} />
+            <Route path="batches" element={<BatchesPage />} />
+            <Route path="batches/:batchId" element={<TeacherBatchWorkspacePage />} />
             <Route path="live" element={<Navigate to="/teacher/live-class" replace />} />
             <Route path="live-class" element={<LiveClassesPage />} />
             <Route path="live-class/studio/:sessionId" element={<LiveStudioPage />} />
@@ -160,7 +163,7 @@ function TeacherShell() {
             <Route path="recordings/:recordingId" element={<RecordingReviewPage />} />
             <Route path="students" element={<StudentsPage />} />
             <Route path="doubts" element={<DoubtsPage />} />
-            <Route path="calendar" element={<CalendarPage />} />
+            <Route path="calendar" element={<Navigate to="/teacher/live-class?view=calendar" replace />} />
             <Route path="analytics" element={<AnalyticsPage />} />
             <Route path="support" element={<SupportPage />} />
             <Route path="settings" element={<SettingsPage />} />

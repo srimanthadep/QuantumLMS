@@ -2,24 +2,22 @@ import { listSessions } from "../../live/access.js"
 import { sessionInput } from "../../live/routes.js"
 import { createSession } from "../../live/sessions.js"
 import crypto from "node:crypto"
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
 import {
-  attendance_records,
   campus_events,
   courses,
   course_modules,
   course_questions,
   enrollments,
   lessons,
-  profiles,
-  users,
 } from "../../db/schema.js"
 import { forbidden, notFound } from "../../errors.js"
 import { authenticate, me, parse } from "../../http.js"
 import { assertCourseAccess, isAdmin, teacherCourseIds, teacherStudentPredicate } from "../../auth/access.js"
+import { student360 } from "../admin/operations.js"
 
 export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
   const db = ctx.db
@@ -33,8 +31,8 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
         const ids = await teacherCourseIds(db, me(req))
         const [courseRows, modulesRows, lessonsRows, enrolledCounts] = await Promise.all([
           db.select().from(courses).where(inArray(courses.id, ids)).orderBy(asc(courses.position), asc(courses.title)),
-          db.select().from(course_modules).where(inArray(course_modules.course_id, ids)).orderBy(asc(course_modules.position)),
-          db.select().from(lessons).where(inArray(lessons.course_id, ids)).orderBy(asc(lessons.position)),
+          db.select().from(course_modules).where(and(inArray(course_modules.course_id, ids), isNull(course_modules.archived_at))).orderBy(asc(course_modules.position)),
+          db.select().from(lessons).where(and(inArray(lessons.course_id, ids), isNull(lessons.archived_at))).orderBy(asc(lessons.position)),
           db.select({ course_id: enrollments.course_id, n: sql<number>`count(*)::int` }).from(enrollments).where(and(inArray(enrollments.course_id, ids), teacherStudentPredicate(me(req), enrollments.student_id, enrollments.course_id))).groupBy(enrollments.course_id),
         ])
 
@@ -62,7 +60,7 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
               title: l.title,
               duration: l.duration,
               completed: false,
-              type: l.type === "video" ? "Video Lecture" : l.type === "lab" ? "Lab / Project" : "Reading",
+              type: l.type === "video" ? "Video Lecture" : l.type === "lab" ? "Lab / Project" : l.type === "slides" ? "Slides" : l.type === "notes" ? "Notes" : l.type === "code" ? "Coding exercise" : "Reading",
               description: l.summary || "",
               objectives: [],
               contentSummary: l.summary || "",
@@ -222,7 +220,6 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
             from lms.users u
             left join lms.profiles p on p.id = u.id
             left join lms.enrollments e on e.student_id = u.id and e.course_id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))
-            left join lms.attendance_records a on a.student_id = u.id
             where u.role = 'Student' and ${teacherStudentPredicate(me(req))}
             group by u.id, u.full_name, u.email, u.avatar_url, p.batch, p.roll_number, p.program
             order by u.full_name asc
@@ -232,22 +229,92 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
         return { students: rows }
       })
 
+      // 7b. The batches this teacher is assigned to (an admin sees every batch), with roster size, co-teachers and the next class.
+      scope.get("/batches", async (req) => {
+        const u = me(req)
+        const rows = (
+          await db.execute(sql`
+            select b.id, b.name, b.course_id, c.title as course_title, c.code as course_code, c.category as course_category,
+              b.lifecycle, b.status, b.start_date, b.end_date, b.schedule, b.timezone, b.delivery_mode, b.max_seats,
+              b.instructor, b.instructor_avatar, b.replay_delay_hours, b.access_expiry_months, b.meeting_url, b.features,
+              (select count(*) from lms.batch_students bs where bs.batch_id = b.id and bs.status in ('Active','At Risk','Completed','Paused'))::int as learners,
+              (select count(*) from lms.batch_students bs where bs.batch_id = b.id and bs.status = 'Waitlisted')::int as waitlisted,
+              (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status in ('Scheduled','Live') and s.ends_at >= now())::int as sessions_upcoming,
+              (select coalesce(json_agg(t.full_name order by t.full_name), '[]'::json) from lms.batch_teachers bt join lms.users t on t.id = bt.teacher_id where bt.batch_id = b.id) as teachers,
+              (select row_to_json(n) from (select s.id, s.title, s.starts_at, s.ends_at, s.status from lms.live_sessions s
+                where s.batch_id = b.id and s.status in ('Scheduled','Live') and s.ends_at >= now() order by s.starts_at limit 1) n) as next_session
+            from lms.cohort_batches b
+            left join lms.courses c on c.id = b.course_id
+            where ${isAdmin(u) ? sql`true` : sql`exists (select 1 from lms.batch_teachers me where me.batch_id = b.id and me.teacher_id = ${u.id}::uuid)`}
+            order by case b.lifecycle when 'Running' then 0 when 'Scheduled' then 1 when 'Ready' then 2 else 3 end, b.start_date desc, b.name`)
+        ).rows
+        return { batches: rows }
+      })
+
+      // 7c. One assigned batch: its details, teaching team, class counts and the learners with their progress.
+      scope.get<{ Params: { id: string } }>("/batches/:id", async (req) => {
+        const u = me(req)
+        const id = req.params.id
+        if (!isAdmin(u)) {
+          const assigned = await db.execute(sql`select 1 from lms.batch_teachers where batch_id = ${id} and teacher_id = ${u.id}::uuid`)
+          if (!assigned.rows.length) throw notFound("Batch not found")
+        }
+        const [batch] = (
+          await db.execute(sql`
+            select b.id, b.name, b.course_id, c.title as course_title, c.code as course_code, c.category as course_category,
+              b.lifecycle, b.status, b.start_date, b.end_date, b.starts_at, b.ends_at, b.schedule, b.timezone, b.delivery_mode,
+              b.max_seats, b.replay_enabled, b.replay_delay_hours, b.access_expiry_months, b.meeting_url, b.features, b.instructor, b.instructor_avatar, b.notes,
+              (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status <> 'Cancelled')::int as sessions_total,
+              (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status = 'Ended')::int as sessions_held,
+              (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status in ('Scheduled','Live') and s.ends_at >= now())::int as sessions_upcoming,
+              (select count(*) from lms.lessons l where l.course_id = b.course_id and l.archived_at is null)::int as total_lessons
+            from lms.cohort_batches b left join lms.courses c on c.id = b.course_id
+            where b.id = ${id}`)
+        ).rows as Record<string, any>[]
+        if (!batch) throw notFound("Batch not found")
+        const [teachers, students] = await Promise.all([
+          db.execute(sql`select u.id, u.full_name as name, u.email, u.avatar_url from lms.batch_teachers bt join lms.users u on u.id = bt.teacher_id
+            where bt.batch_id = ${id} order by u.full_name`),
+          db.execute(sql`
+            select u.id, u.full_name as name, u.email, u.avatar_url, coalesce(p.roll_number, '') as roll_number,
+              bs.status, bs.enrolled_at,
+              (select count(*) from lms.live_sessions ls where ls.batch_id = bs.batch_id and ls.status = 'Ended' and ls.starts_at >= bs.enrolled_at)::int as sessions_held,
+              (select count(*) from lms.live_sessions ls join lms.session_attendance sa on sa.session_id = ls.id and sa.student_id = bs.student_id
+                where ls.batch_id = bs.batch_id and ls.status = 'Ended' and ls.starts_at >= bs.enrolled_at)::int as sessions_attended,
+              (select count(*) from lms.lesson_progress lp join lms.lessons l on l.id = lp.lesson_id and l.archived_at is null
+                where lp.student_id = bs.student_id and lp.course_id = ${batch.course_id})::int as completed_lessons,
+              (select max(lp.completed_at) from lms.lesson_progress lp where lp.student_id = bs.student_id and lp.course_id = ${batch.course_id}) as last_activity
+            from lms.batch_students bs join lms.users u on u.id = bs.student_id left join lms.profiles p on p.id = u.id
+            where bs.batch_id = ${id} order by u.full_name`),
+        ])
+        return { batch, teachers: teachers.rows, students: students.rows }
+      })
+
+      // 7d. Student 360 for a learner the teacher teaches, limited to the teacher's own courses and batches; no payments.
+      scope.get<{ Params: { id: string } }>("/students/:id/360", async (req) => {
+        const u = me(req)
+        const id = parse(z.uuid(), req.params.id)
+        if (isAdmin(u)) return student360(db, ctx.config.CAMPUS_TZ, id)
+        const taught = await db.execute(sql`select 1 where ${teacherStudentPredicate(u, sql`${id}::uuid`)}`)
+        if (!taught.rows.length) throw notFound("Student not found")
+        const batchIds = (await db.execute(sql`select batch_id from lms.batch_teachers where teacher_id = ${u.id}::uuid`)).rows.map((r) => String(r.batch_id))
+        return student360(db, ctx.config.CAMPUS_TZ, id, { courseIds: await teacherCourseIds(db, u), batchIds })
+      })
+
       // 8. Teacher analytics and performance KPIs
       scope.get("/analytics", async (req) => {
         const ids = await teacherCourseIds(db, me(req))
         const [stats] = (
           await db.execute(sql`
+            with c as (select id from lms.courses where id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)))
             select
-              count(distinct e.student_id)::int as total_students,
-              count(distinct c.id)::int as total_courses,
-              count(distinct s.id)::int as live_sessions_scheduled,
-              count(distinct q.id) filter (where q.answer_text is null)::int as pending_doubts
-            from lms.courses c
-            left join lms.enrollments e on e.course_id = c.id and ${teacherStudentPredicate(me(req), sql`e.student_id`, sql`c.id`)}
-            left join lms.cohort_batches b on b.course_id=c.id
-            left join lms.live_sessions s on s.batch_id=b.id and (s.teacher_id=${me(req).id}::uuid or exists(select 1 from lms.batch_teachers bt where bt.batch_id=b.id and bt.teacher_id=${me(req).id}::uuid))
-            left join lms.course_questions q on q.course_id = c.id and ${teacherStudentPredicate(me(req), sql`q.author_id`, sql`c.id`)}
-            where c.id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))
+              (select count(distinct e.student_id) from lms.enrollments e where e.course_id in (select id from c)
+                and ${teacherStudentPredicate(me(req), sql`e.student_id`, sql`e.course_id`)})::int as total_students,
+              (select count(*) from c)::int as total_courses,
+              (select count(*) from lms.live_sessions s join lms.cohort_batches b on b.id=s.batch_id where b.course_id in (select id from c)
+                and (s.teacher_id=${me(req).id}::uuid or exists(select 1 from lms.batch_teachers bt where bt.batch_id=b.id and bt.teacher_id=${me(req).id}::uuid)))::int as live_sessions_scheduled,
+              (select count(*) from lms.course_questions q where q.course_id in (select id from c) and q.answer_text is null
+                and ${teacherStudentPredicate(me(req), sql`q.author_id`, sql`q.course_id`)})::int as pending_doubts
           `)
         ).rows as any[]
 
