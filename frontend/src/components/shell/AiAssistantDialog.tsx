@@ -1,50 +1,66 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { BotAvatar } from "bot-avatars"
-import { ArrowUp } from "lucide-react"
+import { ArrowUp, BookOpen, RotateCcw, X } from "lucide-react"
 import type { UserRole } from "@/types"
 import { useSession } from "@/app/session"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { duration, ease } from "@/lib/motion"
+import { BotAvatar } from "./CloverAssistantButton"
+
+const Markdown = lazy(() => import("@/components/lesson/Markdown"))
 
 interface Message {
   id: number
   from: "user" | "ai"
   text: string
+  /** A failed request shown in the chat; not sent back to the AI as history. */
+  error?: boolean
 }
 
 const SUGGESTIONS: Record<UserRole, string[]> = {
-  Student: ["Summarise my last live class", "What should I revise before the RAG quiz?", "Explain attention in two sentences"],
-  Teacher: ["Draft chapter titles for today's recording", "Which learners are falling behind?", "Suggest a quiz on vector search"],
-  Evaluator: ["Summarise this week's grading queue", "Flag submissions near the deadline", "Draft feedback for a weak RAG eval"],
-  Support: ["Draft a reply for a batch transfer", "What is the refund policy?", "Summarise open escalations"],
-  Admin: ["Which batches are close to capacity?", "Summarise October revenue", "List instructors with pending reviews"],
-  "Super Admin": ["Summarise AI token spend this week", "Any unusual audit events today?", "Which cohort grew fastest?"],
+  Student: ["Explain attention in transformers simply", "Make me a 5-day revision plan for neural networks", "Quiz me on gradient descent"],
+  Teacher: ["Suggest a 5-question quiz on vector search", "Draft chapter titles for a RAG lecture", "Explain backpropagation with an analogy for beginners"],
+  Evaluator: ["How do I give feedback on a weak RAG evaluation?", "Write a rubric for a CNN project", "Phrases for kind but direct feedback"],
+  Support: ["Draft a reply for a batch transfer request", "Draft a reply for a login problem", "How do I explain a refund timeline kindly?"],
+  Admin: ["Outline a 6-week Generative AI course", "Write an announcement for a new batch", "Suggest names for an MLOps track"],
+  "Super Admin": ["Outline a 6-week Generative AI course", "Write an announcement for a new batch", "Suggest names for an MLOps track"],
+}
+const LESSON_SUGGESTIONS = ["Explain this lesson simply", "Give me 3 practice questions on it", "What are the key takeaways?"]
+
+/** What Clover is looking at when it was opened from a page, such as the lesson being studied. */
+export interface AiContext {
+  lessonId: string
+  lessonTitle: string
 }
 
-function cannedReply(_role:UserRole,_prompt:string):string {
-  return "The AI assistant is not connected to an inference service. I cannot inspect your learning records, report metrics or perform account actions. Use the relevant workspace or contact Support."
+interface OpenRequest {
+  prefill?: string
+  context?: AiContext
+  ask?: boolean
+  n: number
 }
 
 interface AiCtx {
-  open: (prefill?: string) => void
+  /** Opens Clover. With `context`, answers know about that lesson; with `ask`, the text is sent right away. */
+  open: (prefill?: string, opts?: { context?: AiContext; ask?: boolean }) => void
 }
 const AiAssistantContext = createContext<AiCtx>({ open: () => {} })
 
 /** Owns the assistant dialog; mount once around the routes. */
 export function AiAssistantProvider({ children }: { children: ReactNode }) {
   const [isOpen, setOpen] = useState(false)
-  const [prefill, setPrefill] = useState<string | undefined>()
-  const open = useCallback((text?: string) => {
-    setPrefill(text)
+  const [request, setRequest] = useState<OpenRequest>({ n: 0 })
+  const open = useCallback((text?: string, opts?: { context?: AiContext; ask?: boolean }) => {
+    setRequest((r) => ({ prefill: text, context: opts?.context, ask: opts?.ask, n: r.n + 1 }))
     setOpen(true)
   }, [])
   const value = useMemo(() => ({ open }), [open])
   return (
     <AiAssistantContext.Provider value={value}>
       {children}
-      <AiAssistantDialog open={isOpen} onOpenChange={setOpen} prefill={prefill} />
+      <AiAssistantDialog open={isOpen} onOpenChange={setOpen} request={request} />
     </AiAssistantContext.Provider>
   )
 }
@@ -53,21 +69,17 @@ export function useAiAssistant() {
   return useContext(AiAssistantContext)
 }
 
-/** Clover: role-aware learning companion with simulated streaming replies. */
-export default function AiAssistantDialog({ open, onOpenChange, prefill }: { open: boolean; onOpenChange: (o: boolean) => void; prefill?: string }) {
+/** Clover: the role-aware assistant, answered by the AI on the server. */
+export default function AiAssistantDialog({ open, onOpenChange, request }: { open: boolean; onOpenChange: (o: boolean) => void; request: OpenRequest }) {
   const { role } = useSession()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
   const [thinking, setThinking] = useState(false)
+  const [context, setContext] = useState<AiContext | undefined>()
   const idRef = useRef(0)
   const listRef = useRef<HTMLDivElement>(null)
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
-
-  useEffect(() => {
-    if (open && prefill) setInput(prefill)
-  }, [open, prefill])
-
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const history = useRef<Message[]>([])
+  history.current = messages
 
   useEffect(() => {
     const el = listRef.current
@@ -75,37 +87,52 @@ export default function AiAssistantDialog({ open, onOpenChange, prefill }: { ope
     el.scrollTop = el.scrollHeight
   }, [messages, thinking])
 
-  const ask = (text: string) => {
-    const q = text.trim()
-    if (!q || thinking) return
-    setMessages((m) => [...m, { id: ++idRef.current, from: "user", text: q }])
-    setInput("")
-    setThinking(true)
-    const reply = cannedReply(role, q)
-    timers.current.push(
-      setTimeout(() => {
+  const ask = useCallback(
+    async (text: string, about: AiContext | undefined) => {
+      const q = text.trim()
+      if (!q) return
+      const next = [...history.current, { id: ++idRef.current, from: "user" as const, text: q }]
+      history.current = next
+      setMessages(next)
+      setInput("")
+      setThinking(true)
+      try {
+        const { reply } = await api.post<{ reply: string }>("/ai/chat", {
+          messages: next.filter((m) => !m.error).map((m) => ({ role: m.from === "user" ? "user" : "model", text: m.text })),
+          lessonId: about?.lessonId,
+        })
+        setMessages((m) => [...m, { id: ++idRef.current, from: "ai", text: reply }])
+      } catch (e) {
+        setMessages((m) => [...m, { id: ++idRef.current, from: "ai", text: e instanceof Error ? e.message : "Clover couldn't answer. Try again.", error: true }])
+      } finally {
         setThinking(false)
-        const id = ++idRef.current
-        setMessages((m) => [...m, { id, from: "ai", text: "" }])
-        // Reveal the reply in 2-word batches to feel like smooth streaming without timer flood.
-        const words = reply.split(" ")
-        let idx = 0
-        const streamTimer = setInterval(() => {
-          idx = Math.min(words.length, idx + 2)
-          const partial = words.slice(0, idx).join(" ")
-          setMessages((m) => m.map((msg) => (msg.id === id ? { ...msg, text: partial } : msg)))
-          if (idx >= words.length) clearInterval(streamTimer)
-        }, 45)
-        timers.current.push(streamTimer as unknown as ReturnType<typeof setTimeout>)
-      }, 450),
-    )
+      }
+    },
+    [],
+  )
+  const send = (text: string) => {
+    if (!thinking) void ask(text, context)
   }
+
+  // Each open() call: switch to its lesson (a new topic starts a fresh chat), fill the box, and send if asked.
+  const handled = useRef(0)
+  useEffect(() => {
+    if (!open || request.n === handled.current) return
+    handled.current = request.n
+    if (request.context?.lessonId !== context?.lessonId) {
+      setContext(request.context)
+      history.current = []
+      setMessages([])
+    }
+    if (request.ask && request.prefill) void ask(request.prefill, request.context)
+    else if (request.prefill) setInput(request.prefill)
+  }, [open, request, context, ask])
 
   if (!open && messages.length === 0) return null
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(640px,calc(100dvh-2rem))] max-w-xl flex-col gap-0 overflow-hidden p-0">
+      <DialogContent className="flex max-h-[min(680px,calc(100dvh-2rem))] max-w-2xl flex-col gap-0 overflow-hidden p-0">
         <div className="flex items-center gap-3 border-b border-border px-5 py-4">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center">
             <BotAvatar
@@ -121,25 +148,49 @@ export default function AiAssistantDialog({ open, onOpenChange, prefill }: { ope
               aria-hidden="true"
             />
           </span>
-          <div>
+          <div className="min-w-0">
             <DialogTitle className="text-base">Clover</DialogTitle>
-            <DialogDescription className="text-caption">AI inference is not configured. No account actions are performed.</DialogDescription>
+            <DialogDescription className="text-caption">Your AI assistant. It can't see your records or act for you.</DialogDescription>
           </div>
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                history.current = []
+                setMessages([])
+              }}
+              disabled={thinking}
+              className="ml-auto mr-8 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-caption font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-40"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> New chat
+            </button>
+          )}
         </div>
+        {context && (
+          <div className="flex items-center gap-2 border-b border-border bg-primary-soft/50 px-5 py-2 text-caption text-foreground">
+            <BookOpen className="h-3.5 w-3.5 shrink-0 text-primary-text" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">
+              Helping with <span className="font-semibold">{context.lessonTitle}</span>
+            </span>
+            <button type="button" aria-label="Stop using this lesson" onClick={() => setContext(undefined)} className="rounded p-0.5 text-muted-foreground hover:bg-surface hover:text-foreground">
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
-        <div ref={listRef} className="min-h-[220px] flex-1 space-y-3 overflow-y-auto px-5 py-4" aria-live="polite">
+        <div ref={listRef} className="min-h-[240px] flex-1 space-y-3 overflow-y-auto px-5 py-4" aria-live="polite">
           {messages.length === 0 && (
             <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">The assistant is unavailable until an inference service is connected.</p>
+              <p className="text-sm text-muted-foreground">{context ? "Ask anything about this lesson, or try one of these:" : "Ask anything, or try one of these:"}</p>
               <div className="flex flex-col gap-2">
-                {SUGGESTIONS[role].map((s, i) => (
+                {(context ? LESSON_SUGGESTIONS : SUGGESTIONS[role]).map((s, i) => (
                   <motion.button
                     key={s}
                     type="button"
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: duration.base, ease: ease.out, delay: i * 0.05 }}
-                    onClick={() => ask(s)}
+                    onClick={() => send(s)}
                     className="rounded-md border border-border bg-surface px-3 py-2 text-left text-sm text-foreground transition-colors hover:border-primary-border hover:bg-primary-soft"
                   >
                     {s}
@@ -159,11 +210,21 @@ export default function AiAssistantDialog({ open, onOpenChange, prefill }: { ope
               >
                 <div
                   className={cn(
-                    "max-w-[85%] rounded-lg px-3.5 py-2.5 text-sm leading-6",
-                    m.from === "user" ? "bg-primary text-primary-foreground" : "border border-border bg-surface text-foreground",
+                    "max-w-[88%] rounded-lg px-3.5 py-2.5 text-sm leading-6",
+                    m.from === "user"
+                      ? "whitespace-pre-wrap bg-primary text-primary-foreground"
+                      : m.error
+                        ? "border border-danger/30 bg-danger-soft text-danger"
+                        : "border border-border bg-surface text-foreground",
                   )}
                 >
-                  {m.text || "\u00a0"}
+                  {m.from === "ai" && !m.error ? (
+                    <Suspense fallback={<span className="whitespace-pre-wrap">{m.text}</span>}>
+                      <Markdown source={m.text} className="[&>*:first-child]:mt-0 [&>*:last-child]:mb-0" />
+                    </Suspense>
+                  ) : (
+                    m.text
+                  )}
                 </div>
               </motion.div>
             ))}
@@ -185,7 +246,7 @@ export default function AiAssistantDialog({ open, onOpenChange, prefill }: { ope
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            ask(input)
+            send(input)
           }}
           className="flex items-end gap-2 border-t border-border p-3"
         >
@@ -200,10 +261,10 @@ export default function AiAssistantDialog({ open, onOpenChange, prefill }: { ope
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault()
-                ask(input)
+                send(input)
               }
             }}
-            placeholder="Ask Clover about your courses…"
+            placeholder={context ? `Ask about ${context.lessonTitle}…` : "Ask Clover anything…"}
             className="max-h-32 min-h-[40px] flex-1 resize-none rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-subtle-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/20"
           />
           <button

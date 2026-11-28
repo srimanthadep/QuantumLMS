@@ -1,8 +1,9 @@
 import { api } from "@/lib/api"
-import { useEffect, useMemo, useRef, useState, useCallback } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { Captions, Check, FileText, FlaskConical, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX } from "lucide-react"
 import { cn } from "@/lib/utils"
+import LessonContentStage from "@/components/lesson/LessonContentStage"
 import { spring, transition } from "@/lib/motion"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui"
 import type { LessonItem } from "../studentTypes"
@@ -160,14 +161,17 @@ export default function LessonPlayer({ lesson, moduleTitle, poster, completed, o
   }
   const [playbackError, setPlaybackError] = useState<string | null>(null)
   const resumeAt = useRef(0)
+  // Whether the video was playing when its source was swapped (link renewal or quality change), so it keeps playing.
+  const resumePlaying = useRef(false)
   useEffect(() => {
     let disposed = false
     setPlayback(null)
     setPlaybackError(null)
     resumeAt.current = 0
+    resumePlaying.current = false
     if (lesson.type !== "video") return
     const load = () => api.post<{ url: string; qualities: Record<string, { url: string }>; transcript?: { start: number; end: number; text: string }[] }>(playbackEndpoint ?? `/student/lessons/${encodeURIComponent(lesson.id)}/playback`)
-      .then((result) => { if (!disposed) { resumeAt.current = videoRef.current?.currentTime ?? 0; setPlayback(result); setPlaybackError(null) } })
+      .then((result) => { if (!disposed) { resumeAt.current = videoRef.current?.currentTime ?? 0; resumePlaying.current = !!videoRef.current && !videoRef.current.paused; setPlayback(result); setPlaybackError(null) } })
       .catch((error) => { if (!disposed) { setPlayback(null); setPlaying(false); setPlaybackError((error as Error).message) } })
     void load()
     const renewal = setInterval(() => { void load() }, 240_000)
@@ -234,12 +238,16 @@ export default function LessonPlayer({ lesson, moduleTitle, poster, completed, o
     return index !== -1 ? transcriptSegments[index].text : ""
   }, [transcriptSegments, position])
 
+  const shownLesson = useRef<string | null>(null)
   useEffect(() => {
-    setPosition(completed ? duration : 0)
+    // A new source for the same lesson (renewed link, other quality) keeps the place and the play state.
+    const sameLesson = shownLesson.current === lesson.id
+    shownLesson.current = lesson.id
+    if (!sameLesson) setPosition(completed ? duration : 0)
     const v = videoRef.current
     if (v) {
       v.currentTime = resumeAt.current
-      if (autoPlay && activeVideoSrc) {
+      if ((autoPlay || (sameLesson && resumePlaying.current)) && activeVideoSrc) {
         v.play().catch(() => {
           v.muted = true
           setMuted(true)
@@ -303,29 +311,14 @@ export default function LessonPlayer({ lesson, moduleTitle, poster, completed, o
     }
   }
 
+  // The new source comes from activeVideoSrc; the source effect restores the time and the play state.
   const handleQualityChange = (newQuality: string) => {
-    setQuality(newQuality)
     const video = videoRef.current
-    if (!video) return
-
-    let targetSrc = ""
-    if (newQuality === "auto") {
-      targetSrc = playback?.url ?? ""
-    } else if (qualities && qualities[newQuality]) {
-      const q = qualities[newQuality]
-      targetSrc = typeof q === "string" ? q : q.url
+    if (video) {
+      resumeAt.current = video.currentTime
+      resumePlaying.current = !video.paused
     }
-
-    if (targetSrc && targetSrc !== video.src) {
-      const currentTime = video.currentTime
-      resumeAt.current = currentTime
-      const wasPlaying = !video.paused
-      video.src = targetSrc
-      video.currentTime = currentTime
-      if (wasPlaying) {
-        video.play().catch(() => {})
-      }
-    }
+    setQuality(newQuality)
   }
 
   const toggleMute = () => {
@@ -336,18 +329,20 @@ export default function LessonPlayer({ lesson, moduleTitle, poster, completed, o
   }
 
   // Global video keyboard shortcuts (Space / k = play/pause, Left / j = -10s, Right / l = +10s, f = fullscreen, m = mute)
+  const shortcuts = useRef({ togglePlay, skip, toggleMute, toggleFullscreen })
+  shortcuts.current = { togglePlay, skip, toggleMute, toggleFullscreen }
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
+      // Keys on text fields and on other controls (buttons, links, tabs, menus, sliders) belong to those controls.
       if (
         target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable ||
-          target.tagName === "SELECT")
+        (target.isContentEditable ||
+          target.closest?.("input, textarea, select, button, a[href], [role=tab], [role=menuitem], [role=menuitemradio], [role=option], [role=radio], [role=slider], [role=switch], [role=checkbox]"))
       ) {
         return
       }
+      const { togglePlay, skip, toggleMute, toggleFullscreen } = shortcuts.current
 
       if (e.code === "Space" || e.key === "k" || e.key === "K") {
         e.preventDefault()
@@ -369,10 +364,14 @@ export default function LessonPlayer({ lesson, moduleTitle, poster, completed, o
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [togglePlay, skip, toggleMute])
+  }, [])
 
   const pct = duration > 0 ? position / duration : 0
   const hasHours = duration >= 3600
+
+  if (lesson.type === "slides" || lesson.type === "notes" || lesson.type === "code") {
+    return <LessonContentStage lesson={lesson} moduleTitle={moduleTitle} completed={completed} onComplete={onComplete} />
+  }
 
   if (lesson.type !== "video") {
     const Icon = lesson.type === "lab" ? FlaskConical : FileText

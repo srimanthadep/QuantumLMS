@@ -1,32 +1,18 @@
 import { useState, useRef, useEffect } from "react"
 import {
-  ArrowRight,
-  Bot,
-  Check,
-  CheckCheck,
   CheckCircle2,
-  Clock,
-  ExternalLink,
   Headphones,
-  Paperclip,
-  Radio,
   Search,
   Send,
-  Sparkles,
-  User,
 } from "lucide-react"
 import {
   Avatar,
   Badge,
   Button,
   Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   EmptyState,
   Input,
   PageHeader,
-  Textarea,
 } from "@/components/ui"
 import { Student360Drawer } from "@/components/shared/Student360Drawer"
 import { useChannel, useWsStatus, ws } from "@/lib/ws"

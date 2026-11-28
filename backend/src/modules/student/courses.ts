@@ -8,12 +8,9 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
-import type { Db, Tx } from "../../db/client.js"
+import type { Db } from "../../db/client.js"
 import { invalidateUserCache } from "../../auth/users.js"
-import {
-  assignment_submissions, assignments, certificates, course_materials, course_modules, course_question_votes, course_questions,
-  courses, enrollments, grades, lesson_progress, lessons, profiles, quiz_attempts, quizzes, study_activity, users,
-} from "../../db/schema.js"
+import { assignment_submissions, assignments, course_materials, course_modules, course_question_votes, course_questions, courses, enrollments, lesson_progress, lessons, profiles, quiz_attempts, quizzes, study_activity, users } from "../../db/schema.js"
 import { openCertificates } from "../../db/seed/index.js"
 import { badRequest, forbidden, notFound } from "../../errors.js"
 import { me, parse } from "../../http.js"
@@ -189,7 +186,6 @@ export async function courseRoutes(app: FastifyInstance, ctx: AppContext) {
     return db.transaction(async (tx) => {
       const l = await tx.query.lessons.findFirst({ where: eq(lessons.id, req.params.id) })
       if (!l || l.archived_at) throw notFound("Lesson not found.")
-      const enrolled = await tx.query.enrollments.findFirst({ where: and(eq(enrollments.student_id, s.id), eq(enrollments.course_id, l.course_id)) })
       await requireEntitlement(tx, s.id, l.course_id)
       await lockAcademicRecord(tx,s.id,l.course_id)
       const today = localDay(new Date(), tz)
@@ -238,7 +234,6 @@ export async function courseRoutes(app: FastifyInstance, ctx: AppContext) {
     return db.transaction(async (tx) => {
       const a = await tx.query.assignments.findFirst({ where: eq(assignments.id, req.params.id) })
       if (!a) throw notFound("Assignment not found.")
-      const enrolled = await tx.query.enrollments.findFirst({ where: and(eq(enrollments.student_id, s.id), eq(enrollments.course_id, a.course_id)) })
       await requireEntitlement(tx, s.id, a.course_id)
       const access=await assessmentAccess(tx,s.id,"assignment",a.id)
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'submission:'+s.id+':'+a.id}))`)

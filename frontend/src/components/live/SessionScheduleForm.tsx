@@ -3,7 +3,10 @@ import { Button, CustomSelect, DatePicker, Input, TimePicker } from "@/component
 import { api } from "@/lib/api"
 import { dayInZone, lastDayInZone } from "@/lib/utils"
 
-export type Links = { provider: "zoom_link" | "meet_link"; join_url: string; host_url: string; passcode: string }
+export type Links = { provider: "own_stream" | "zoom_link" | "meet_link"; join_url: string; host_url: string; passcode: string }
+/** Maps a stored provider to the form's choices; unknown values fall back to Zoom, as before. */
+export const asProvider = (p: string | null | undefined): Links["provider"] => (p === "own_stream" || p === "meet_link" ? p : "zoom_link")
+export const PROVIDER_LABEL: Record<string, string> = { own_stream: "QuantumLive", zoom_link: "Zoom", meet_link: "Google Meet" }
 type Batch = { id: string; name: string; course_id: string; timezone: string; starts_at: string | null; ends_at: string | null }
 type Rule = Links & { id: string; version: number; title: string; teacher_id: string; timezone: string; weekdays: number[]; local_start: string; duration_minutes: number; start_date: string; end_date: string; generation_error: string | null }
 export function ScheduleField({ label, children }: { label: string; children: React.ReactNode }) { return <label className="grid gap-1.5 text-sm font-medium">{label}{children}</label> }
@@ -14,13 +17,19 @@ export function ProviderFields({ value, onChange }: { value: Links; onChange: (v
         value={value.provider}
         onChange={(v) => onChange({ provider: v as Links["provider"], join_url: "", host_url: "", passcode: "" })}
         options={[
+          { value: "own_stream", label: "QuantumLive (in-app)" },
           { value: "zoom_link", label: "Zoom" },
           { value: "meet_link", label: "Google Meet" },
         ]}
       />
     </ScheduleField>
+    {value.provider === "own_stream" ? <div className="flex items-start gap-2.5 rounded-lg border border-primary-border bg-primary-soft/60 p-3 text-caption text-foreground sm:col-span-2">
+      <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+      <span><span className="font-semibold">QuantumLive streams the class inside the app.</span> No meeting link needed: learners join from their schedule, and you start the class with Host.</span>
+    </div> : <>
     <ScheduleField label="Student meeting link"><Input type="url" value={value.join_url} onChange={e => onChange({ ...value, join_url: e.target.value })} placeholder={value.provider === "zoom_link" ? "https://zoom.us/j/123456789" : "https://meet.google.com/abc-defg-hij"} /></ScheduleField>
     {value.provider === "zoom_link" && <><ScheduleField label="Host link (optional)"><Input type="url" value={value.host_url} onChange={e => onChange({ ...value, host_url: e.target.value })} /></ScheduleField><ScheduleField label="Passcode (optional)"><Input value={value.passcode} onChange={e => onChange({ ...value, passcode: e.target.value })} /></ScheduleField></>}
+    </>}
   </div>
 }
 export default function SessionScheduleForm({ batchId, courseId, onSaved }: { batchId?: string; courseId?: string; onSaved: () => void }) {
@@ -41,7 +50,7 @@ export default function SessionScheduleForm({ batchId, courseId, onSaved }: { ba
     let active = true; setRule(null); setPreview(null); setId(crypto.randomUUID())
     api.get<Links & { teachers: { id: string; name: string }[]; rules: Rule[] }>(`/live/batches/${selected}/settings`, { bypassCache: true }).then(r => {
       if (!active) return
-      setLinks({ provider: r.provider === "meet_link" ? "meet_link" : "zoom_link", join_url: r.join_url ?? "", host_url: r.host_url ?? "", passcode: r.passcode ?? "" }); setTeachers(r.teachers); setTeacher(r.teachers[0]?.id ?? ""); setRules(r.rules)
+      setLinks({ provider: asProvider(r.provider), join_url: r.join_url ?? "", host_url: r.host_url ?? "", passcode: r.passcode ?? "" }); setTeachers(r.teachers); setTeacher(r.teachers[0]?.id ?? ""); setRules(r.rules)
       const batch = batches.find(b => b.id === selected); setTimezone(batch?.timezone ?? "Asia/Kolkata"); setStart(dayInZone(batch?.starts_at, batch?.timezone ?? "Asia/Kolkata")); setEnd(lastDayInZone(batch?.ends_at, batch?.timezone ?? "Asia/Kolkata"))
     }).catch(e => { if (active) setError(e.message) }); return () => { active = false }
   }, [selected, batches])

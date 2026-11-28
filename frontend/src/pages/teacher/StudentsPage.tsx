@@ -3,18 +3,10 @@ import { AnimatePresence, motion } from "framer-motion"
 import { useSearchParams } from "react-router-dom"
 import {
   AlertTriangle,
-  ArrowRight,
   BookOpen,
-  CalendarCheck2,
-  ChevronRight,
   Download,
   GraduationCap,
-  Layers,
   Search,
-  Send,
-  Sparkles,
-  UserCheck,
-  UserPlus,
   Users,
   X,
 } from "lucide-react"
@@ -22,32 +14,22 @@ import {
   Avatar,
   Badge,
   Button,
-  Card,
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   EmptyState,
-  Field,
   Input,
   PageHeader,
   Progress,
   SegmentedControl,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   StatCard,
 } from "@/components/ui"
-import ProgressRing from "@/components/charts/ProgressRing"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import CourseCover from "@/components/shared/CourseCover"
 import StudentDrawer from "@/components/teacher/StudentDrawer"
 import { cn } from "@/lib/utils"
-import { spring, transition } from "@/lib/motion"
+import { spring } from "@/lib/motion"
 import type { CourseItem, StudentItem } from "@/types"
 import { coverCategory, downloadTextFile } from "@/pages/student/studentUtils"
 import { useTeacherData } from "./teacherStore"
@@ -305,7 +287,6 @@ export default function StudentsPage() {
   }, [students, learnerQuery, learnerStatus])
 
   const avg = Math.round(average(students.map((s) => s.average)))
-  const att = Math.round(average(students.map((s) => s.attendance)))
   const attention = students.filter((s) => s.status === "Needs Attention").length
 
   const getCourseEnrolled = (c: CourseItem) => {

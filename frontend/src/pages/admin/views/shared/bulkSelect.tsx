@@ -39,7 +39,7 @@ export function useBulkSelect() {
   return { selecting, selected, toggle, setMany, clear, start, stop, keepOnly }
 }
 
-export { bulkResultMessage, deleteMany } from "./bulkDelete"
+export { bulkResultMessage } from "./bulkDelete"
 
 interface BulkActionBarProps {
   count: number

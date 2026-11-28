@@ -42,6 +42,7 @@ export function toCertificates(rows: Tables<"certificates">[], courses: CourseIt
       title: c.title,
       course: c.course_title,
       issueDate: earned && c.issued_at ? longDate(c.issued_at) : (c.expected_label ?? "In progress"),
+      issuedAt: earned ? c.issued_at : null,
       credentialId: c.credential_id ?? "Pending",
       grade: earned ? (c.grade ?? "Completed") : `In Progress (${pct}% Complete)`,
       skills: c.skills,

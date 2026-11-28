@@ -1,7 +1,7 @@
 import type { CourseCategoryName } from "@/components/shared/CourseCover"
 import { isoDay } from "@/lib/utils"
 import type { BadgeTone } from "@/components/ui"
-import type { AttendanceStatus, CalendarEventItem, CourseItem, DoubtItem, LiveAttendanceRecord, LiveSessionItem, StudentItem } from "@/types"
+import type { AttendanceStatus, CalendarEventItem, DoubtItem, LiveAttendanceRecord, LiveSessionItem, StudentItem } from "@/types"
 
 /** "Now" in the teacher demo timeline: Thursday 22 Oct 2026, during the live lab (11:30–13:00). */
 // Compatibility names retained for existing views; dates now use the current device clock.
@@ -125,14 +125,6 @@ export function relativeTo(iso?: string, time?: string, now = DEMO_NOW): string 
   return diff >= 0 ? `in ${text}` : `${text} ago`
 }
 
-export const formatClock = (seconds: number): string => {
-  const s = Math.max(0, Math.floor(seconds))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = s % 60
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`
-}
-
 export const average = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0)
 
 export const STUDENT_STATUS_TONE: Record<StudentItem["status"], BadgeTone> = {
@@ -183,8 +175,6 @@ export function sessionAsEvent(s: LiveSessionItem): CalendarEventItem {
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
-export const courseByCode = (courses: CourseItem[], code: string) => courses.find((c) => c.code === code)
-
 /** Minutes from the start of a session to DEMO_NOW, clamped to the session length. */
 export function sessionElapsed(s?: LiveSessionItem, now = DEMO_NOW): { elapsed: number; total: number; pct: number } {
   if (!s) return { elapsed: 0, total: 60, pct: 0 }
@@ -192,13 +182,6 @@ export function sessionElapsed(s?: LiveSessionItem, now = DEMO_NOW): { elapsed: 
   const startD = toDate(s.scheduledDate, s.startTime)
   const elapsed = Math.max(0, Math.min(total, Math.round((now.getTime() - startD.getTime()) / 60_000)))
   return { elapsed, total, pct: total > 0 ? elapsed / total : 0 }
-}
-
-export const ATTENDANCE_TONE: Record<AttendanceStatus, BadgeTone> = {
-  Present: "success",
-  Late: "warning",
-  "Left Early": "info",
-  Absent: "danger",
 }
 
 export interface RosterEntry {
@@ -250,8 +233,3 @@ export function buildRoster(records?: LiveAttendanceRecord[], students?: Student
   })
 }
 
-/** Date label for recordings: relative for past days ("Today", "Yesterday"), absolute otherwise. */
-export function recordedLabel(iso?: string): string {
-  if (!iso || typeof iso !== "string") return "Today"
-  return iso > DEMO_DATE ? toDate(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : dayLabel(iso)
-}

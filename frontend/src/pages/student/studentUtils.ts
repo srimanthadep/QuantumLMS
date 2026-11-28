@@ -81,22 +81,6 @@ export function stamp(d: Date | string = new Date()): string {
 /** The campus time zone (backend setting app_private.settings.timezone). Timetable times are campus times. */
 export const CAMPUS_TZ = "Asia/Kolkata"
 
-const campusFormat = new Intl.DateTimeFormat("en-US", { timeZone: CAMPUS_TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short" })
-const WEEKDAY_INDEX: Record<string, number> = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }
-
-/** The campus wall clock at an instant: year, month (0-11), day, weekday (Monday = 0), minutes after midnight. */
-export function campusParts(t: number = Date.now()) {
-  const p = Object.fromEntries(campusFormat.formatToParts(new Date(t)).map((x) => [x.type, x.value]))
-  return { y: Number(p.year), m: Number(p.month) - 1, d: Number(p.day), dow: WEEKDAY_INDEX[p.weekday] ?? 0, min: (Number(p.hour) % 24) * 60 + Number(p.minute) }
-}
-
-/** The instant of a campus wall-clock time (day overflow is fine: d + 7 rolls into the next week). */
-export function campusTime(y: number, m: number, d: number, minutes: number): Date {
-  const guess = Date.UTC(y, m, d, 0, minutes)
-  const p = campusParts(guess)
-  const offset = Date.UTC(p.y, p.m, p.d, 0, p.min) - guess
-  return new Date(guess - offset)
-}
 
 /** Local midnight of the day. */
 export function startOfDay(d: Date = new Date()): Date {
@@ -121,12 +105,6 @@ export function fmtDate(iso: string | Date): string {
 export function fmtDateTime(iso: string | Date): string {
   const d = typeof iso === "string" ? new Date(iso) : iso
   return `${fmtDate(d)}, ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}`
-}
-
-/** "09:00 AM". */
-export function fmtTime(iso: string | Date): string {
-  const d = typeof iso === "string" ? new Date(iso) : iso
-  return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
 }
 
 /** "Just now", "12 min ago", "3 hours ago", "Yesterday", "4 days ago", then the date. */

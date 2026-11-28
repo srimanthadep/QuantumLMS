@@ -24,12 +24,6 @@ export const THEME_ACCENTS: ThemeAccent[] = [
   { id: "amber", name: "Amber", colorHex: "#b45309" },
 ]
 
-export const THEME_MODES: { id: ThemeMode; name: string }[] = [
-  { id: "light", name: "Light" },
-  { id: "dark", name: "Dark" },
-  { id: "system", name: "System" },
-]
-
 export const THEME_CHANGE_EVENT = "quantum-theme-change"
 const MODE_STORAGE_KEY = "app_theme_mode"
 const ACCENT_STORAGE_KEY = "app_theme_accent"

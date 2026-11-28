@@ -1,7 +1,7 @@
 import { contentChanged, lockCourse, reorderContent, snapshotLesson } from "../../learning/content.js"
 import { syncCourseOffer } from "../../learning/course-offer.js"
 import { randomUUID } from "node:crypto"
-import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
@@ -13,7 +13,6 @@ import {
   course_materials,
   assignments,
   enrollments,
-  profiles,
 } from "../../db/schema.js"
 import { badRequest, notFound } from "../../errors.js"
 import { parse, me } from "../../http.js"
@@ -81,8 +80,13 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
         .from(course_modules)
         .where(and(eq(course_modules.course_id, courseId), sql`${course_modules.archived_at} is null`))
         .orderBy(asc(course_modules.position)),
+      // Exercise code and statements stay out of the course payload; the lesson editor loads them on open.
       db
-        .select()
+        .select({
+          ...getTableColumns(lessons),
+          content: sql<Record<string, unknown>>`jsonb_build_object('file_name', ${lessons.content}->>'file_name', 'converted_from', ${lessons.content}->>'converted_from',
+            'has_exercise', coalesce(${lessons.content}->>'starter', '') <> '' or coalesce(${lessons.content}->>'statement', '') <> '')`,
+        })
         .from(lessons)
         .where(and(eq(lessons.course_id, courseId), sql`${lessons.archived_at} is null`))
         .orderBy(asc(lessons.position)),
@@ -396,9 +400,9 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
   const lessonSchema = z.object({
     moduleId: z.string().min(1),
     title: z.string().trim().min(2).max(200),
-    type: z.enum(["video", "reading", "lab"]).default("video"),
-    duration: z.string().trim().max(50).default("15m"),
-    minutes: z.number().int().min(0).default(15),
+    type: z.enum(["video", "reading", "lab", "slides", "notes", "code"]).default("video"),
+    duration: z.string().trim().max(50).optional(),
+    minutes: z.number().int().min(0).optional(),
     summary: z.string().default(""),
     videoUrl: z.string().optional(),
     videoQualities: z.record(z.string(), z.any()).optional(),
@@ -415,7 +419,10 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
       if (!module || module.archived_at) throw badRequest("The module must belong to this course and be active")
       const [pos] = await tx.select({ max: sql<number>`coalesce(max(${lessons.position}), 0)::int` }).from(lessons).where(eq(lessons.course_id, courseId))
       const [row] = await tx.insert(lessons).values({ id: randomUUID(), course_id: module.course_id, module_id: module.id, position: pos.max + 1,
-        title: input.title, duration: input.duration, minutes: input.minutes, type: input.type, summary: input.summary }).returning()
+        title: input.title, type: input.type, summary: input.summary,
+        // Video, slides and notes get their real length when their file arrives.
+        duration: input.duration ?? (input.type === "code" ? "30 min" : input.type === "reading" || input.type === "lab" ? "15 min" : ""),
+        minutes: input.minutes ?? (input.type === "code" ? 30 : input.type === "reading" || input.type === "lab" ? 15 : 0) }).returning()
       // Editing structure requires review and an explicit publish action.
       await contentChanged(tx, courseId, me(req).id, "lesson.created")
       return row
@@ -532,8 +539,12 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
     return { ok: true, deleted: req.params.materialId }
   })
 
-  // Direct file upload for Course Materials (PDFs, Jupyter notebooks, slides)
-  app.post<{ Params: { id: string } }>("/courses/:id/materials/upload", async (req, reply) => {
+  // Direct file upload for Course Materials (PDFs, Jupyter notebooks, slides). Every content type arrives as raw bytes,
+  // so a PDF or ZIP isn't refused with 415 and JSON or text isn't parsed into an object or string.
+  await app.register(async (scope) => {
+  scope.removeAllContentTypeParsers()
+  scope.addContentTypeParser("*", { parseAs: "buffer", bodyLimit: 20 * 1024 * 1024 }, (_req, body, done) => done(null, body))
+  scope.post<{ Params: { id: string } }>("/courses/:id/materials/upload", async (req, reply) => {
     const query = req.query as { filename?: string }
     const courseId = req.params.id
     const rawFilename = query.filename || (req.headers["x-filename"] as string) || "document.pdf"
@@ -561,6 +572,7 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
       size: sizeStr,
       contentType,
     }
+  })
   })
 
   // --- 5d. Assignments Management ---

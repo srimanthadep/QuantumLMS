@@ -11,59 +11,6 @@
 import type { ResourceMaterial } from "./studentTypes"
 
 /**
- * Extracts Google Drive File ID from various link formats:
- * - https://drive.google.com/file/d/FILE_ID/view
- * - https://drive.google.com/file/d/FILE_ID/preview
- * - https://drive.google.com/open?id=FILE_ID
- * - https://drive.google.com/uc?id=FILE_ID
- * - https://docs.google.com/presentation/d/FILE_ID/preview
- * - raw alphanumeric string (25+ chars)
- */
-export function extractGoogleDriveFileId(urlOrId?: string): string | null {
-  if (!urlOrId) return null
-  const trimmed = urlOrId.trim()
-
-  // Match /file/d/FILE_ID
-  const fileDMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)
-  if (fileDMatch && fileDMatch[1]) return fileDMatch[1]
-
-  // Match [?&]id=FILE_ID
-  const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/)
-  if (idParamMatch && idParamMatch[1]) return idParamMatch[1]
-
-  // Match /document/d/FILE_ID or /presentation/d/FILE_ID or /spreadsheets/d/FILE_ID
-  const docMatch = trimmed.match(/\/(?:document|presentation|spreadsheets)\/d\/([a-zA-Z0-9_-]+)/)
-  if (docMatch && docMatch[1]) return docMatch[1]
-
-  // Raw file ID (alphanumeric with - and _, 20+ chars, no slashes or dots)
-  if (/^[a-zA-Z0-9_-]{20,}$/.test(trimmed) && !trimmed.includes("/") && !trimmed.includes(".")) {
-    return trimmed
-  }
-
-  return null
-}
-
-/**
- * Generates the standard Google Drive PDF preview URL:
- * https://drive.google.com/file/d/FILE_ID/preview
- */
-export function getGoogleDrivePreviewUrl(urlOrId?: string): string | null {
-  const fileId = extractGoogleDriveFileId(urlOrId)
-  if (!fileId) return null
-  return `https://drive.google.com/file/d/${fileId}/preview`
-}
-
-/**
- * Generates Google Drive direct download URL:
- * https://drive.google.com/uc?export=download&id=FILE_ID
- */
-export function getGoogleDriveDownloadUrl(urlOrId?: string): string | null {
-  const fileId = extractGoogleDriveFileId(urlOrId)
-  if (!fileId) return null
-  return `https://drive.google.com/uc?export=download&id=${fileId}`
-}
-
-/**
  * CRC32 calculator for ZIP archives
  */
 function computeCrc32(data: Uint8Array): number {
@@ -501,8 +448,6 @@ export function downloadSingleMaterial(
     return false
   }
 
-  // If material has an external or Google Drive URL and user can download from Drive:
-  const driveDownloadUrl = getGoogleDriveDownloadUrl(mat.driveUrl || mat.driveId || mat.url)
   const result = getMaterialDownloadBlob(mat, courseTitle)
 
   if (!result) {

@@ -12,7 +12,6 @@ import {
   Link2,
   List,
   MoreHorizontal,
-  Plus,
   Radio,
   Search,
   Users,
@@ -21,19 +20,12 @@ import {
   Avatar,
   Button,
   Card,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   EmptyState,
-  Field,
   Input,
   PageHeader,
   Progress,
@@ -43,7 +35,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
 } from "@/components/ui"
 import ProgressRing from "@/components/charts/ProgressRing"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
@@ -59,95 +50,6 @@ import { average, courseArt, dayLabel, formatTime } from "./teacherUtils"
 type View = "grid" | "list"
 type Sort = "next" | "progress" | "learners" | "name"
 
-const TERMS = ["Term 1 (2026)", "Term 2 (2026)", "Term 3 (2026)"]
-
-function NewCourseDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const navigate = useNavigate()
-  const { addCourse, notify } = useTeacherData()
-  const [name, setName] = useState("")
-  const [code, setCode] = useState("")
-  const [klass, setKlass] = useState("Cohort 14 · GenAI & Agentic Systems")
-  const [term, setTerm] = useState(TERMS[0])
-  const [description, setDescription] = useState("")
-  const [errors, setErrors] = useState<{ name?: string; code?: string }>({})
-
-  const [openedAt, setOpenedAt] = useState(open)
-  if (openedAt !== open) {
-    setOpenedAt(open)
-    if (open) {
-      setName("")
-      setCode("")
-      setKlass("Cohort 14 · GenAI & Agentic Systems")
-      setTerm(TERMS[0])
-      setDescription("")
-      setErrors({})
-    }
-  }
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const next = {
-      name: name.trim().length < 3 ? "Give the course a name of at least 3 characters." : undefined,
-      code: /^[A-Z0-9-]{4,}$/.test(code.trim()) ? undefined : "Use 4 or more capital letters, numbers or dashes, e.g. QAI-DS101.",
-    }
-    setErrors(next)
-    if (next.name || next.code) return
-    const course = addCourse({ name: name.trim(), code: code.trim(), assignedClass: klass.trim() || "Cohort 14", term, description: description.trim() })
-    notify(`Created “${course.name}”. Add your first module next.`)
-    onOpenChange(false)
-    navigate(`/teacher/courses/${course.id}`)
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <form onSubmit={submit} className="grid gap-4" noValidate>
-          <DialogHeader>
-            <DialogTitle>Create a course</DialogTitle>
-            <DialogDescription>You can add modules, lessons and assignments once it exists.</DialogDescription>
-          </DialogHeader>
-          <Field label="Course name" required error={errors.name}>
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Data Stories with Python" />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Course code" required error={errors.code}>
-              <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="QAI-DS101" />
-            </Field>
-            <Field label="Term">
-              <Select value={term} onValueChange={setTerm}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TERMS.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-          <Field label="Class">
-            <Input value={klass} onChange={(e) => setKlass(e.target.value)} />
-          </Field>
-          <Field label="Description" hint="Learners see this on the course page.">
-            <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What will learners be able to do by the end?" />
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" leftIcon={<Plus aria-hidden="true" />}>
-              Create course
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 function nextLabel(s?: LiveSessionItem): string | null {
   if (!s) return null
   if (s.status === "Live Now") return "Live now"
@@ -161,7 +63,6 @@ export default function CoursesPage() {
   const [query, setQuery] = useState("")
   const [view, setView] = useState<View>("grid")
   const [sort, setSort] = useState<Sort>("next")
-  const [createOpen, setCreateOpen] = useState(false)
   const [scheduleFor, setScheduleFor] = useState<string | null>(null)
 
   const nextSession = useMemo(() => {

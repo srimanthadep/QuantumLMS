@@ -14,6 +14,17 @@ export async function contentChanged(tx: Tx, course: string, actor: string, acti
   await tx.update(course_offers).set({ status: "Draft" }).where(and(eq(course_offers.course_id, course), eq(course_offers.mode, "self_paced"), eq(course_offers.status, "Published")))
   await tx.insert(audit_events).values({ actor_id: actor, actor_role: "Author", action, target: course, outcome: "success" })
 }
+/** "40 sec", "12 min", "1 hr 5 min": a lesson's length as learners see it. */
+export function durationLabel(seconds: number) {
+  const s = Math.max(0, Math.round(seconds))
+  if (s < 60) return `${s} sec`
+  const m = Math.round(s / 60)
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}`
+}
+
+/** Duration and study minutes for a lesson that lasts this many seconds. */
+export const lessonLength = (seconds: number) => ({ duration: durationLabel(seconds), minutes: Math.max(1, Math.ceil(seconds / 60)) })
+
 export async function snapshotLesson(tx: Tx, lesson: typeof lessons.$inferSelect, actor: string, action: string) {
   await tx.insert(lesson_revisions).values({ id: randomUUID(), lesson_id: lesson.id, actor_id: actor, action, snapshot: lesson })
 }

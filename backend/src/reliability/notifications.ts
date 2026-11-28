@@ -7,6 +7,7 @@ import { authenticate, me } from "../http.js"
 import { notify, type DeliveryOptions } from "../modules/student/notify.js"
 import { offeringScope } from "../assessments/access.js"
 import { publishRealtime } from "./realtime.js"
+import { fmtLocal } from "../lib/time.js"
 
 async function allowed(tx:Tx,ctx:AppContext,row:typeof notification_outbox.$inferSelect) {
   const [user]=await tx.select().from(users).where(eq(users.id,row.recipient_id));if(!user||user.disabled_at)return false
@@ -69,17 +70,20 @@ export async function notifyCohort(tx:Tx,batch:string,title:string,message:strin
 export async function enqueueReminders(ctx:AppContext) {
   await ctx.db.transaction(async tx=>{
     const sessions=await tx.execute(sql`select id,batch_id,title,starts_at from lms.live_sessions where status='Scheduled' and starts_at>now() and starts_at<=now()+${ctx.config.SESSION_REMINDER_MINUTES}*interval '1 minute'`)
-    for(const s of sessions.rows){const starts=new Date(s.starts_at as string).toISOString();await notifyCohort(tx,String(s.batch_id),"Class starting soon",`${s.title} starts at ${starts}. Open your schedule to join.`,{key:`session-reminder:${s.id}:${starts}`,guard:{session:s.id,starts}})}
-    const rows=await tx.execute(sql`select distinct ao.id,ao.title,ao.quiz_id,g.student_id,
+    for(const s of sessions.rows){const starts=new Date(s.starts_at as string).toISOString();await notifyCohort(tx,String(s.batch_id),"Class starting soon",`${s.title} starts at ${fmtLocal(new Date(starts),ctx.config.CAMPUS_TZ)}. Open your schedule to join.`,{key:`session-reminder:${s.id}:${starts}`,guard:{session:s.id,starts}})}
+    // Only pairs still owed a notice: the release not yet enqueued, or a due date inside the reminder window.
+    const rows=await tx.execute(sql`select * from (select distinct ao.id,ao.title,ao.quiz_id,g.student_id,
       case when ao.days_after_enrollment is null then ao.due_at else least(ao.due_at,(select min(starts_at) from lms.entitlement_grants where student_id=g.student_id and offer_id=ao.offer_id and batch_id is null)+ao.days_after_enrollment*interval '1 day') end as due
       from lms.assessment_offerings ao join lms.entitlement_grants g on g.course_id=ao.course_id
       where ao.status='Published' and ao.context<>'legacy' and (ao.available_from is null or ao.available_from<=now())
       and g.revoked_at is null and g.starts_at<=now() and (g.expires_at is null or g.expires_at>now())
-      and ((ao.context='self_paced' and g.offer_id=ao.offer_id and g.batch_id is null) or (ao.context='batch' and g.batch_id=ao.batch_id and exists(select 1 from lms.batch_registrations br where br.batch_id=ao.batch_id and br.student_id=g.student_id and br.state='confirmed')))`)
+      and ((ao.context='self_paced' and g.offer_id=ao.offer_id and g.batch_id is null) or (ao.context='batch' and g.batch_id=ao.batch_id and exists(select 1 from lms.batch_registrations br where br.batch_id=ao.batch_id and br.student_id=g.student_id and br.state='confirmed')))) x
+      where (x.due is null or x.due>now()) and (x.due<=now()+${ctx.config.ASSESSMENT_DUE_REMINDER_HOURS}*interval '1 hour'
+        or not exists(select 1 from lms.notification_outbox o where o.event_key='assessment-release:'||x.id||':'||x.student_id))`)
     for(const a of rows.rows){const due=a.due?new Date(a.due as string):null;if(due&&due<=new Date())continue
       const link=a.quiz_id?"quizzes":"assessments",guard={assessment:a.id,...(due?{due:due.toISOString()}:{})}
       await notify(tx,String(a.student_id),"assessment","Assessment released",`${a.title} is ready in your learning workspace.`,link,"assessments",{key:`assessment-release:${a.id}`,guard})
-      if(due&&due.getTime()-Date.now()<=ctx.config.ASSESSMENT_DUE_REMINDER_HOURS*3600000)await notify(tx,String(a.student_id),"assessment","Assessment due soon",`${a.title} is due ${due.toISOString()}.`,link,"assessments",{key:`assessment-due:${a.id}:${due.toISOString()}`,guard})
+      if(due&&due.getTime()-Date.now()<=ctx.config.ASSESSMENT_DUE_REMINDER_HOURS*3600000)await notify(tx,String(a.student_id),"assessment","Assessment due soon",`${a.title} is due ${fmtLocal(due,ctx.config.CAMPUS_TZ)}.`,link,"assessments",{key:`assessment-due:${a.id}:${due.toISOString()}`,guard})
     }
     const ready=await tx.execute(sql`select b.id,b.name,coalesce(b.minimum_paid_registrations,ceil(b.max_seats*0.6)) as minimum from lms.cohort_batches b
       where b.lifecycle in ('Recruiting','Ready','Scheduled') and (select count(*) from lms.batch_registrations r where r.batch_id=b.id and r.state='confirmed' and r.paid_at is not null)>=coalesce(b.minimum_paid_registrations,ceil(b.max_seats*0.6))`)

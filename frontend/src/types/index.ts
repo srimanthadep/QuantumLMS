@@ -74,73 +74,12 @@ export interface CurrentUser {
   permissions?: string[]
 }
 
-export interface FacultyMember {
-  id: string
-  name: string
-  email: string
-  title: string
-  department: string
-  classesAssigned: string[]
-  studentCount: number
-  status: "Active" | "In Class" | "On Leave"
-  attendanceRate: number
-  avatar: string
-  rating: number
-}
-
-export interface AuditLogItem {
-  id: string
-  timestamp: string
-  actor: string
-  role: string
-  action: string
-  target: string
-  ip: string
-  severity: "info" | "warning" | "security"
-  category: "Auth" | "Permission" | "AI Engine" | "Database" | "Academic"
-}
-
-/** @deprecated Single-tenant architecture: QuantumLMS runs as a dedicated single tenant */
-export interface CampusTenant {
-  id: string
-  name: string
-  location: string
-  type: "Primary Campus" | "Virtual Academy" | "Innovation Hub"
-  studentCount: number
-  facultyCount: number
-  status: "Online" | "Maintenance" | "Syncing"
-  cloudRegion: string
-  aiQuotaUsed: number
-}
-
-export interface ClassRoomInfo {
-  id: string
-  name: string
-  room: string
-  grade: string
-  leadTeacher: string
-  studentsEnrolled: number
-  maxCapacity: number
-  avgScore: number
-  attendance: number
-}
-
 export interface MetricItem {
   icon: IconName
   label: string
   value: string
   trend: string
   tone: "lavender" | "pink" | "yellow" | "lime"
-}
-
-export interface AssignmentItem {
-  id: string
-  icon: IconName
-  title: string
-  meta: string
-  due?: string
-  status: "Completed" | "In Progress" | "Assigned" | "Not Started"
-  tone: "green" | "purple" | "yellow" | "gray"
 }
 
 export interface StudentItem {
@@ -386,7 +325,7 @@ export interface LiveSessionItem {
   endTime: string // "HH:MM"
   durationMinutes: number
   status: "Live Now" | "Upcoming" | "Completed" | "Cancelled" | "Scheduled"
-  platform: "Zoom" | "Google Meet" | "Quantum Classroom"
+  platform: "Zoom" | "Google Meet" | "QuantumLive"
   meetingUrl?: string
   recordingUrl?: string
   classNotes?: string
@@ -399,61 +338,6 @@ export interface LiveSessionItem {
   date?: string
   time?: string
   duration?: string
-}
-
-export interface WhisperTranscriptEntry {
-  id: string
-  speaker: string
-  speakerRole?: "Instructor" | "Student"
-  timestamp: string // "02:15"
-  seconds: number
-  text: string
-}
-
-export interface RecordingChapterItem {
-  id: string
-  timestamp: string // "00:00"
-  seconds: number
-  title: string
-  description: string
-}
-
-export interface ExecutiveSummaryData {
-  text: string
-  status: "AI-Generated · Verified" | "AI-Generated · Demo Data"
-  lastUpdated: string
-}
-
-export interface CorrectionSubmissionItem {
-  id: string
-  recordingId: string
-  recordingTitle?: string
-  type: "Transcript" | "Chapter" | "Summary"
-  targetId?: string
-  timestamp?: string
-  originalContent: string
-  proposedChange: string
-  proposedText?: string
-  category?: string
-  reason?: string
-  submittedDate: string
-  submittedAt?: string
-  status: "Pending Review" | "Accepted" | "Rejected"
-}
-
-export interface RecordingReviewDataset {
-  recordingId: string
-  sessionId: string
-  title: string
-  courseName: string
-  courseCode: string
-  sessionDate: string
-  duration: string
-  status: RecordingStatus
-  videoUrl?: string
-  executiveSummary: ExecutiveSummaryData
-  whisperTranscripts: WhisperTranscriptEntry[]
-  chapters: RecordingChapterItem[]
 }
 
 export interface AIMonitoringSuggestion {

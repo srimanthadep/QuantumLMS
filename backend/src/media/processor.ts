@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises"
 import type { Config } from "../config.js"
 import type { Storage } from "../storage/storage.js"
 import type { MediaResult } from "./jobs.js"
+import { pickCoverFrame } from "./cover.js"
 
 /** Runs a tool and returns its stdout. With `onLine`, stdout is handed over line by line instead and not kept. */
 export function runProcess(command: string, args: string[], signal?: AbortSignal, onLine?: (line: string) => void): Promise<string> {
@@ -79,7 +80,7 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
   // Both run at once; either failing stops the other, and cleanup waits until both have settled.
   let pending: Promise<unknown>[] = []
   try {
-    const input = path.join(dir, "input.bin")
+    let input = path.join(dir, "input.bin")
     const stream = await storage.stream(sourceKey)
     if (!stream) throw new Error("Source unavailable")
     let seen = 0
@@ -93,7 +94,17 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
     const format = header?.data.subarray(4, 8).toString() === "ftyp" ? "mov"
       : header?.data.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) ? "matroska" : null
     if (!format) throw new Error("Unsupported media container")
-    const probe = JSON.parse(await runProcess(config.MEDIA_FFPROBE, ["-v", "error", "-f", format, "-protocol_whitelist", "file,pipe", "-show_format", "-show_streams", "-of", "json", input], controller.signal))
+    const probeFile = async (file: string) => JSON.parse(await runProcess(config.MEDIA_FFPROBE, ["-v", "error", "-f", format, "-protocol_whitelist", "file,pipe", "-show_format", "-show_streams", "-of", "json", file], controller.signal))
+    let probe = await probeFile(input)
+    // Browser recordings (MediaRecorder WebM, such as QuantumLive class recordings) carry no duration; a stream copy into
+    // Matroska writes one, in seconds even for long files.
+    if (!Number.isFinite(Number(probe.format.duration)) && format === "matroska") {
+      const remuxed = path.join(dir, "remux.mkv")
+      await runProcess(config.MEDIA_FFMPEG, ["-nostdin", "-y", "-v", "error", "-protocol_whitelist", "file,pipe", "-f", format, "-i", input, "-map", "0", "-c", "copy", "-f", "matroska", remuxed], controller.signal)
+      await rm(input)
+      input = remuxed
+      probe = await probeFile(input)
+    }
     const duration = Number(probe.format.duration)
     if (!Number.isFinite(duration) || duration <= 0 || duration > config.MEDIA_MAX_DURATION_SECONDS || !probe.streams.some((s: { codec_type: string }) => s.codec_type === "video")) throw new Error("Invalid video")
     const hasAudio = probe.streams.some((s: { codec_type: string }) => s.codec_type === "audio")
@@ -137,7 +148,16 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
     for (const segment of transcript) {
       if (!chapters.length || segment.start >= chapters[chapters.length - 1].start + 300) chapters.push({ start: segment.start, title: segment.text.trim().slice(0, 100) || `Chapter ${chapters.length + 1}` })
     }
-    return { duration, variants, transcript, chapters }
+    // A cover is a bonus: a video without a usable still is still a finished video.
+    let poster: string | undefined
+    try {
+      const frame = await pickCoverFrame(config, input, duration, dir, controller.signal)
+      if (frame) {
+        poster = `covers/frame-${assetId}-${Date.now().toString(36)}.jpg`
+        await storage.put(poster, frame, "image/jpeg")
+      }
+    } catch { poster = undefined }
+    return { duration, variants, transcript, chapters, poster }
   } finally {
     await Promise.allSettled(pending)
     clearTimeout(timeout); clearInterval(diskCheck); signal?.removeEventListener("abort", abort)

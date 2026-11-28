@@ -9,6 +9,8 @@ export interface MediaResult {
   variants: { quality: string; key: string; bytes: number; height: number }[]
   transcript: { start: number; end: number; text: string }[]
   chapters: { start: number; title: string }[]
+  /** Storage key of the best still, when one was found. */
+  poster?: string
 }
 export type ClaimedJob = typeof processing_jobs.$inferSelect
 
@@ -52,7 +54,7 @@ export async function finishJob(db: Db, job: ClaimedJob, result: MediaResult) {
     if (owned?.state !== "processing" || owned.lease_token !== job.lease_token || !owned.lease_until || owned.lease_until.getTime() <= Date.now()) return false
     await tx.delete(media_variants).where(eq(media_variants.asset_id, job.asset_id))
     await tx.insert(media_variants).values(result.variants.map(v => ({ ...v, asset_id: job.asset_id })))
-    await tx.update(media_assets).set({ state: "ready", duration_seconds: Math.ceil(result.duration), transcript: result.transcript, draft_chapters: result.chapters, error: null }).where(eq(media_assets.id, job.asset_id))
+    await tx.update(media_assets).set({ state: "ready", duration_seconds: Math.ceil(result.duration), transcript: result.transcript, draft_chapters: result.chapters, poster_key: result.poster ?? null, error: null }).where(eq(media_assets.id, job.asset_id))
     await initializeAssetRecordings(tx,job.asset_id)
     await tx.update(processing_jobs).set({ state: "ready", completed_at: new Date(), progress: 100, lease_token: null, lease_until: null, error: null }).where(eq(processing_jobs.id, job.id))
     return true

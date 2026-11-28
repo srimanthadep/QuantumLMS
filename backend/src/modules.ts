@@ -5,6 +5,8 @@ import { assessmentModule } from "./assessments/routes.js"
 import { completionSweep } from "./completion/service.js"
 import { recordingModule } from "./recordings/routes.js"
 import { liveModule } from "./live/routes.js"
+import { lessonContentModule } from "./learning/lesson-content.js"
+import { aiModule } from "./ai/routes.js"
 import { scheduleSweep } from "./live/schedules.js"
 import { paymentModule } from "./payments/routes.js"
 import { startPaymentSweep } from "./payments/jobs.js"
@@ -25,6 +27,8 @@ export const modules: ((app: FastifyInstance, ctx: AppContext) => Promise<void>)
   assessmentModule,
   recordingModule,
   liveModule,
+  lessonContentModule,
+  aiModule,
   paymentModule,
   studentModule,
   evaluatorModule,

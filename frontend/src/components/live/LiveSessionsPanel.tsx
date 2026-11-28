@@ -1,9 +1,10 @@
 import RecordingLibrary from "./RecordingLibrary"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { CalendarDays, ExternalLink, RefreshCw, Video } from "lucide-react"
 import { Button, CustomSelect, DateTimePicker, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from "@/components/ui"
 import { api } from "@/lib/api"
-import SessionScheduleForm, { ProviderFields, ScheduleField, type Links } from "./SessionScheduleForm"
+import SessionScheduleForm, { PROVIDER_LABEL, ProviderFields, ScheduleField, type Links } from "./SessionScheduleForm"
 
 export interface DatedSession {
   id: string; batch_id: string; batch_name: string; course_id: string; course_title: string; teacher_name: string; title: string
@@ -13,6 +14,7 @@ export interface DatedSession {
 const dateLabel = (at: string, timezone?: string) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone })
 export default function LiveSessionsPanel({ role, batchId, sessionId, attendanceOnly = false }: { role: "Student" | "Teacher" | "Admin"; batchId?: string; sessionId?: string; attendanceOnly?: boolean }) {
   const author = role !== "Student"
+  const navigate = useNavigate()
   const [sessions, setSessions] = useState<DatedSession[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState(""), [message, setMessage] = useState("")
   const [filter, setFilter] = useState("upcoming"), [now, setNow] = useState(Date.now()), [offset, setOffset] = useState(0), [scheduling, setScheduling] = useState(false)
   const [busy, setBusy] = useState<string | null>(null), [selected, setSelected] = useState<DatedSession | null>(null), [operation, setOperation] = useState("attendance")
@@ -35,6 +37,8 @@ export default function LiveSessionsPanel({ role, batchId, sessionId, attendance
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
   async function run(id: string, action: () => Promise<void>) { setBusy(id); setError(""); setMessage(""); try { await action(); await reload() } catch (e) { setError(e instanceof Error ? e.message : "Unable to update this class") } finally { setBusy(null) } }
   async function openMeeting(s: DatedSession) {
+    // QuantumLive classes open the in-app classroom, which checks the seat and records the join.
+    if (s.provider === "own_stream") return navigate(`/live/${s.id}`)
     const popup = window.open("about:blank", "_blank"); if (popup) popup.opener = null
     setTarget(null)
     await run(s.id, async () => {
@@ -61,11 +65,11 @@ export default function LiveSessionsPanel({ role, batchId, sessionId, attendance
       const clock = now + offset, open = Date.parse(s.starts_at) - s.join_before_minutes * 60000, close = Date.parse(s.ends_at) + s.join_after_minutes * 60000
       const eligible = ["Scheduled", "Live"].includes(s.status), joinOpen = eligible && clock >= open && clock <= close
       const remaining = Math.max(0, Math.ceil((open - clock) / 60000))
-      return <article key={s.id} className="rounded-2xl border border-border bg-surface p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.status === "Live" ? "bg-success-soft text-success" : s.status === "Cancelled" ? "bg-danger-soft text-danger" : "bg-surface-2 text-muted-foreground"}`}>{s.status}</span><span className="text-xs text-muted-foreground">{s.provider === "meet_link" ? "Google Meet" : s.provider === "zoom_link" ? "Zoom" : "Provider unavailable"}</span></div><h3 className="font-semibold">{s.title}</h3><p className="mt-1 text-sm text-muted-foreground">{s.batch_name} · {s.teacher_name ?? "Teacher pending"}</p><p className="mt-3 text-sm">{dateLabel(s.starts_at, s.timezone)} – {new Date(s.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: s.timezone })}</p><p className="mt-1 text-xs text-muted-foreground">{s.timezone}</p>
+      return <article key={s.id} className="rounded-2xl border border-border bg-surface p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.status === "Live" ? "bg-success-soft text-success" : s.status === "Cancelled" ? "bg-danger-soft text-danger" : "bg-surface-2 text-muted-foreground"}`}>{s.status}</span><span className="text-xs text-muted-foreground">{PROVIDER_LABEL[s.provider] ?? "Provider unavailable"}</span></div><h3 className="font-semibold">{s.title}</h3><p className="mt-1 text-sm text-muted-foreground">{s.batch_name} · {s.teacher_name ?? "Teacher pending"}</p><p className="mt-3 text-sm">{dateLabel(s.starts_at, s.timezone)} – {new Date(s.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: s.timezone })}</p><p className="mt-1 text-xs text-muted-foreground">{s.timezone}</p>
         {!author && !attendanceOnly && <p className="mt-3 text-xs text-muted-foreground">{!eligible ? "This class has ended or was cancelled." : clock > close ? "The join window has closed." : clock < open ? `Joining opens in ${remaining >= 1440 ? `${Math.floor(remaining / 1440)} days` : remaining >= 60 ? `${Math.floor(remaining / 60)}h ${remaining % 60}m` : `${remaining} minutes`}.` : `Joining is open until ${dateLabel(new Date(close).toISOString(), s.timezone)}.`}</p>}
         {s.joined_at && <p className="mt-2 text-xs text-muted-foreground">First join click: {dateLabel(s.joined_at, s.timezone)} · {s.join_clicks} click(s)</p>}
       </div><div className="flex max-w-md flex-wrap justify-end gap-2">
-        {!attendanceOnly && <Button type="button" size="sm" disabled={Boolean(busy) || (author ? s.status === "Cancelled" : !joinOpen)} onClick={() => void openMeeting(s)} leftIcon={author ? <ExternalLink /> : <Video />}>{author ? "Open host link" : "Join class"}</Button>}
+        {!attendanceOnly && <Button type="button" size="sm" disabled={Boolean(busy) || (author ? s.status === "Cancelled" : !joinOpen)} onClick={() => void openMeeting(s)} leftIcon={author && s.provider !== "own_stream" ? <ExternalLink /> : <Video />}>{s.provider === "own_stream" ? (author ? "Start class" : "Join class") : author ? "Open host link" : "Join class"}</Button>}
         {author && s.status === "Scheduled" && <Button type="button" size="sm" variant="outline" disabled={Boolean(busy) || clock < open || clock > Date.parse(s.ends_at)} onClick={() => void run(s.id, async () => { await api.post(`/sessions/${s.id}/action`, { action: "start" }); setMessage("Class marked Live on the server.") })}>Start class</Button>}
         {author && s.status === "Live" && <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => void run(s.id, async () => { await api.post(`/sessions/${s.id}/action`, { action: "end" }); setMessage("Class ended. Upload the recording when it is ready.") })}>End class</Button>}
         {s.status === "Ended" && <Button type="button" size="sm" variant="outline" onClick={() => setReplaySession(replaySession === s.id ? null : s.id)}>{author ? "Manage recording" : "Watch replay"}</Button>}

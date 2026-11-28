@@ -64,6 +64,8 @@ const storyCreateSchema = z.object({
   glow: z.string().trim().max(80).default("rgba(37, 99, 235, 0.38)"),
   kickerClass: z.string().trim().max(80).default("text-sky-300"),
   avatarBg: z.string().trim().max(80).default("from-blue-500 to-indigo-600"),
+  image: safeAssetOrUrl.default(""),
+  video: safeAssetOrUrl.default(""),
 })
 
 const storyPatchSchema = storyCreateSchema.partial()
@@ -192,6 +194,8 @@ export async function adminAlumniRoutes(app: FastifyInstance, ctx: AppContext) {
         glow: input.glow,
         kicker_class: input.kickerClass,
         avatar_bg: input.avatarBg,
+        image: input.image,
+        video: input.video,
         position,
       })
       .returning()
@@ -215,6 +219,8 @@ export async function adminAlumniRoutes(app: FastifyInstance, ctx: AppContext) {
     if (patch.glow !== undefined) updates.glow = patch.glow
     if (patch.kickerClass !== undefined) updates.kicker_class = patch.kickerClass
     if (patch.avatarBg !== undefined) updates.avatar_bg = patch.avatarBg
+    if (patch.image !== undefined) updates.image = patch.image
+    if (patch.video !== undefined) updates.video = patch.video
 
     const [updated] = await db
       .update(placement_stories)

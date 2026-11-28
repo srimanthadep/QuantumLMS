@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
-import { RotateCcw, Save } from "lucide-react"
+import { RotateCcw, Save, Sparkles } from "lucide-react"
+import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import Field from "@/components/ui/field"
@@ -58,6 +59,21 @@ export default function CourseSettingsPanel({ record, onSave, onDirtyChange }: C
   const [values, setValues] = useState<CourseSettingsValues>(initial)
   const [saving, setSaving] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [writing, setWriting] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
+  // Drafts the catalog overview from the title, category and level; what's already written guides it.
+  const writeWithAi = async () => {
+    setWriting(true)
+    setAiError(null)
+    try {
+      const { description } = await api.post<{ description: string }>("/ai/course-description", { title: values.title.trim(), category: values.category, level: values.level, notes: values.description.trim() })
+      set("description", description)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "Couldn't write the overview.")
+    } finally {
+      setWriting(false)
+    }
+  }
 
   // A fresh record from the server becomes the new baseline. Fields the admin has not touched
   // follow the server; fields they are editing keep their unsaved value.
@@ -121,9 +137,18 @@ export default function CourseSettingsPanel({ record, onSave, onDirtyChange }: C
                 <Input value={values.instructor} onChange={(e) => set("instructor", e.target.value)} />
               </Field>
             </div>
-            <Field label="Overview" hint="Prerequisites, topics covered and what learners will be able to do.">
+            <Field
+              label="Overview"
+              hint="Prerequisites, topics covered and what learners will be able to do."
+              aside={
+                <Button type="button" variant="link" size="sm" className="h-auto text-caption" loading={writing} leftIcon={<Sparkles aria-hidden="true" />} onClick={() => void writeWithAi()} disabled={values.title.trim().length < 2}>
+                  {values.description.trim() ? "Rewrite with AI" : "Write with AI"}
+                </Button>
+              }
+            >
               <Textarea rows={5} value={values.description} onChange={(e) => set("description", e.target.value)} />
             </Field>
+            {aiError && <p role="alert" className="-mt-2 text-caption text-danger">{aiError}</p>}
           </Card>
 
           <Card className="space-y-4 p-5">

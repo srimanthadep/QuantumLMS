@@ -35,13 +35,14 @@ after(async () => {
 })
 const rule = () => ({ id: randomUUID(), batch_id: batch, title: "Gen AI: six months", teacher_id: teacherId, timezone: "Asia/Kolkata", weekdays: [1,2,3], local_start: "10:00", duration_minutes: 90, start_date: "2030-01-01", end_date: "2030-06-30", provider: "meet_link", join_url: "https://meet.google.com/abc-defg-hij", apply_to: "future" })
 
-test("Zoom/Meet reject lookalikes, redirects, credentials and HTTP; own_stream stays unavailable", () => {
+test("Zoom/Meet reject lookalikes, redirects, credentials and HTTP; QuantumLive opens the in-app room and takes no links", () => {
   const zoom = liveProvider("zoom_link"), meet = liveProvider("meet_link")
   assert.equal(zoom.validate("https://us02web.zoom.us/j/123456789?pwd=abc", "join"), "https://us02web.zoom.us/j/123456789?pwd=abc")
   assert.equal(meet.validate("https://meet.google.com/abc-defg-hij", "join"), "https://meet.google.com/abc-defg-hij")
   for (const link of ["https://zoom.us.evil.test/j/123456789", "https://evilzoom.us/j/123456789", "http://zoom.us/j/123456789", "https://x@zoom.us/j/123456789", "https://zoom.us:444/j/123456789", "https://zoom.us/j/123456789?redirect=https://evil.test", "https://zoom.us/j/123456789#fragment"]) assert.throws(() => zoom.validate(link, "join"))
   for (const link of ["https://meet.google.com.evil.test/abc-defg-hij", "https://meet.google.com/abc-defg-hij?redirect=x", "https://meet.google.com/lookup/abc"]) assert.throws(() => meet.validate(link, "join"))
-  assert.throws(() => liveProvider("own_stream").join({ join_url: null, passcode: null }), /not available yet/)
+  assert.deepEqual(liveProvider("own_stream").join({ id: "s-1", join_url: null, passcode: null }), { url: "/live/s-1", passcode: null })
+  assert.throws(() => liveProvider("own_stream").validate("https://zoom.us/j/123456789", "join"), /don't use meeting links/)
   assert.throws(() => liveProvider("constructor"))
 })
 

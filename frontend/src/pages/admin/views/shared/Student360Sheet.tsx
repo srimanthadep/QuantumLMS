@@ -46,6 +46,8 @@ interface Student360SheetProps {
   preview?: { name: string; email: string; avatar_url?: string | null; roll_number?: string }
   /** Highlights this course when the sheet is opened from its Learners tab. */
   focusCourseId?: string
+  /** A teacher sees their own courses and batches for this learner, and nothing about payments. */
+  audience?: "admin" | "teacher"
   onClose: () => void
 }
 
@@ -95,7 +97,8 @@ function Empty({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
 }
 
 /** Student 360: one place to see how a learner is doing across courses, live batches and payments. */
-export default function Student360Sheet({ studentId, preview, focusCourseId, onClose }: Student360SheetProps) {
+export default function Student360Sheet({ studentId, preview, focusCourseId, audience = "admin", onClose }: Student360SheetProps) {
+  const teacher = audience === "teacher"
   const [data, setData] = useState<Student360Data | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -106,13 +109,13 @@ export default function Student360Sheet({ studentId, preview, focusCourseId, onC
     setLoading(true)
     setError(null)
     try {
-      setData(await api.get<Student360Data>(`/admin/students/${encodeURIComponent(id)}/360`, { bypassCache: true }))
+      setData(await api.get<Student360Data>(`/${teacher ? "teacher" : "admin"}/students/${encodeURIComponent(id)}/360`, { bypassCache: true }))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't load this learner.")
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [teacher])
 
   useEffect(() => {
     if (!studentId) return
@@ -213,7 +216,7 @@ export default function Student360Sheet({ studentId, preview, focusCourseId, onC
                 <Stat icon={GraduationCap} label="Lessons done" value={data.totals.lessons_completed} />
                 <Stat icon={Video} label="Class attendance" value={data.totals.attendance === null ? "—" : `${data.totals.attendance}%`} hint={data.totals.attendance === null ? "No classes yet" : undefined} />
                 <Stat icon={Award} label="Certificates" value={data.totals.certificates} />
-                <Stat icon={IndianRupee} label="Paid" value={formatINR(data.totals.paid)} />
+                {!teacher && <Stat icon={IndianRupee} label="Paid" value={formatINR(data.totals.paid)} />}
               </div>
 
               <Tabs value={tab} onValueChange={setTab} variant="underline">
@@ -225,9 +228,11 @@ export default function Student360Sheet({ studentId, preview, focusCourseId, onC
                   <TabsTrigger value="batches">
                     Batches <span className="tabular-nums text-subtle-foreground">{data.batches.length}</span>
                   </TabsTrigger>
-                  <TabsTrigger value="payments">
-                    Payments <span className="tabular-nums text-subtle-foreground">{data.payments.length}</span>
-                  </TabsTrigger>
+                  {!teacher && (
+                    <TabsTrigger value="payments">
+                      Payments <span className="tabular-nums text-subtle-foreground">{data.payments.length}</span>
+                    </TabsTrigger>
+                  )}
                 </TabsList>
 
                 <TabsContent value="overview" className="mt-5 space-y-5">
@@ -301,7 +306,7 @@ export default function Student360Sheet({ studentId, preview, focusCourseId, onC
                               Certified
                             </Badge>
                           )}
-                          <Badge tone={c.source === "paid" ? "success" : "neutral"}>{c.source === "paid" ? "Paid" : "Free or added"}</Badge>
+                          {!teacher && <Badge tone={c.source === "paid" ? "success" : "neutral"}>{c.source === "paid" ? "Paid" : "Free or added"}</Badge>}
                         </div>
                       </div>
                       <div className="mt-3 flex items-center gap-3">

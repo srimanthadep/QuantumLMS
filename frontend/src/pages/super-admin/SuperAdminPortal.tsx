@@ -1,5 +1,4 @@
 import usePersistedNotifications from "@/lib/usePersistedNotifications"
-import PlacementWorkspace from "@/components/placement/PlacementWorkspace"
 import { lazy, Suspense, useState, useEffect } from "react"
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom"
 import AppShell from "@/components/shell/AppShell"
@@ -19,7 +18,6 @@ const PlatformHealthView = lazy(() => import("./views/PlatformHealthView"))
 const RbacView = lazy(() => import("./views/RbacView"))
 const AuditLogsView = lazy(() => import("./views/AuditLogsView"))
 const AiUsageView = lazy(() => import("./views/AiUsageView"))
-const RevenueView = lazy(() => import("./views/RevenueView"))
 const SuperAdminSettingsView = lazy(() => import("./views/SuperAdminSettingsView"))
 
 // Academy admin views (Super Admin has complete edit & delete authority)
@@ -33,7 +31,6 @@ const TeachersView = lazy(() => import("../admin/views/TeachersView"))
 const StudentsView = lazy(() => import("../admin/views/StudentsView"))
 const OrdersView = lazy(() => import("../admin/views/OrdersView"))
 const AlumniView = lazy(() => import("../admin/views/AlumniView"))
-const ReportsView = lazy(() => import("../admin/views/ReportsView"))
 const VideoUploadsView = lazy(() => import("../admin/views/VideoUploadsView"))
 
 interface SuperAdminPortalProps {
@@ -42,7 +39,6 @@ interface SuperAdminPortalProps {
 }
 
 const NAV_PATHS: Record<string, string> = {
-  placements: "/super-admin/placements",
   // Academy Admin scope
   overview: "/super-admin/overview",
   approvals: "/super-admin/approvals",
@@ -53,13 +49,11 @@ const NAV_PATHS: Record<string, string> = {
   alumni: "/super-admin/alumni",
   orders: "/super-admin/orders",
   uploads: "/super-admin/uploads",
-  reports: "/super-admin/reports",
   // Super Admin platform console scope
   health: "/super-admin/health",
   access: "/super-admin/access",
   audit: "/super-admin/audit",
   ai: "/super-admin/ai",
-  revenue: "/super-admin/revenue",
   settings: "/super-admin/settings",
 }
 
@@ -171,10 +165,6 @@ export default function SuperAdminPortal({
               element={<AiUsageView store={superAdminStore} onToast={onToast} />}
             />
             <Route
-              path="/revenue"
-              element={<RevenueView store={superAdminStore} />}
-            />
-            <Route
               path="/settings"
               element={<SuperAdminSettingsView store={superAdminStore} onToast={onToast} />}
             />
@@ -244,12 +234,8 @@ export default function SuperAdminPortal({
               element={<AlumniView onToast={onToast} />}
             />
             <Route path="/uploads" element={<VideoUploadsView onToast={onToast} />} />
-            <Route
-              path="/reports"
-              element={<ReportsView store={adminStore} onToast={onToast} />}
-            />
 
-            <Route path="placements" element={<PlacementWorkspace role="Admin" />} />
+            <Route path="placements" element={<Navigate to="/super-admin/alumni?tab=jobs" replace />} />
             <Route path="*" element={<Navigate to="/super-admin/health" replace />} />
           </Routes>
         </Suspense>

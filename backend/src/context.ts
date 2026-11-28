@@ -7,6 +7,7 @@ import type { Config } from "./config.js"
 import type { Db } from "./db/client.js"
 import type { Storage } from "./storage/storage.js"
 import type { LocalStorage } from "./storage/local.js"
+import type { Gemini } from "./ai/gemini.js"
 
 /** Everything a route needs. Built once at startup; tests build it with fakes for Cognito and storage. */
 export interface AppContext {
@@ -21,4 +22,6 @@ export interface AppContext {
   storage: Storage
   /** Set when STORAGE_DRIVER=local: serves the signed upload and download links. */
   localStorage?: LocalStorage
+  /** Tests pass a fake; otherwise the AI module builds a Gemini client from the config. */
+  ai?: Gemini
 }

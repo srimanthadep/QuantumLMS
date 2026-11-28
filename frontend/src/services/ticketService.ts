@@ -48,6 +48,8 @@ export interface TicketReply {
 }
 
 export interface CreateTicketInput {
+  /** The student the ticket is filed for (required by the support desk API). */
+  student_id?: string
   category: string
   subject: string
   description: string
@@ -55,18 +57,6 @@ export interface CreateTicketInput {
   attachment_name?: string | null
   attachment_size?: string | null
   attachment_path?: string | null
-}
-
-export interface TicketStats {
-  open: number
-  inProgress: number
-  resolved: number
-  closed: number
-  urgent: number
-  high: number
-  medium: number
-  low: number
-  total: number
 }
 
 // In-memory listener set for real-time reactivity without external polling servers
@@ -185,50 +175,29 @@ export const createTicket = async (ticketData: CreateTicketInput): Promise<Suppo
     throw new Error("Describe what happened in at least 20 characters.")
   }
 
-  // Attempt student ticket creation first; fallback to support endpoint if role is not student
-  try {
-    const res = await api.post<{ ticket: any; replies: any[] }>("/student/support/tickets", {
-      category,
-      subject,
-      description,
-      priority,
-      attachment_name: ticketData.attachment_name ?? null,
-      attachment_size: ticketData.attachment_size ?? null,
-      attachment_key: ticketData.attachment_path ?? null,
-    })
-    notifyTicketListeners()
-    return mapDbTicketToSupportTicket(res.ticket, res.replies || [])
-  } catch (err: any) {
-    if (err?.status === 403 || err?.status === 401) {
-      const res = await api.post<{ ticket: any; replies: any[]; student?: any }>("/support/tickets", {
-        category,
-        subject,
-        description,
-        priority,
-        attachment_name: ticketData.attachment_name ?? null,
-        attachment_size: ticketData.attachment_size ?? null,
-        attachment_path: ticketData.attachment_path ?? null,
-      })
-      notifyTicketListeners()
-      return mapDbTicketToSupportTicket(res.ticket, res.replies || [], res.student)
-    }
-    throw err
+  // Staff file tickets for a chosen student; students raise their own through pages/student/data/support.
+  if (!ticketData.student_id) {
+    throw new Error("Choose the student this ticket is for.")
   }
-}
-
-// FETCH TICKETS FOR CURRENT AUTHENTICATED STUDENT
-export const getStudentTickets = async (): Promise<SupportTicket[]> => {
-  await ensureAuthSession()
-  const res = await api.get<{ tickets: any[]; replies: any[] }>("/student/support", "Unable to load student tickets.")
-  const rows = res.tickets || []
-  const replies = res.replies || []
-  return rows.map((row: any) => mapDbTicketToSupportTicket(row, replies))
+  const res = await api.post<{ ticket: any; replies: any[]; student?: any }>("/support/tickets", {
+    student_id: ticketData.student_id,
+    category,
+    subject,
+    description,
+    priority,
+    attachment_name: ticketData.attachment_name ?? null,
+    attachment_size: ticketData.attachment_size ?? null,
+    attachment_path: ticketData.attachment_path ?? null,
+  })
+  notifyTicketListeners()
+  return mapDbTicketToSupportTicket(res.ticket, res.replies || [], res.student)
 }
 
 // FETCH ALL TICKETS (FOR SUPPORT DASHBOARD & INBOX)
 export const getAllTickets = async (): Promise<SupportTicket[]> => {
   await ensureAuthSession()
-  const res = await api.get<{ tickets: any[] }>("/support/tickets", "Unable to load support tickets.")
+  // Polled and refreshed by hand, so always ask the server.
+  const res = await api.get<{ tickets: any[] }>("/support/tickets", { bypassCache: true, fallback: "Unable to load support tickets." })
   return (res.tickets || []).map((t: any) =>
     mapDbTicketToSupportTicket(t, t.replies || [], t.student),
   )
@@ -242,7 +211,7 @@ export const getTicketById = async (ticketId: string): Promise<SupportTicket | n
   try {
     const res = await api.get<{ ticket: any; replies: any[]; student?: any }>(
       `/support/tickets/${encodeURIComponent(cleanId)}`,
-      "Unable to load ticket details.",
+      { bypassCache: true, fallback: "Unable to load ticket details." },
     )
     if (!res || !res.ticket) return null
     return mapDbTicketToSupportTicket(res.ticket, res.replies || [], res.student)
@@ -257,14 +226,14 @@ export const updateTicketStatus = async (
   ticketId: string,
   status: SupportTicket["status"],
   resolutionNotes?: string,
-  lastUpdateBy?: string,
+  priority?: SupportTicket["priority"],
 ): Promise<SupportTicket> => {
   await ensureAuthSession()
   const cleanId = ticketId.replace(/^#/, "").trim()
 
   const payload: Record<string, any> = { status }
   if (resolutionNotes !== undefined) payload.resolution_notes = resolutionNotes
-  if (lastUpdateBy !== undefined) payload.last_update_by = lastUpdateBy
+  if (priority !== undefined) payload.priority = priority
 
   const res = await api.patch<{ ticket: any; replies: any[]; student?: any }>(
     `/support/tickets/${encodeURIComponent(cleanId)}`,
@@ -298,43 +267,6 @@ export const addTicketReply = async (
 
   notifyTicketListeners()
   return res
-}
-
-// COMPUTE TICKET STATS
-export const getTicketStats = async (): Promise<TicketStats> => {
-  await ensureAuthSession()
-  try {
-    return await api.get<TicketStats>("/support/stats")
-  } catch {
-    const tickets = await getAllTickets()
-    const stats: TicketStats = {
-      open: 0,
-      inProgress: 0,
-      resolved: 0,
-      closed: 0,
-      urgent: 0,
-      high: 0,
-      medium: 0,
-      low: 0,
-      total: tickets.length,
-    }
-
-    for (const t of tickets) {
-      const s = t.status.toLowerCase()
-      if (s === "open") stats.open++
-      else if (s === "in progress" || s === "pending") stats.inProgress++
-      else if (s === "resolved") stats.resolved++
-      else if (s === "closed") stats.closed++
-
-      const p = t.priority.toLowerCase()
-      if (p === "urgent") stats.urgent++
-      else if (p === "high") stats.high++
-      else if (p === "medium") stats.medium++
-      else if (p === "low") stats.low++
-    }
-
-    return stats
-  }
 }
 
 // REALTIME SUBSCRIPTION FOR TICKET UPDATES

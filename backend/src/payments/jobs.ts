@@ -58,6 +58,9 @@ export async function processRefund(ctx: AppContext) {
     // Store the provider reference before polling payment state; subsequent retries never create a second refund.
     await ctx.db.update(refunds).set({ provider_refund_id: remote.id, status: remote.status === "failed" ? "failed" : "processing", error: remote.status === "failed" ? "Provider rejected this refund. Review it in Razorpay." : null,
       available_at: new Date(Date.now() + 30_000) }).where(and(eq(refunds.id, String(job.id)), eq(refunds.lease_token, lease)))
+    // A rejected refund is not under way: the order goes back to paid so it doesn't read "refund pending" forever.
+    if (remote.status === "failed") await ctx.db.update(orders).set({ status: "paid", updated_at: new Date() })
+      .where(and(eq(orders.id, String(job.order_id)), eq(orders.status, "refund_pending"), eq(orders.fulfilled_payment_id, payment.id)))
     const canonical = await gateway.fetchPayment(payment.provider_payment_id)
     if (canonical.id !== payment.provider_payment_id) throw new Error("Payment identity mismatch")
     // The payment must also reflect the refund before access and order status change.

@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 import { and, eq } from "drizzle-orm"
 import { assignment_submissions, quiz_attempts } from "../src/db/schema.js"
-import { addDays, isoDow, localDay } from "../src/lib/time.js"
+import { addDays, localDay } from "../src/lib/time.js"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
 
 let h: TestHarness

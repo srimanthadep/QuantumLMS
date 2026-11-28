@@ -149,6 +149,10 @@ export const lessons = lms.table("lessons", {
   media_asset_id: text(),
   video_url: text(),
   video_qualities: jsonb().default({}),
+  /** Storage key of a slides (PDF) or notes (HTML) lesson's file. */
+  content_key: text(),
+  /** Per-type details: file names for slides/notes; statement, starter and solution for code. */
+  content: jsonb().default({}).notNull(),
 }, (table) => [
   foreignKey({ columns: [table.module_id, table.course_id], foreignColumns: [course_modules.id, course_modules.course_id], name: "lessons_module_course_fkey" }).onDelete("cascade"),
   index("lessons_module_idx").using("btree", table.module_id),
@@ -164,7 +168,7 @@ export const lessons = lms.table("lessons", {
     }).onDelete("cascade"),
   unique("lessons_course_id_position_key").on(table.course_id, table.position),
   check("lessons_minutes_check", sql`minutes >= 0`),
-  check("lessons_type_check", sql`type = ANY (ARRAY['video'::text, 'reading'::text, 'lab'::text])`),
+  check("lessons_type_check", sql`type = ANY (ARRAY['video'::text, 'reading'::text, 'lab'::text, 'slides'::text, 'notes'::text, 'code'::text])`),
 ]);
 
 export const course_materials = lms.table("course_materials", {
@@ -1162,6 +1166,10 @@ export const placement_stories = lms.table("placement_stories", {
   glow: text().default("rgba(37, 99, 235, 0.38)").notNull(),
   kicker_class: text().default("text-sky-300").notNull(),
   avatar_bg: text().default("from-blue-500 to-indigo-600").notNull(),
+  /** Portrait photo or video poster for the reel card (a URL). */
+  image: text().default("").notNull(),
+  /** The story video: a YouTube link or a direct video file URL. */
+  video: text().default("").notNull(),
   position: integer().default(0).notNull(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updated_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -1326,6 +1334,8 @@ export const media_assets = lms.table("media_assets", {
   duration_seconds: integer(),
   transcript: jsonb().$type<{ start: number; end: number; text: string }[]>().notNull().default([]),
   draft_chapters: jsonb().$type<{ start: number; title: string }[]>().notNull().default([]),
+  /** The best still from the video (storage key), used as the course cover. */
+  poster_key: text(),
   error: text(),
   created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
 }, t => [check("media_asset_state", sql`${t.state} in ('uploading','queued','processing','failed','ready')`), check("media_asset_scope", sql`${t.course_id} is not null or ${t.batch_id} is not null`)]);
@@ -1408,6 +1418,18 @@ export const refunds = lms.table("refunds", {
   retry_round: integer().notNull().default(0),
 }, t => [index("refund_queue_idx").on(t.status, t.available_at)]);
 
+/** A student's submitted code for a code lesson, with the check results their browser reported. */
+export const code_submissions = lms.table("code_submissions", {
+  id: text().primaryKey(),
+  lesson_id: text().notNull().references(() => lessons.id, { onDelete: "cascade" }),
+  student_id: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+  code: text().notNull(),
+  results: jsonb().notNull(),
+  passed: integer().notNull(),
+  total: integer().notNull(),
+  created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+}, t => [index("code_submissions_lesson_student_idx").on(t.lesson_id, t.student_id, t.created_at)]);
+
 export const lesson_revisions = lms.table("lesson_revisions", {
   id: text().primaryKey(), lesson_id: text().notNull().references(() => lessons.id, { onDelete: "cascade" }),
   actor_id: uuid().references(() => users.id, { onDelete: "set null" }), action: text().notNull(), snapshot: jsonb().notNull(),
@@ -1436,6 +1458,14 @@ export const session_attendance = lms.table("session_attendance", {
   joined_at: timestamp({ withTimezone: true }).notNull().defaultNow(), last_joined_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
   join_clicks: integer().notNull().default(1),
 }, t => [primaryKey({ columns: [t.session_id,t.student_id] }), index("attendance_student_idx").on(t.student_id)]);
+
+/** QuantumLive presence, reported by the LiveKit server: one row per stay in the room. Verified attendance is the sum of stays. */
+export const live_presence = lms.table("live_presence", {
+  session_id: text().notNull().references(() => live_sessions.id, { onDelete: "cascade" }),
+  user_id: uuid().notNull().references(() => users.id),
+  joined_at: timestamp({ withTimezone: true }).notNull(),
+  left_at: timestamp({ withTimezone: true }),
+}, t => [primaryKey({ columns: [t.session_id, t.user_id, t.joined_at] }), index("live_presence_session_idx").on(t.session_id)]);
 
 
 export const recordings = lms.table("recordings", {

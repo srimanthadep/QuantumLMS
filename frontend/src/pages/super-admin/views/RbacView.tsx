@@ -1,11 +1,8 @@
 import {
   Info,
   Lock,
-  ShieldCheck,
-  Sparkles,
 } from "lucide-react"
 import {
-  Badge,
   Card,
   CardContent,
   CardDescription,
@@ -15,7 +12,6 @@ import {
   Switch,
 } from "@/components/ui"
 import type { useSuperAdminStore } from "@/data/adminStore"
-import { cn } from "@/lib/utils"
 
 interface RbacViewProps {
   store: ReturnType<typeof useSuperAdminStore>

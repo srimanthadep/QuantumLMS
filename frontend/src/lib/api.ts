@@ -309,6 +309,21 @@ export const api = {
     invalidateCacheForMutation("POST", path)
     return data as T
   },
+  /** A binary file (slides PDF) as bytes, never cached. */
+  getBytes: async (path: string, fallback = "This file couldn't be loaded."): Promise<ArrayBuffer> => {
+    const token = await accessToken()
+    let res: Response
+    try {
+      res = await fetch(`${BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    } catch {
+      throw new ApiError("Can't reach the server. Check your connection and try again.", "network")
+    }
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null
+      throw new ApiError(data?.error?.message ?? fallback, data?.error?.code, res.status)
+    }
+    return res.arrayBuffer()
+  },
   put: <T>(path: string, body?: unknown, fallback?: string) =>
     request<T>("PUT", path, body ?? {}, fallback),
   patch: <T>(path: string, body?: unknown, fallback?: string) =>

@@ -16,10 +16,15 @@ interface BatchCardProps {
   batch: AdminBatch
   theme: { icon: LucideIcon; gradient?: string; category?: string }
   onOpen: () => void
-  onEdit: () => void
-  onDuplicate: () => void
-  onToggleArchive: () => void
-  onDelete: () => void
+  /** Admin actions. Without them (a teacher's view) the card has no actions menu. */
+  onEdit?: () => void
+  onDuplicate?: () => void
+  onToggleArchive?: () => void
+  onDelete?: () => void
+  /** Shows the price on the cover; teachers don't see pricing. */
+  showPrice?: boolean
+  /** Footer link text; defaults to Manage / Review. */
+  cta?: string
   /** Select mode: a click ticks the card instead of opening it. */
   selecting?: boolean
   selected?: boolean
@@ -47,7 +52,7 @@ function DateTile({ iso }: { iso: string }) {
 }
 
 /** Batch tile in the learner card style. The whole tile opens the batch page. */
-export default function BatchCard({ batch, theme, onOpen, onEdit, onDuplicate, onToggleArchive, onDelete, selecting = false, selected = false, onToggleSelect, className, ref }: BatchCardProps) {
+export default function BatchCard({ batch, theme, onOpen, onEdit, onDuplicate, onToggleArchive, onDelete, showPrice = true, cta, selecting = false, selected = false, onToggleSelect, className, ref }: BatchCardProps) {
   const pct = seatUtilization(batch.enrolledSeats, batch.maxSeats)
   const available = Math.max(0, batch.maxSeats - batch.enrolledSeats)
   const accepting = batch.status === "Active" || batch.status === "Upcoming"
@@ -83,7 +88,7 @@ export default function BatchCard({ batch, theme, onOpen, onEdit, onDuplicate, o
     >
       <CourseCover title={batch.name} category={theme.category} showTitle={false} className={cn("aspect-[16/6]", batch.status === "Archived" && "grayscale-[60%]")}>
         <span className={cn(CHIP, "absolute left-3 top-3 z-10 max-w-[70%] truncate")} title={batch.courseTitle ? `Topic: ${batch.courseTitle}` : undefined}>
-          {batchPriceLabel(batch.price)}{batch.courseTitle ? ` · ${batch.courseCode || batch.courseTitle}` : ""}
+          {[showPrice && batchPriceLabel(batch.price), batch.courseCode || batch.courseTitle || (!showPrice && "Live batch")].filter(Boolean).join(" · ")}
         </span>
         <div className="absolute right-2.5 top-2.5 z-10">
           {selecting ? (
@@ -92,7 +97,9 @@ export default function BatchCard({ batch, theme, onOpen, onEdit, onDuplicate, o
               <Checkbox checked={selected} onCheckedChange={() => {}} tabIndex={-1} aria-hidden="true" className="pointer-events-none" />
             </span>
           ) : (
-            <BatchActionsMenu batch={batch} onCover onOpenWorkspace={onOpen} onEdit={onEdit} onDuplicate={onDuplicate} onToggleArchive={onToggleArchive} onDelete={onDelete} />
+            onEdit && onDuplicate && onToggleArchive && onDelete && (
+              <BatchActionsMenu batch={batch} onCover onOpenWorkspace={onOpen} onEdit={onEdit} onDuplicate={onDuplicate} onToggleArchive={onToggleArchive} onDelete={onDelete} />
+            )
           )}
         </div>
         <div className="absolute bottom-3 left-3 z-10">
@@ -155,7 +162,7 @@ export default function BatchCard({ batch, theme, onOpen, onEdit, onDuplicate, o
             {batch.waitlistedSeats > 0 ? `${batch.waitlistedSeats} on waitlist` : accepting ? "No waitlist" : "Enrollment closed"}
           </p>
           <span className="flex shrink-0 items-center gap-1 text-caption font-medium text-primary-text">
-            {accepting ? "Manage" : "Review"}
+            {cta ?? (accepting ? "Manage" : "Review")}
             <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
           </span>
         </div>

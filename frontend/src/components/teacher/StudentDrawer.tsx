@@ -10,7 +10,6 @@ import {
   Mail,
   NotebookPen,
   PlayCircle,
-  Send,
   Upload,
   type LucideIcon,
 } from "lucide-react"

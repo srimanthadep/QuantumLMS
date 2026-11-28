@@ -1,7 +1,7 @@
-import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState } from "react"
+import { useCallback, useDeferredValue, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useAdminBase } from "./shared/useAdminBase"
-import { BookOpen, FilePenLine, LayoutGrid, List, ListChecks, Plus, Search, SearchX, Trash2, Users, Video, Wallet, X } from "lucide-react"
+import { BookOpen, FilePenLine, LayoutGrid, List, ListChecks, Plus, Search, SearchX, Trash2, Users, Wallet, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -23,7 +23,6 @@ import CourseFormDialog, { type CourseFormValues } from "./courses/CourseFormDia
 import { batchInstructorNames } from "./batches/batchTheme"
 import { CATEGORIES, compactINR, SORT_OPTIONS, type SortKey } from "./courses/courseTheme"
 
-const VideoCourseUploadModal = lazy(() => import("./VideoCourseUploadModal"))
 
 interface CoursesViewProps {
   store: ReturnType<typeof useAdminStore>
@@ -39,7 +38,7 @@ const STATUS_FILTERS: StatusFilter[] = ["All", "Published", "Draft", "Archived"]
 export default function CoursesView({ store, onToast }: CoursesViewProps) {
   const navigate = useNavigate()
   const base = useAdminBase()
-  const { courses, teachers, addCourse, updateCourse, toggleCourseStatus, deleteCourse, refreshCourses } = store
+  const { courses, teachers, addCourse, updateCourse, toggleCourseStatus, deleteCourse } = store
 
   const [search, setSearch] = useState("")
   const deferredSearch = useDeferredValue(search)
@@ -52,7 +51,6 @@ export default function CoursesView({ store, onToast }: CoursesViewProps) {
   const [deletingCourse, setDeletingCourse] = useState<AdminCourse | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [isAddOpen, setIsAddOpen] = useState(false)
-  const [isVideoUploadOpen, setIsVideoUploadOpen] = useState(false)
   const bulk = useBulkSelect()
   const [bulkRequest, setBulkRequest] = useState<BulkDeleteRequest | null>(null)
 
@@ -211,14 +209,9 @@ export default function CoursesView({ store, onToast }: CoursesViewProps) {
           title="Courses"
           description="Build curriculum, set pricing and track how each course is selling."
           actions={
-            <>
-              <Button variant="outline" onClick={() => setIsVideoUploadOpen(true)} leftIcon={<Video aria-hidden="true" />}>
-                Upload video course
-              </Button>
-              <Button onClick={() => setIsAddOpen(true)} leftIcon={<Plus aria-hidden="true" />}>
-                New course
-              </Button>
-            </>
+            <Button onClick={() => setIsAddOpen(true)} leftIcon={<Plus aria-hidden="true" />}>
+              New course
+            </Button>
           }
         />
       </StaggerItem>
@@ -457,22 +450,6 @@ export default function CoursesView({ store, onToast }: CoursesViewProps) {
         />
       )}
 
-      {isVideoUploadOpen && (
-        <Suspense fallback={null}>
-          <VideoCourseUploadModal
-            open={isVideoUploadOpen}
-            onOpenChange={setIsVideoUploadOpen}
-            existingCourses={courses}
-            onCourseCreated={() => {
-              refreshCourses().catch(() => {})
-            }}
-            onSuccess={() => {
-              refreshCourses().catch(() => {})
-            }}
-            onToast={onToast}
-          />
-        </Suspense>
-      )}
     </Stagger>
   )
 }

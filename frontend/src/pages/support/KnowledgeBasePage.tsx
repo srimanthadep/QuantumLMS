@@ -5,14 +5,8 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  Eye,
-  FileText,
-  Filter,
-  Layers,
   Plus,
   Search,
-  Sparkles,
-  Tag,
 } from "lucide-react"
 import {
   Badge,

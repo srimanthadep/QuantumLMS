@@ -1,25 +1,9 @@
 import { useState } from "react"
 import {
-  Bell,
-  Bot,
-  CheckCircle2,
-  Clock,
-  Layers,
-  Lock,
-  Mail,
-  RefreshCw,
   Save,
-  Send,
-  Settings,
-  Shield,
-  Sliders,
-  Sparkles,
-  Volume2,
   Webhook,
-  Zap,
 } from "lucide-react"
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -29,11 +13,6 @@ import {
   Field,
   Input,
   PageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Switch,
   Tabs,
   TabsContent,
@@ -41,7 +20,6 @@ import {
   TabsTrigger,
   Textarea,
 } from "@/components/ui"
-import { cn } from "@/lib/utils"
 
 interface SupportSettingsPageProps {
   onToast?: (msg: string) => void
@@ -58,7 +36,6 @@ export default function SupportSettingsPage({ onToast }: SupportSettingsPageProp
   const [operatingHours, setOperatingHours] = useState("08:00 AM - 11:00 PM (IST)")
   const [timezone, setTimezone] = useState("Asia/Kolkata (IST - UTC+05:30)")
   const [liveChatEnabled, setLiveChatEnabled] = useState(true)
-  const [inactivityTimeout, setInactivityTimeout] = useState("15")
 
   // Form states - SLAs
   const [urgentSlaMinutes, setUrgentSlaMinutes] = useState("15")

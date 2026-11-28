@@ -60,7 +60,7 @@ function defaults(name: string, title: string): TeacherSettings {
       officeHours: "Thursdays, 11:30 AM – 12:30 PM",
     },
     notifications: { channel: "both", doubts: true, submissions: true, lateJoins: false, recordings: true, reminders: true, weekly: true, quiet: true, quietFrom: "20:00", quietTo: "07:00" },
-    classroom: { platform: "Quantum Classroom", length: "60", autoRecord: true, autoPublish: false, insights: true, waitingRoom: false, selfUnmute: true, lateAfter: "10" },
+    classroom: { platform: "QuantumLive", length: "60", autoRecord: true, autoPublish: false, insights: true, waitingRoom: false, selfUnmute: true, lateAfter: "10" },
     security: { twoFactor: true },
   }
 }
@@ -317,7 +317,7 @@ export default function SettingsPage() {
                 aria-label="Default platform"
                 className="max-w-lg"
                 block
-                options={(["Quantum Classroom", "Zoom", "Google Meet"] as const).map((p) => ({ value: p, label: p }))}
+                options={(["QuantumLive", "Zoom", "Google Meet"] as const).map((p) => ({ value: p, label: p }))}
                 value={c.platform}
                 onChange={(v) => setC("platform", v)}
               />

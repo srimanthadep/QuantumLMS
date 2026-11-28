@@ -195,6 +195,16 @@ export interface Rows {
     skills: string[]
     status: string
   }
+  code_submissions: {
+    id: string
+    lesson_id: string
+    student_id: string
+    code: string
+    results: Json
+    passed: number
+    total: number
+    created_at: string
+  }
   cohort_batches: {
     id: string
     name: string
@@ -542,6 +552,14 @@ export interface Rows {
     media_asset_id: string | null
     video_url: string | null
     video_qualities: Json | null
+    content_key: string | null
+    content: Json
+  }
+  live_presence: {
+    session_id: string
+    user_id: string
+    joined_at: string
+    left_at: string | null
   }
   live_sessions: {
     schedule_rule_id: string | null
@@ -577,6 +595,7 @@ export interface Rows {
     duration_seconds: number | null
     transcript: Json
     draft_chapters: Json
+    poster_key: string | null
     error: string | null
     created_at: string
   }
@@ -719,6 +738,8 @@ export interface Rows {
     glow: string
     kicker_class: string
     avatar_bg: string
+    image: string
+    video: string
     position: number
     created_at: string
     updated_at: string

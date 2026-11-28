@@ -144,14 +144,20 @@ describe("admin and super admin alumni network CRUD", () => {
     const storyId = createRes.body.story.id as string
     createdStoryIds.push(storyId)
 
+    assert.deepEqual([createRes.body.story.image, createRes.body.story.video], ["", ""], "photo and video are optional")
     const patchRes = await admin.call("PATCH", `/api/admin/alumni/stories/${storyId}`, {
       package: "₹70 LPA",
+      image: "https://cdn.example.com/meenakshi.jpg",
+      video: "https://youtu.be/dQw4w9WgXcQ",
     })
     assert.equal(patchRes.status, 200)
     assert.equal(patchRes.body.story.package, "₹70 LPA")
+    const bad = await admin.call("PATCH", `/api/admin/alumni/stories/${storyId}`, { video: "javascript:alert(1)" })
+    assert.equal(bad.status, 400, "only relative paths and http(s) links are stored")
 
     const studentRes = await student.call("GET", "/api/student/alumni")
-    assert.ok(studentRes.body.stories.some((s: any) => s.id === storyId && s.package === "₹70 LPA"))
+    const seen = studentRes.body.stories.find((s: any) => s.id === storyId)
+    assert.deepEqual([seen?.package, seen?.image, seen?.video], ["₹70 LPA", "https://cdn.example.com/meenakshi.jpg", "https://youtu.be/dQw4w9WgXcQ"])
 
     const delRes = await superAdmin.call("DELETE", `/api/admin/alumni/stories/${storyId}`)
     assert.equal(delRes.status, 200)

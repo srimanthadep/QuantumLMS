@@ -69,15 +69,23 @@ export async function paymentModule(app: FastifyInstance, ctx: AppContext) {
   }, { prefix: "/api/student" })
 }
 
+/** Rows grouped by order_id. */
+function byOrder<T extends { order_id: string }>(rows: T[]): Map<string, T[]> {
+  const map = new Map<string, T[]>()
+  for (const r of rows) map.set(r.order_id, [...(map.get(r.order_id) ?? []), r])
+  return map
+}
+
 export async function paymentAdminRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/orders", async () => {
     const rows = await ctx.db.select({ order: orders, student_name: users.full_name, student_email: users.email }).from(orders).innerJoin(users, eq(users.id, orders.student_id)).orderBy(desc(orders.created_at))
     const paymentRows = await ctx.db.select().from(payments)
     const refundRows = await ctx.db.select().from(refunds)
     const captured = paymentRows.filter(p => p.captured_at)
+    const paymentsBy = byOrder(paymentRows), refundsBy = byOrder(refundRows)
     const gross = captured.reduce((sum, p) => sum + p.amount, 0), returned = captured.reduce((sum, p) => sum + p.refunded_amount, 0)
     return { configured: Boolean(ctx.payments), test_mode: true, revenue: { currency: "INR", gross, refunded: returned, net: gross - returned, captured_payments: captured.length },
-      orders: rows.map(({ order, ...student }) => ({ ...order, ...student, payments: paymentRows.filter(p => p.order_id === order.id), refunds: refundRows.filter(r => r.order_id === order.id) })) }
+      orders: rows.map(({ order, ...student }) => ({ ...order, ...student, payments: paymentsBy.get(order.id) ?? [], refunds: refundsBy.get(order.id) ?? [] })) }
   })
   app.post<{ Params: { id: string } }>("/orders/:id/refund", async req => {
     const { reason } = parse(z.object({ reason: z.string().trim().min(3).max(1000) }), req.body)

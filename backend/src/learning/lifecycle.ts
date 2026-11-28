@@ -27,7 +27,7 @@ export async function transitionBatch(tx: Tx, actor: AuthUser, batchId: string, 
     const minimum = batch.offer_id ? batch.minimum_paid_registrations ?? Math.ceil(batch.max_seats * 0.6) : 0
     if (Number(row.paid) < minimum) throw conflict(`This batch needs ${minimum} confirmed paid registrations before it can proceed`)
     if (!Number(row.teachers) || !Number(row.sessions)) throw conflict("Assign a teacher and save a schedule before this transition")
-    if (next === "Running" && batch.starts_at && new Date() < batch.starts_at) throw conflict("The batch start date has not arrived")
+    if (next === "Running" && batch.starts_at && Date.now() < batch.starts_at.getTime() - (batch.join_before_minutes ?? 0) * 60_000) throw conflict("The batch start date has not arrived")
   }
   if (next === "Completed" && (!batch.ends_at || new Date() < batch.ends_at)) throw conflict("A batch cannot complete before its configured end")
   const [row] = await tx.update(cohort_batches).set({ lifecycle: next, status: next === "Running" ? "Active" : next === "Completed" ? "Completed" : next === "Cancelled" ? "Archived" : "Upcoming", updated_at: new Date() }).where(eq(cohort_batches.id, batch.id)).returning()

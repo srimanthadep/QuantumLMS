@@ -27,7 +27,6 @@ export async function studentProfile(tx: Tx, id: string) {
     updated_at: p.updated_at > u.updated_at ? p.updated_at : u.updated_at,
   }
 }
-export type StudentProfile = Awaited<ReturnType<typeof studentProfile>>
 
 /**
  * A storage key the student sends back after uploading: it must sit in their own folder of the given bucket and the

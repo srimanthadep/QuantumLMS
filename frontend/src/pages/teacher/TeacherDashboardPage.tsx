@@ -14,7 +14,6 @@ import {
   Lightbulb,
   LineChart,
   MessageCircleQuestion,
-  Send,
   Sparkles,
   Users,
   X,
@@ -364,7 +363,7 @@ export default function TeacherDashboardPage() {
               icon={Clock}
               tone="info"
               action={
-                <Button size="sm" variant="ghost" rightIcon={<ArrowRight aria-hidden="true" />} onClick={() => navigate("/teacher/calendar")}>
+                <Button size="sm" variant="ghost" rightIcon={<ArrowRight aria-hidden="true" />} onClick={() => navigate("/teacher/live-class?view=calendar")}>
                   Calendar
                 </Button>
               }
@@ -387,7 +386,7 @@ export default function TeacherDashboardPage() {
                         onClick={() =>
                           item.kind === "session"
                             ? navigate(item.live ? `/teacher/live-class/studio/${item.id}` : "/teacher/live-class")
-                            : navigate("/teacher/calendar")
+                            : navigate("/teacher/live-class?view=calendar")
                         }
                         className={cn(
                           "group relative flex w-full gap-3 rounded-md py-2 pl-0 pr-2 text-left transition-colors hover:bg-surface-2",

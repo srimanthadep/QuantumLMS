@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useAdminBase } from "../shared/useAdminBase"
 import {
@@ -44,6 +44,7 @@ import { createBatchFields } from "./BatchFormFields"
 import BatchRosterPanel from "./BatchRosterPanel"
 import BatchSettingsPanel from "./BatchSettingsPanel"
 import BatchSessionsPanel from "./sessions/BatchSessionsPanel"
+import { Detail, Stat } from "./parts"
 import BatchRecordingsPanel from "./recordings/BatchRecordingsPanel"
 import {
   batchInstructorNames,
@@ -314,9 +315,6 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
         description={[formatShortDateRange(batch.startDate, batch.endDate), batch.schedule, batch.instructor].filter(Boolean).join(" · ")}
         actions={
           <>
-            <Button variant="outline" leftIcon={<ArrowLeft aria-hidden="true" />} onClick={() => leaveTo(`${base}/batches`)} className="hidden sm:inline-flex">
-              All batches
-            </Button>
             {meetingHref && (
               <Button asChild variant="outline">
                 <a href={meetingHref} target="_blank" rel="noopener noreferrer">
@@ -465,36 +463,6 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
       </Tabs>
 
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
-    </div>
-  )
-}
-
-function Stat({
-  icon: Icon,
-  label,
-  value,
-  hint,
-  tone,
-  children,
-}: {
-  icon: typeof Users
-  label: string
-  value: string
-  hint?: string
-  tone?: "warning"
-  children?: ReactNode
-}) {
-  return (
-    <div className="min-w-0 bg-surface p-4">
-      <dt className="flex items-center gap-1.5 text-caption text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-        {label}
-      </dt>
-      <dd className={cn("mt-1 truncate text-lg font-semibold tabular-nums tracking-tight text-foreground", tone === "warning" && "text-warning")} title={value}>
-        {value}
-      </dd>
-      {hint && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{hint}</p>}
-      {children}
     </div>
   )
 }
@@ -753,20 +721,6 @@ function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) 
           </Button>
         </Card>
       </div>
-    </div>
-  )
-}
-
-function Detail({ icon: Icon, label, value }: { icon: typeof Users; label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <dt className="flex shrink-0 items-center gap-2 text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-        {label}
-      </dt>
-      <dd className="min-w-0 truncate text-right font-medium text-foreground" title={value}>
-        {value}
-      </dd>
     </div>
   )
 }

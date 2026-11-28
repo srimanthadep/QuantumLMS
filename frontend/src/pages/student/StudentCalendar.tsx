@@ -11,7 +11,7 @@ import type { StudentNavPage } from "./studentTypes"
 const STUDENT_CATEGORIES: CalendarEventItem["category"][] = ["Class", "Deadline", "Quiz", "Event"]
 const pad = (n: number) => String(n).padStart(2, "0")
 const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
-const PROVIDER: Record<string, string> = { zoom_link: "Zoom", meet_link: "Google Meet" }
+const PROVIDER: Record<string, string> = { own_stream: "QuantumLive", zoom_link: "Zoom", meet_link: "Google Meet" }
 
 /**
  * A class on this student's own day and clock, like the deadlines, events and the current-time line on the same grid.

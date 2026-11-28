@@ -8,7 +8,7 @@ export interface CourseModuleItem {
   duration: string
 }
 
-export type LessonType = "video" | "reading" | "lab"
+export type LessonType = "video" | "reading" | "lab" | "slides" | "notes" | "code"
 
 export interface LessonRowItem {
   id: string
@@ -22,6 +22,10 @@ export interface LessonRowItem {
   summary: string
   video_url?: string | null
   video_qualities?: unknown
+  /** Slides/notes file in storage, when one is uploaded. */
+  content_key?: string | null
+  /** A summary: the exercise code itself loads when the lesson editor opens. */
+  content?: { file_name?: string | null; converted_from?: string | null; has_exercise?: boolean } | null
 }
 
 export type MaterialType = "PDF" | "Code Notebook" | "Dataset" | "Slides"
@@ -51,6 +55,7 @@ export interface CourseDetailRecord {
   price: number | string
   capacity: number | string
   status: "Published" | "Draft" | "Archived"
+  image?: string
 }
 
 export interface CourseDetailResponse {
@@ -59,12 +64,6 @@ export interface CourseDetailResponse {
   lessons: LessonRowItem[]
   materials: MaterialItem[]
 }
-
-export const LESSON_TYPE_OPTIONS = [
-  { value: "video", label: "Video lecture" },
-  { value: "reading", label: "Reading / article" },
-  { value: "lab", label: "Hands-on lab" },
-]
 
 export const MATERIAL_TYPE_OPTIONS = [
   { value: "PDF", label: "PDF document / notes" },

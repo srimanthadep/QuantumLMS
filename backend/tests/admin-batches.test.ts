@@ -241,6 +241,13 @@ describe("admin cohort batches CRUD and student roster management", () => {
     assert.equal(transferRes.body.transferred, true)
     assert.equal(transferRes.body.target_batch.enrolled_seats, 1)
 
+    // A running batch past its deadline still lets admins change a seated learner's roster status
+    await h.ctx.db.update(cohort_batches).set({ lifecycle: "Running", allow_late_join: false, registration_deadline: new Date(Date.now() - 86_400_000) }).where(eq(cohort_batches.id, primaryBatchId))
+    const atRisk = await admin.call("PATCH", `/api/admin/batches/${primaryBatchId}/students/${existingStudentId}`, { status: "At Risk" })
+    assert.equal(atRisk.status, 200, JSON.stringify(atRisk.body))
+    const riskRoster = await admin.call("GET", `/api/admin/batches/${primaryBatchId}/students`)
+    assert.equal(riskRoster.body.students.find((s: any) => s.id === existingStudentId).status, "At Risk")
+
     // Remove student from primaryBatchId
     const removeRes = await admin.call(
       "DELETE",

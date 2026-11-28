@@ -74,10 +74,8 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
 
   // HTTP Browser Caching, Conditional Request Revalidation (ETag / If-None-Match) & Gzip Compression
   app.addHook("onSend", async (req, reply, payload) => {
-    reply.header("Cache-Control", "private, no-store")
+    if (!reply.getHeader("cache-control")) reply.header("Cache-Control", "private, no-store")
     if (req.method !== "GET" || typeof payload !== "string") return payload
-
-    reply.header("Cache-Control", "private, no-store")
 
     // Compress JSON payloads > 1 KB when the client supports gzip
     if (payload.length > 1024 && !reply.getHeader("content-encoding")) {

@@ -3,12 +3,10 @@ import { Link, useSearchParams, useNavigate } from "react-router-dom"
 import {
   AlertCircle,
   ArrowRight,
-  Filter,
   LifeBuoy,
   Plus,
   RefreshCw,
   Search,
-  Sparkles,
 } from "lucide-react"
 import {
   Avatar,
@@ -16,8 +14,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -42,6 +38,7 @@ import {
   type SupportTicket,
 } from "@/services/ticketService"
 import { SUPPORT_CATEGORIES } from "./supportTicketsData"
+import StudentPicker, { type PickedStudent } from "./StudentPicker"
 import { cn } from "@/lib/utils"
 
 interface TicketsInboxPageProps {
@@ -67,6 +64,7 @@ export default function TicketsInboxPage({ onToast }: TicketsInboxPageProps) {
 
   // Create Ticket Dialog
   const [isCreateOpen, setIsCreateOpen] = useState(false)
+  const [createStudent, setCreateStudent] = useState<PickedStudent | null>(null)
   const [createSubject, setCreateSubject] = useState("")
   const [createCategory, setCreateCategory] = useState("Technical Support")
   const [createPriority, setCreatePriority] = useState<SupportTicket["priority"]>("Medium")
@@ -107,6 +105,10 @@ export default function TicketsInboxPage({ onToast }: TicketsInboxPageProps) {
     e.preventDefault()
     setCreateError(null)
 
+    if (!createStudent) {
+      setCreateError("Choose the student this ticket is for.")
+      return
+    }
     if (createSubject.trim().length < 8) {
       setCreateError("Subject must be at least 8 characters.")
       return
@@ -119,12 +121,14 @@ export default function TicketsInboxPage({ onToast }: TicketsInboxPageProps) {
     setIsSubmitting(true)
     try {
       const newTicket = await createTicket({
+        student_id: createStudent.id,
         subject: createSubject.trim(),
         category: createCategory,
         priority: createPriority,
         description: createDescription.trim(),
       })
       setIsCreateOpen(false)
+      setCreateStudent(null)
       setCreateSubject("")
       setCreateDescription("")
       setCreateError(null)
@@ -215,6 +219,7 @@ export default function TicketsInboxPage({ onToast }: TicketsInboxPageProps) {
               { id: "open", label: "Open", count: openCount },
               { id: "in_progress", label: "In Progress", count: inProgressCount },
               { id: "resolved", label: "Resolved", count: resolvedCount },
+              { id: "closed", label: "Closed", count: closedCount },
               { id: "escalated", label: "Urgent Escalations", count: urgentCount },
             ].map((tab) => (
               <button
@@ -446,6 +451,10 @@ export default function TicketsInboxPage({ onToast }: TicketsInboxPageProps) {
             )}
 
             <div className="space-y-3">
+              <Field label="Student" required>
+                <StudentPicker value={createStudent} onChange={setCreateStudent} />
+              </Field>
+
               <Field label="Subject">
                 <Input
                   required

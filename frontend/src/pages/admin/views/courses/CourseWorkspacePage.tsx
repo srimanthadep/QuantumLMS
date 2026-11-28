@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useAdminBase } from "../shared/useAdminBase"
 import {
@@ -11,11 +11,11 @@ import {
   FileText,
   Rocket,
   SearchX,
-  Upload,
   Users,
   Video,
   Wallet,
   Archive,
+  Sparkles,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -39,7 +39,6 @@ import CourseSettingsPanel, { type CourseSettingsValues } from "./CourseSettings
 import { compactINR, formatINR, seatPercent, STATUS_TONE } from "./courseTheme"
 import { formatRuntime, lessonHasPlayableVideo, type CourseDetailResponse, type MaterialItem } from "./courseContent"
 
-const VideoCourseUploadModal = lazy(() => import("../VideoCourseUploadModal"))
 
 interface CourseWorkspacePageProps {
   store: ReturnType<typeof useAdminStore>
@@ -65,7 +64,6 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [learnerCount, setLearnerCount] = useState<number | null>(null)
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
-  const [upload, setUpload] = useState<{ moduleId?: string } | null>(null)
   const [statusBusy, setStatusBusy] = useState(false)
 
   const fetchDetails = useCallback(async () => {
@@ -146,6 +144,24 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
   // Header data: the detail record is freshest; the store adds learners, revenue and avatar.
   const title = record?.title ?? storeCourse?.title ?? "Course"
   const category = record?.category ?? storeCourse?.category ?? ""
+  const image = record?.image ?? storeCourse?.image ?? ""
+
+  // The AI draws a cover for this course on the server and sets it as the course image.
+  const [coverBusy, setCoverBusy] = useState(false)
+  const generateCover = async () => {
+    if (!courseId || coverBusy) return
+    setCoverBusy(true)
+    try {
+      const r = await api.post<{ image: string }>(`/admin/courses/${encodeURIComponent(courseId)}/ai-cover`, {})
+      setDetail((d) => (d ? { ...d, course: { ...d.course, image: r.image } } : d))
+      void store.refreshCourses()
+      onToast("New AI cover is live")
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Couldn't generate a cover.")
+    } finally {
+      setCoverBusy(false)
+    }
+  }
   const status = (record?.status ?? storeCourse?.status ?? "Draft") as AdminCourse["status"]
   const instructor = record?.instructor ?? storeCourse?.instructor ?? ""
   const price = Number(record?.price ?? storeCourse?.price ?? 0)
@@ -232,12 +248,6 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
         description={[instructor, record?.duration].filter(Boolean).join(" · ")}
         actions={
           <>
-            <Button variant="outline" leftIcon={<ArrowLeft aria-hidden="true" />} onClick={goBack} className="hidden sm:inline-flex">
-              All courses
-            </Button>
-            <Button variant="outline" leftIcon={<Upload aria-hidden="true" />} onClick={() => setUpload({})} disabled={!detail}>
-              Upload video
-            </Button>
             {isPublished ? (
               <Button variant="outline" leftIcon={<Archive aria-hidden="true" />} loading={statusBusy} disabled={!detail} onClick={() => void setStatus("Archived")}>
                 Unpublish
@@ -254,7 +264,19 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
       {/* Summary strip */}
       <Card className="mb-5 overflow-hidden">
         <div className="grid grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)]">
-          <CourseCover title={title} category={category} showTitle={false} hoverZoom={false} className="hidden md:block md:aspect-auto md:h-full md:min-h-[150px]" />
+          <CourseCover title={title} category={category} image={image} showTitle={false} hoverZoom={false} className="aspect-[16/7] md:aspect-auto md:h-full md:min-h-[150px]">
+            <Button
+              size="sm"
+              variant="glass"
+              loading={coverBusy}
+              disabled={!detail}
+              leftIcon={<Sparkles aria-hidden="true" />}
+              onClick={() => void generateCover()}
+              className="absolute bottom-2.5 left-2.5 z-10"
+            >
+              {coverBusy ? "Drawing cover…" : image ? "New AI cover" : "Generate AI cover"}
+            </Button>
+          </CourseCover>
           <dl className="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
             <SummaryStat icon={Users} label="Learners" value={enrolled.toLocaleString("en-IN")}>
               {capacity === null ? (
@@ -330,7 +352,6 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
               modules={modules}
               lessons={lessons}
               mutate={mutate}
-              onUploadVideo={(moduleId) => setUpload({ moduleId })}
               onConfirm={setConfirm}
               onToast={onToast}
             />
@@ -359,25 +380,6 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
 
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
 
-      {upload && (
-        <Suspense fallback={null}>
-          <VideoCourseUploadModal
-            open
-            onOpenChange={(o) => !o && setUpload(null)}
-            initialCourseId={courseId}
-            initialModuleId={upload.moduleId}
-            existingCourses={store.courses}
-            onCourseCreated={() => {
-              store.refreshCourses().catch(() => {})
-            }}
-            onSuccess={() => {
-              void fetchDetails()
-              store.refreshCourses().catch(() => {})
-            }}
-            onToast={onToast}
-          />
-        </Suspense>
-      )}
     </div>
   )
 }
@@ -507,7 +509,7 @@ function CourseOverview({ detail, stats, status, onGo, onPublish, publishing }: 
           {modules.length === 0 ? (
             <div className="flex items-center gap-3 border-t border-border px-5 py-6 text-sm text-muted-foreground">
               <CircleDashed className="h-4 w-4 shrink-0" aria-hidden="true" />
-              No chapters yet. Start with a chapter, then add lessons or upload videos.
+              No chapters yet. Start with a chapter, then add lessons to it.
             </div>
           ) : (
             <ul className="divide-y divide-border border-t border-border">

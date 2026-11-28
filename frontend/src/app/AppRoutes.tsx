@@ -19,6 +19,19 @@ const AdminPortal = lazy(() => import("@/pages/admin/AdminPortal"))
 const SuperAdminPortal = lazy(() => import("@/pages/super-admin/SuperAdminPortal"))
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"))
 const VerifyCertificatePage = lazy(() => import("@/pages/VerifyCertificatePage"))
+const QuantumLiveRoom = lazy(() => import("@/pages/live/QuantumLiveRoom"))
+
+/** QuantumLive classrooms are shared by learners, teachers and admins; the API decides who may enter which class. */
+function LiveRoute() {
+  const { isAuthenticated, role } = useSession()
+  if (!isAuthenticated) return <Navigate to={`/auth?redirect=${encodeURIComponent(window.location.pathname)}`} replace />
+  if (!["Student", "Teacher", "Admin", "Super Admin"].includes(role)) return <Navigate to={ROLE_HOME[role]} replace />
+  return (
+    <Suspense fallback={<RouteFallback variant="page" />}>
+      <QuantumLiveRoom />
+    </Suspense>
+  )
+}
 const DesignSystemPage: ComponentType | null = import.meta.env.DEV ? lazy(() => import("@/pages/dev/DesignSystemPage")) : null
 
 /** Callbacks every legacy portal expects. */
@@ -132,6 +145,7 @@ export default function AppRoutes() {
           </Suspense>
         }
       />
+      <Route path="/live/:sessionId" element={<LiveRoute />} />
       <Route
         path="/student/*"
         element={

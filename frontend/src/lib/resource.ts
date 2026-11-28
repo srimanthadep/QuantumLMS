@@ -108,6 +108,8 @@ export function useResource<T>(key: string | null, loader: () => Promise<T>, sta
   useEffect(() => {
     if (!key) return
     const cur = entries.get(key)
+    // A primed entry has data but no loader; record it so refresh() can reload this key.
+    if (cur && !cur.loader) cur.loader = loader
     if (cur?.promise) return
     if (!cur || (cur.data === undefined && !cur.error) || !cur.loadedAt || Date.now() - cur.loadedAt > staleMs) load(key, loader).catch(() => undefined)
     // The loader is keyed: the same key reuses the cache. `missing` reloads after clearAll().

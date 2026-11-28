@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { useReducedMotion } from "framer-motion"
 import { Bell, Camera, Monitor, Palette, ShieldCheck, User } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { transition } from "@/lib/motion"
 import { useSession } from "@/app/session"
 import {
   Avatar,

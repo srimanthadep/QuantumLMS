@@ -18,6 +18,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react"
+import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { transition } from "@/lib/motion"
 import { Avatar, Badge, Button, Card, CardContent, EmptyState, Field, Kbd, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Textarea, Tooltip } from "@/components/ui"
@@ -569,6 +570,29 @@ function RubricPanel({
   }
   const hasComments = newCommentLines.length > 0
 
+  // A feedback draft from the AI, built from the rubric scores, the criterion comments and the brief.
+  const [aiDrafting, setAiDrafting] = useState(false)
+  const aiDraft = async () => {
+    if (!rubric || aiDrafting) return
+    setAiDrafting(true)
+    try {
+      const { feedback } = await api.post<{ feedback: string }>("/ai/feedback-draft", {
+        assessment: ws.assignment.title,
+        learner: ws.student.name,
+        score: Math.round(score),
+        maxScore: ws.assignment.max_marks,
+        criteria: rubric.criteria.map((c) => ({ name: c.title, points: draft.scores[c.id]?.points ?? undefined, max: c.max_points, note: draft.scores[c.id]?.comment?.trim() ?? "" })),
+        work: [ws.assignment.description && `Brief: ${ws.assignment.description}`, ws.submission.comments && `Learner's note: ${ws.submission.comments}`, ws.submission.file && `File: ${ws.submission.file.name}`].filter(Boolean).join("\n").slice(0, 15000),
+        current: draft.feedback,
+      })
+      change((d) => ({ ...d, feedback }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't draft feedback. Try again.")
+    } finally {
+      setAiDrafting(false)
+    }
+  }
+
   if (!rubric) {
     return (
       <aside aria-label="Rubric">
@@ -619,10 +643,17 @@ function RubricPanel({
                   hint={`${draft.feedback.length}/4000 · Shared when you release`}
                   error={feedbackError}
                   aside={
-                    hasComments && (
-                      <Button variant="link" size="sm" className="h-auto text-caption" leftIcon={<Sparkles aria-hidden="true" />} onClick={commentDraft}>
-                        Add my comments
-                      </Button>
+                    editable && (
+                      <span className="flex items-center gap-3">
+                        {hasComments && (
+                          <Button variant="link" size="sm" className="h-auto text-caption" onClick={commentDraft}>
+                            Add my comments
+                          </Button>
+                        )}
+                        <Button variant="link" size="sm" className="h-auto text-caption" loading={aiDrafting} leftIcon={<Sparkles aria-hidden="true" />} onClick={() => void aiDraft()}>
+                          Draft with AI
+                        </Button>
+                      </span>
                     )
                   }
                 >

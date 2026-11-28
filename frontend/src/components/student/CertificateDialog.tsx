@@ -1,10 +1,10 @@
-import { useId } from "react"
-import { Award, Download, ShieldCheck } from "lucide-react"
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui"
+import { useRef } from "react"
+import { BadgeCheck, ExternalLink } from "lucide-react"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui"
+import CertificateArt, { type CertificateData } from "@/components/certificate/CertificateArt"
+import ShareCertificate from "@/components/certificate/ShareCertificate"
 import type { CertificateItem } from "@/pages/student/studentTypes"
-import { createStandardPdfBlob, triggerFileDownload } from "@/pages/student/materialUtils"
 import { verifyUrl } from "@/pages/student/data/grades"
-import CopyButton from "./CopyButton"
 
 interface CertificateDialogProps {
   certificate: CertificateItem | null
@@ -13,80 +13,45 @@ interface CertificateDialogProps {
   onToast: (msg: string) => void
 }
 
-/** Certificate preview with PDF download and a copyable verification link. */
+/** The earned certificate, with LinkedIn, social sharing and PNG/PDF downloads beside it. */
 export default function CertificateDialog({ certificate, recipient, onClose, onToast }: CertificateDialogProps) {
-  const patternId = `cert-grid-${useId().replace(/:/g, "")}`
+  const art = useRef<SVGSVGElement>(null)
   const cert = certificate
-
-  const download = () => {
-    if (!cert) return
-    const blob = createStandardPdfBlob(`Certificate of Completion - ${cert.title}`, [
-      { heading: "Recipient", lines: [recipient] },
-      { heading: "Course", lines: [cert.course, cert.grade] },
-      { heading: "Skills", lines: [cert.skills.join(", ")] },
-      { heading: "Verification", lines: [`Credential ID: ${cert.credentialId}`, `Issued: ${cert.issueDate}`, verifyUrl(cert.credentialId)] },
-    ])
-    triggerFileDownload(blob, `Quantum_Certificate_${cert.credentialId}.pdf`)
-    onToast("Certificate downloaded")
+  const data: CertificateData | null = cert && {
+    recipient,
+    title: cert.title,
+    course: cert.course,
+    issued: cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : cert.issueDate,
+    credentialId: cert.credentialId,
+    grade: cert.grade,
+    skills: cert.skills,
+    verifyUrl: verifyUrl(cert.credentialId),
   }
 
   return (
     <Dialog open={!!cert} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        {cert && (
+      <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-6xl">
+        {cert && data && (
           <>
             <DialogHeader>
-              <DialogTitle>{cert.title}</DialogTitle>
-              <DialogDescription>Verified credential · Quantum School of AI</DialogDescription>
+              <DialogTitle className="flex items-center gap-2">
+                <BadgeCheck className="h-5 w-5 text-success" aria-hidden="true" />
+                {cert.title}
+              </DialogTitle>
+              <DialogDescription>
+                Verified credential from Quantum School of AI ·{" "}
+                <a href={data.verifyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary-text underline-offset-2 hover:underline">
+                  Public page <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              </DialogDescription>
             </DialogHeader>
 
-            {/* Certificate artwork: dark in both themes, framed by the accent gradient. */}
-            <div className="rounded-xl p-px shadow-[var(--glow-primary)]" style={{ backgroundImage: "var(--gradient-primary)" }}>
-              <div className="relative overflow-hidden rounded-[19px] bg-ink-950 px-6 py-8 text-center sm:px-10">
-                <svg className="absolute inset-0 h-full w-full opacity-[0.07]" aria-hidden="true">
-                  <defs>
-                    <pattern id={patternId} width="24" height="24" patternUnits="userSpaceOnUse">
-                      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="white" strokeWidth="0.6" />
-                    </pattern>
-                  </defs>
-                  <rect width="100%" height="100%" fill={`url(#${patternId})`} />
-                </svg>
-                <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-primary/30 blur-3xl" />
-
-                <div className="relative">
-                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white">
-                    <Award className="h-6 w-6" aria-hidden="true" />
-                  </span>
-                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80">Certificate of Completion</p>
-                  <p className="mt-4 text-caption text-white/80">This certifies that</p>
-                  <p className="mt-1 text-h2 text-white">{recipient}</p>
-                  <p className="mt-1 text-caption text-white/80">has successfully completed</p>
-                  <p className="mt-1 text-lg font-semibold text-white">{cert.course}</p>
-                  <p className="mt-1 text-sm text-white/80">{cert.grade}</p>
-                  <div className="mt-5 flex flex-wrap justify-center gap-1.5">
-                    {cert.skills.map((s) => (
-                      <span key={s} className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white">
-                        {s}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="mt-6 flex flex-col items-center justify-center gap-1 border-t border-white/10 pt-4 text-caption text-white/80 sm:flex-row sm:gap-4">
-                    <span>Issued {cert.issueDate}</span>
-                    <span className="flex items-center gap-1 font-mono">
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      {cert.credentialId}
-                    </span>
-                  </div>
-                </div>
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+              <div className="self-start overflow-hidden rounded-lg shadow-[0_24px_60px_-20px_rgba(15,23,42,0.45)] ring-1 ring-black/5">
+                <CertificateArt ref={art} {...data} className="block h-auto w-full" />
               </div>
+              <ShareCertificate certificate={data} issuedAt={cert.issuedAt ? new Date(cert.issuedAt) : new Date()} art={art} onToast={onToast} />
             </div>
-
-            <DialogFooter>
-              <CopyButton text={verifyUrl(cert.credentialId)} label="Copy verification link" variant="secondary" size="md" onCopied={() => onToast("Verification link copied")} />
-              <Button leftIcon={<Download aria-hidden="true" />} onClick={download}>
-                Download PDF
-              </Button>
-            </DialogFooter>
           </>
         )}
       </DialogContent>

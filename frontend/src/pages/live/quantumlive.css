@@ -1,0 +1,200 @@
+/* QuantumLive classroom: LiveKit's components on a dark, focused stage in the app's brand colours. */
+.qlive {
+  --lk-bg: #0b0d14;
+  --lk-bg2: #131622;
+  --lk-bg3: #1b1f2e;
+  --lk-bg4: #252a3c;
+  --lk-bg5: #30364b;
+  --lk-fg: #f5f6fa;
+  --lk-accent-bg: var(--primary, #6d4aff);
+  --lk-accent-fg: #ffffff;
+  --lk-border-radius: 14px;
+  --lk-grid-gap: 0.6rem;
+  --lk-font-family: inherit;
+  --lk-control-bg: rgb(255 255 255 / 0.08);
+  --lk-control-hover-bg: rgb(255 255 255 / 0.14);
+  --lk-control-active-bg: rgb(255 255 255 / 0.18);
+  background: radial-gradient(120% 80% at 50% -10%, color-mix(in oklab, var(--lk-accent-bg) 22%, transparent), transparent 60%), var(--lk-bg);
+  color: var(--lk-fg);
+}
+
+.qlive-topbar,
+.qlive-controls {
+  background: rgb(11 13 20 / 0.72);
+  backdrop-filter: blur(14px);
+}
+.qlive-topbar {
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+}
+.qlive-controls {
+  border-top: 1px solid rgb(255 255 255 / 0.06);
+}
+
+.qlive .lk-participant-tile {
+  border-radius: var(--lk-border-radius);
+  background: var(--lk-bg2);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+.qlive .lk-participant-tile[data-lk-speaking="true"]:not([data-lk-source="screen_share"]) {
+  box-shadow: 0 0 0 2px var(--lk-accent-bg), 0 0 24px color-mix(in oklab, var(--lk-accent-bg) 40%, transparent);
+}
+.qlive .lk-participant-metadata-item {
+  background: rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(6px);
+  border-radius: 8px;
+}
+
+/* Control buttons: TrackToggle renders .lk-button; our own buttons share the look. */
+.qlive-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  min-width: 2.75rem;
+  justify-content: center;
+  padding: 0 0.95rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--lk-control-bg);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.qlive-ctrl:hover {
+  background: var(--lk-control-hover-bg);
+}
+.qlive-ctrl:active {
+  transform: scale(0.97);
+}
+.qlive-ctrl:focus-visible {
+  outline: 2px solid var(--lk-accent-bg);
+  outline-offset: 2px;
+}
+.qlive-ctrl-on,
+.qlive-ctrl[aria-pressed="true"],
+.qlive-ctrl[data-lk-source="screen_share"][data-lk-enabled="true"] {
+  background: var(--lk-accent-bg);
+  border-color: transparent;
+}
+/* A muted mic or camera is the state people need to notice. */
+.qlive-ctrl[data-lk-enabled="false"]:is([data-lk-source="microphone"], [data-lk-source="camera"]) {
+  background: rgb(239 68 68 / 0.18);
+  border-color: rgb(239 68 68 / 0.35);
+  color: #fecaca;
+}
+.qlive-ctrl-rec {
+  background: rgb(239 68 68 / 0.22);
+  border-color: rgb(239 68 68 / 0.5);
+  color: #fecaca;
+}
+.qlive-ctrl-leave {
+  background: #e5484d;
+  border-color: transparent;
+}
+.qlive-ctrl-leave:hover {
+  background: #d13c41;
+}
+.qlive-end {
+  background: rgb(229 72 77 / 0.16);
+  color: #fecaca;
+  border: 1px solid rgb(229 72 77 / 0.35);
+}
+.qlive-end:hover {
+  background: rgb(229 72 77 / 0.28);
+}
+
+.qlive-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: var(--lk-accent-bg);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.qlive-badge-warn {
+  background: #f59e0b;
+}
+
+.qlive-panel {
+  background: var(--lk-bg2);
+  border-left: 1px solid rgb(255 255 255 / 0.06);
+}
+/* LiveKit's Chat ignores className and sizes itself (about 55ch); it fills our panel instead, under our own header. */
+.qlive-panel {
+  overflow: hidden;
+}
+.qlive-panel .lk-chat {
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  flex: 1;
+  background: transparent;
+  border: 0;
+}
+.qlive-panel .lk-chat-header {
+  display: none;
+}
+/* Its grid reserves a row for the header we hide, so lay it out as a column: messages scroll, the box stays at the bottom. */
+.qlive-panel .lk-chat {
+  display: flex;
+  flex-direction: column;
+}
+.qlive-panel .lk-chat-messages {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.qlive-icon-btn {
+  display: inline-flex;
+  height: 1.75rem;
+  width: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: rgb(255 255 255 / 0.7);
+}
+.qlive-icon-btn:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+}
+.qlive-icon-btn:disabled {
+  opacity: 0.4;
+}
+
+.qlive-start-audio {
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+}
+
+/* Pre-join: the name comes from the signed-in account, so the name box is hidden. */
+.qlive-prejoin .lk-prejoin {
+  width: 100%;
+  padding: 0;
+  gap: 0.9rem;
+}
+.qlive-prejoin .lk-username-container input {
+  display: none;
+}
+.qlive-prejoin .lk-video-container {
+  border-radius: var(--lk-border-radius);
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.7);
+}
+.qlive-prejoin .lk-join-button {
+  background: var(--lk-accent-bg);
+  font-weight: 600;
+  border-radius: 9999px;
+  height: 2.75rem;
+}

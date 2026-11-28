@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { course_teachers, batch_teachers, cohort_batches, live_sessions } from "../src/db/schema.js"
+import { course_teachers, batch_students, batch_teachers, cohort_batches, enrollments, live_sessions } from "../src/db/schema.js"
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
@@ -21,6 +21,57 @@ before(async () => {
 after(async () => {
   await h.ctx.db.delete(live_sessions).where(eq(live_sessions.batch_id, "teacher-dated-batch"))
   await h.close()
+})
+
+describe("teacher batches", () => {
+  test("a teacher sees only the batches assigned to them, with roster size and teachers", async () => {
+    await h.ctx.db.insert(cohort_batches).values({ id: "teacher-other-batch", course_id: "c-1", name: "Someone else's batch", instructor: "Other", max_seats: 10, start_date: "2030-01-01", end_date: "2030-06-30" })
+    try {
+      const res = await teacher.call("GET", "/api/teacher/batches")
+      assert.equal(res.status, 200)
+      const ids = res.body.batches.map((b: { id: string }) => b.id)
+      assert.ok(ids.includes("teacher-dated-batch"))
+      assert.ok(!ids.includes("teacher-other-batch"))
+      const mine = res.body.batches.find((b: { id: string }) => b.id === "teacher-dated-batch")
+      assert.deepEqual(mine.teachers, ["Teacher Shanmuk"])
+      assert.equal(mine.learners, 0)
+      assert.equal(mine.next_session, null)
+      assert.equal((await student.call("GET", "/api/teacher/batches")).status, 403)
+    } finally {
+      await h.ctx.db.delete(cohort_batches).where(eq(cohort_batches.id, "teacher-other-batch"))
+    }
+  })
+
+  test("a teacher opens an assigned batch with its learners, and a learner's 360 without payments", async () => {
+    const maya = (await student.call("GET", "/api/me")).body.id as string
+    const outsider = await h.user({ name: "Student Elsewhere", groups: ["students"] })
+    const outsiderId = (await outsider.call("GET", "/api/me")).body.id as string
+    // New students join the starter course this teacher teaches; this one must share nothing with the teacher.
+    await h.ctx.db.delete(enrollments).where(eq(enrollments.student_id, outsiderId))
+    await h.ctx.db.insert(cohort_batches).values({ id: "teacher-other-batch", course_id: "c-1", name: "Someone else's batch", instructor: "Other", max_seats: 10, start_date: "2030-01-01", end_date: "2030-06-30" })
+    await h.ctx.db.insert(batch_students).values({ batch_id: "teacher-dated-batch", student_id: maya })
+    try {
+      const res = await teacher.call("GET", "/api/teacher/batches/teacher-dated-batch")
+      assert.equal(res.status, 200, JSON.stringify(res.body))
+      assert.equal(res.body.batch.name, "Dated batch")
+      assert.deepEqual(res.body.teachers.map((t: { name: string }) => t.name), ["Teacher Shanmuk"])
+      assert.deepEqual(res.body.students.map((s: { id: string }) => s.id), [maya])
+      // Batches the teacher isn't assigned to don't exist for them.
+      assert.equal((await teacher.call("GET", "/api/teacher/batches/teacher-other-batch")).status, 404)
+
+      const profile = await teacher.call("GET", `/api/teacher/students/${maya}/360`)
+      assert.equal(profile.status, 200, JSON.stringify(profile.body))
+      assert.equal(profile.body.student.name, "Student Maya")
+      assert.deepEqual(profile.body.batches.map((b: { id: string }) => b.id), ["teacher-dated-batch"])
+      assert.deepEqual(profile.body.payments, [])
+      assert.equal(profile.body.totals.paid, 0)
+      // A learner the teacher doesn't teach stays private.
+      assert.equal((await teacher.call("GET", `/api/teacher/students/${outsiderId}/360`)).status, 404)
+    } finally {
+      await h.ctx.db.delete(batch_students).where(eq(batch_students.batch_id, "teacher-dated-batch"))
+      await h.ctx.db.delete(cohort_batches).where(eq(cohort_batches.id, "teacher-other-batch"))
+    }
+  })
 })
 
 describe("teacher API access control", () => {

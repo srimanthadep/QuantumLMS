@@ -1,5 +1,6 @@
 import { useState } from "react"
 import {
+  Briefcase,
   GraduationCap,
   Pencil,
   Plus,
@@ -10,6 +11,8 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import PageHeader from "@/components/ui/page-header"
+import PlacementWorkspace from "@/components/placement/PlacementWorkspace"
+import { useTabParam } from "./shared/useTabParam"
 import { SegmentedControl } from "@/components/ui/tabs"
 import PlacementStories from "@/components/student/PlacementStories"
 import RecentPlacementsCard from "@/components/student/RecentPlacementsCard"
@@ -28,7 +31,7 @@ import {
   RecentPlacementFormDialog,
 } from "./alumni/AlumniDialogs"
 
-type AlumniTab = "directory" | "stories" | "recent"
+const TABS = ["jobs", "directory", "stories", "recent"] as const
 
 interface AlumniViewProps {
   onToast: (msg: string) => void
@@ -65,7 +68,8 @@ export default function AlumniView({ onToast }: AlumniViewProps) {
     updateMetrics,
   } = useAlumniNetwork("admin")
 
-  const [activeTab, setActiveTab] = useState<AlumniTab>("directory")
+  // ?tab=jobs is where the old Placements page now lives.
+  const [activeTab, setActiveTab] = useTabParam(TABS, "jobs")
 
   // Dialog states
   const [profileDialogOpen, setProfileDialogOpen] = useState(false)
@@ -109,10 +113,11 @@ export default function AlumniView({ onToast }: AlumniViewProps) {
     <div className="flex flex-col gap-6 pb-12">
       <PageHeader
         eyebrow="Placement Network"
-        title="Alumni Placements"
-        description="Connect with Quantum School alumni and post, edit, or delete the journeys, stories, and metrics shown across the Student Portal."
+        title="Placements & Alumni"
+        description="Run placement tracks, jobs and applications, and manage the alumni journeys, stories and metrics shown to students."
         className="mb-0"
         actions={
+          activeTab !== "jobs" && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
@@ -127,6 +132,7 @@ export default function AlumniView({ onToast }: AlumniViewProps) {
               {primaryCreateLabel}
             </Button>
           </div>
+          )
         }
       >
         <div className="pt-1">
@@ -135,6 +141,11 @@ export default function AlumniView({ onToast }: AlumniViewProps) {
             value={activeTab}
             onChange={setActiveTab}
             options={[
+              {
+                value: "jobs",
+                label: "Jobs & Applications",
+                icon: <Briefcase className="h-3.5 w-3.5" />,
+              },
               {
                 value: "directory",
                 label: `Alumni Directory (${profiles.length})`,
@@ -154,6 +165,8 @@ export default function AlumniView({ onToast }: AlumniViewProps) {
           />
         </div>
       </PageHeader>
+
+      {activeTab === "jobs" && <PlacementWorkspace role="Admin" />}
 
       {activeTab === "directory" && (
         <AlumniPage

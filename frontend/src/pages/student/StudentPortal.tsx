@@ -1,10 +1,8 @@
-import PlacementWorkspace from "@/components/placement/PlacementWorkspace"
 import EnrollmentDialog, { type EnrollmentTarget } from "@/components/student/EnrollmentDialog"
 import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react"
 import AppShell from "@/components/shell/AppShell"
 import type { NotificationSource, ShellNotification } from "@/components/shell/NotificationsMenu"
 import PageTransition from "@/components/motion/PageTransition"
-import { useToast } from "@/components/ui/toast"
 import type { StudentNavPage, CourseItem } from "./studentTypes"
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
 import StudentDataProvider, { useStudentData } from "./data/StudentDataProvider"
@@ -46,7 +44,6 @@ const NAV_TO_PAGE: Record<string, StudentNavPage> = {
   assessments: "Assessments",
   grades: "Grades & Certificates",
   alumni: "Alumni",
-  placements: "Jobs & Applications",
   notes: "My Notes",
   community: "Community",
   career: "Career Hub",
@@ -56,7 +53,6 @@ const NAV_TO_PAGE: Record<string, StudentNavPage> = {
 
 function navIdFor(page: StudentNavPage): string {
   switch (page) {
-    case "Jobs & Applications": return "placements"
     case "My Courses":
     case "Course Details":
       return "courses"
@@ -84,6 +80,7 @@ function navIdFor(page: StudentNavPage): string {
     case "Discussions":
       return "community"
     case "Career Hub":
+    case "Jobs & Applications":
     case "Mock Interview":
     case "Resume Building":
       return "career"
@@ -127,7 +124,7 @@ function parseInitialTab(): StudentNavPage {
     const hash = window.location.hash.replace("#", "")
     const target = (pageParam || hash || "").toLowerCase().trim()
 
-    if (["placements","jobs","jobs & applications"].includes(target)) return "Jobs & Applications"
+    if (["placements","jobs","jobs & applications","jobs-and-applications"].includes(target)) return "Jobs & Applications"
     if (
       target === "live-class" ||
       target === "live-classes" ||
@@ -137,7 +134,7 @@ function parseInitialTab(): StudentNavPage {
     )
       return "Live Class"
     if (target === "timetable") return "Timetable"
-    if (target === "events") return "Events & Notices"
+    if (target === "events" || target === "events-and-notices") return "Events & Notices"
     if (target === "announcements") return "Announcements"
     if (target === "schedule" || target === "calendar") return "Schedule"
     if (target === "attendance") return "Attendance"
@@ -201,6 +198,7 @@ function parseInitialTab(): StudentNavPage {
     if (target === "settings") return "Settings"
     if (
       target === "support-help" ||
+      target === "support-and-help" ||
       target === "support & help" ||
       target === "support" ||
       target === "help" ||
@@ -230,7 +228,6 @@ export default function StudentPortal(props: StudentPortalProps) {
 
 function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalProps) {
   const data = useStudentData()
-  const toast = useToast()
   const { courses, catalog, assignments, quizzes } = data.view
   const [activeTab, setActiveTabState] = useState<StudentNavPage>(() => parseInitialTab())
   const [enrollmentCourse, setEnrollmentCourse] = useState<CourseItem | null>(null)
@@ -366,6 +363,7 @@ function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalPr
       case "Discussions":
         return <CommunityPage onToast={onToast} />
       case "Career Hub":
+      case "Jobs & Applications":
       case "Mock Interview":
       case "Resume Building":
         return (
@@ -373,7 +371,7 @@ function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalPr
             onToast={onToast}
             onNavigate={navigateTo}
             onOpenAiModal={onOpenAiModal}
-            initialTab={activeTab === "Resume Building" ? "resume" : "interviews"}
+            initialTab={activeTab === "Resume Building" ? "resume" : activeTab === "Mock Interview" ? "interviews" : "jobs"}
           />
         )
       case "Settings":
@@ -385,8 +383,6 @@ function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalPr
         return <SupportHelpPage onToast={onToast} onOpenAiModal={onOpenAiModal} onNavigate={navigateTo} />
       case "My Notes":
         return <MyNotesPage onToast={onToast} />
-      case "Jobs & Applications":
-        return <PlacementWorkspace role="Student" onResume={()=>navigateTo("Resume Building")} onInterviews={()=>navigateTo("Mock Interview")} onSupport={()=>navigateTo("Support & Help")} />
       case "Alumni":
       case "Alumni Placements":
         return <AlumniPage onNavigate={navigateTo} onToast={onToast} />

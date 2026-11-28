@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
-import type { Links } from "@/components/live/SessionScheduleForm"
+import { asProvider, type Links } from "@/components/live/SessionScheduleForm"
 import { api } from "@/lib/api"
 import { cn, dayInZone, lastDayInZone } from "@/lib/utils"
 import { InlineAlert } from "../parts"
@@ -83,7 +83,7 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
         setTimezone(meta?.timezone ?? "Asia/Kolkata")
         setStart(dayInZone(meta?.starts_at, meta?.timezone ?? "Asia/Kolkata"))
         setEnd(lastDayInZone(meta?.ends_at, meta?.timezone ?? "Asia/Kolkata"))
-        setLinks({ provider: s.provider === "meet_link" ? "meet_link" : "zoom_link", join_url: s.join_url ?? "", host_url: s.host_url ?? "", passcode: s.passcode ?? "" })
+        setLinks({ provider: asProvider(s.provider), join_url: s.join_url ?? "", host_url: s.host_url ?? "", passcode: s.passcode ?? "" })
         setTeachers(s.teachers)
         setTeacher(s.teachers[0]?.id ?? "")
         setRules(s.rules)

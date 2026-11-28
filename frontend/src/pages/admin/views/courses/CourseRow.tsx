@@ -50,7 +50,7 @@ function CourseRow({ course, onOpen, onEdit, onToggleStatus, onDelete, selecting
       )}
       <td className="px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <CourseCover title={course.title} category={course.category} showTitle={false} hoverZoom={false} className="aspect-auto h-10 w-16 shrink-0 rounded-md" />
+          <CourseCover title={course.title} category={course.category} image={course.image} showTitle={false} hoverZoom={false} className="aspect-auto h-10 w-16 shrink-0 rounded-md" />
           <div className="min-w-0">
             <p className="max-w-[260px] truncate font-medium text-foreground group-hover:text-primary-text" title={course.title}>
               {course.title}

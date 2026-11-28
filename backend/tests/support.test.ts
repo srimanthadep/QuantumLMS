@@ -4,12 +4,13 @@ import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
 
 let h: TestHarness
 let student: TestUser
+let studentId: string
 let support: TestUser
 
 before(async () => {
   h = await createHarness()
   student = await h.user({ name: "Support Test Student" })
-  await student.call("GET", "/api/student/profile")
+  studentId = (await student.call("GET", "/api/student/profile")).body.id
   const ticket = await student.call("POST", "/api/student/support/tickets", {
     category: "General", subject: "Isolated support fixture", description: "A ticket created by this test suite.", priority: "Low",
   })
@@ -60,8 +61,24 @@ describe("support tickets workflow", () => {
     assert.ok(Array.isArray(first.replies))
   })
 
+  test("support staff find students by name or email for a new ticket", async () => {
+    const byName = await support.call("GET", `/api/support/students?q=${encodeURIComponent("support test stud")}`)
+    assert.equal(byName.status, 200)
+    assert.ok(byName.body.students.some((s: { id: string }) => s.id === studentId))
+    const byEmail = await support.call("GET", `/api/support/students?q=${encodeURIComponent(student.email.toUpperCase())}`)
+    assert.deepEqual(byEmail.body.students.map((s: { id: string }) => s.id), [studentId])
+    assert.equal((await student.call("GET", "/api/support/students?q=a")).status, 403)
+  })
+
+  test("a staff-created ticket needs an existing student", async () => {
+    const ticket = { subject: "Ticket without a learner", description: "This ticket names no student and must be refused." }
+    assert.equal((await support.call("POST", "/api/support/tickets", ticket)).status, 400)
+    assert.equal((await support.call("POST", "/api/support/tickets", { ...ticket, student_id: "00000000-0000-4000-8000-000000000000" })).status, 404)
+  })
+
   test("support staff can create a new ticket", async () => {
     const res = await support.call("POST", "/api/support/tickets", {
+      student_id: studentId,
       category: "Technical Support",
       subject: "Test Issue with Sandbox Container Timeout",
       description: "Learner reported sandbox container timing out after 10 minutes of active inference running.",
@@ -74,6 +91,7 @@ describe("support tickets workflow", () => {
     assert.equal(res.body.ticket.status, "Open")
     assert.ok(Array.isArray(res.body.replies))
     assert.ok(res.body.replies.length >= 1)
+    assert.equal(res.body.student.id, studentId)
 
     createdTicketId = res.body.ticket.id
   })

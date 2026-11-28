@@ -26,14 +26,6 @@ const ART: Record<CourseCategoryName, { icon: LucideIcon; from: string; to: stri
   "AI Foundations": { icon: Layers, from: "#262052", to: "#090a17", accent: "#a5b4fc" },
 }
 
-export function getCourseCoverArt(category?: string) {
-  const art = ART[(category as CourseCategoryName) ?? "Generative AI"] ?? ART["Generative AI"]
-  return {
-    ...art,
-    background: `radial-gradient(120% 90% at 85% 10%, ${art.accent}55 0%, transparent 55%), linear-gradient(140deg, ${art.from} 0%, ${art.to} 100%)`,
-  }
-}
-
 interface CourseCoverProps {
   title: string
   category?: CourseCategoryName | string

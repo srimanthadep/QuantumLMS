@@ -17,7 +17,6 @@ import {
   Sparkles,
   Target,
   Timer,
-  TrendingUp,
   Zap,
   type LucideIcon,
 } from "lucide-react"
@@ -38,18 +37,15 @@ import {
 import AreaChart, { type AreaSeries } from "@/components/charts/AreaChart"
 import BarChart from "@/components/charts/BarChart"
 import DonutChart from "@/components/charts/DonutChart"
-import ProgressRing from "@/components/charts/ProgressRing"
 import Sparkline from "@/components/charts/Sparkline"
-import AnimatedNumber from "@/components/motion/AnimatedNumber"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import Reveal from "@/components/motion/Reveal"
-import CourseCover from "@/components/shared/CourseCover"
 import DateTile from "@/components/student/DateTile"
 import RecentPlacementsCard from "@/components/student/RecentPlacementsCard"
 import PlacementStories from "@/components/student/PlacementStories"
 import SwingingLanyardBadge from "@/components/ui/SwingingLanyardBadge"
 import type { AssignmentData, CourseItem, QuizData, StudentNavPage, TimetableSlot } from "./studentTypes"
-import { coverCategory, dueLabel } from "./studentUtils"
+import { dueLabel } from "./studentUtils"
 import { useStudentData } from "./data/StudentDataProvider"
 import { useActivity, useAttendance, useReminders, useTimetable } from "./data/hooks"
 import { upcomingSlots } from "./data/schedule"
@@ -275,7 +271,6 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
   const completedItems = priorityItems.filter((item) => completed.has(item.id)).length
   const nextPriority = priorityItems.find((p) => !completed.has(p.id))
   const focusScore = Math.min(98, Math.round(metrics.averageProgress * 0.45 + attendancePct * 0.35 + Math.max(0, 100 - (priorityItems.length - completedItems) * 8) * 0.2))
-  const pace = week.total >= (week.target * Math.min(7, new Date(data.now).getDay() || 7)) / 7
   const completedModules = metrics.modulesComplete
   const activeModules = inProgress.length
   const remainingModules = Math.max(0, metrics.modulesTotal - completedModules - activeModules)
@@ -319,7 +314,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
           stretch={350}
           strapColor="var(--primary)"
           image={{
-            src: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80",
+            src: user.avatar || "/assets/logo.png",
             alt: firstName,
           }}
           name={user?.name || firstName}

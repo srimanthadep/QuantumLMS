@@ -21,6 +21,8 @@ export interface AdminCourse {
   modulesCount?: number
   lessonsCount?: number
   updatedAt: string
+  /** Cover image URL; empty means the generated category art. */
+  image?: string
   videoUrl?: string
   videoKey?: string
   audioKey?: string
@@ -152,19 +154,6 @@ export interface AcademySettings {
   notifyOnRefundRequest: boolean
 }
 
-// Super Admin Interfaces
-export interface PlatformServiceHealth {
-  id: string
-  name: string
-  endpoint: string
-  category: "Core API" | "Media & Video" | "AI Engine" | "Billing" | "Database & Storage"
-  status: "Healthy" | "Degraded" | "Outage"
-  uptime: number
-  latencyMs: number
-  lastIncident?: string
-  sparkline: number[]
-}
-
 export interface RbacPermissionRow {
   id: string
   permission: string
@@ -192,28 +181,11 @@ export interface SecurityAuditLog {
   details: string
 }
 
-export interface AiUsageMetrics {
-  totalTokensMonth: number
-  totalCostInr: number
-  tokensByFeature: {
-    aiTutor: number
-    videoChaptering: number
-    transcription: number
-    evaluatorAssist: number
-  }
-  primaryModel: string
-  fallbackModel: string
-  temperature: number
-  strictnessScore: number
-  monthlyBudgetCapInr: number
-}
-
 // Initial Seed Data
 export const INITIAL_COURSES: AdminCourse[] = []
 export const INITIAL_BATCHES: AdminBatch[] = []
 export const INITIAL_TEACHERS: AdminTeacher[] = []
 export const INITIAL_STUDENTS: AdminStudent[] = []
-export const INITIAL_ORDERS: AdminOrder[] = []
 
 export const INITIAL_ACADEMY_SETTINGS: AcademySettings = {
   name: "Quantum School of AI",
@@ -301,6 +273,7 @@ function mapApiCourse(c: any): AdminCourse {
     status: (c.status as AdminCourse["status"]) || "Draft",
     modulesCount: Number(c.modules_count ?? 0),
     lessonsCount: Number(c.lessons_count ?? 0),
+    image: c.image ? String(c.image) : "",
     updatedAt: c.updated_at ? new Date(c.updated_at).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
   }
 }

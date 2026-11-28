@@ -119,6 +119,15 @@ describe("admin course management and stats workflow", () => {
     assert.ok(catalog.json().courses.every((c: Record<string, unknown>) => !("video_url" in c) && !("lessons" in c)))
   })
 
+  test("course material uploads accept PDF, ZIP, JSON and text bodies as raw bytes", async () => {
+    for (const [type, body] of [["application/pdf", "%PDF-1.4 test"], ["application/zip", "PK\u0003\u0004"], ["application/json", "{\"cells\":[]}"], ["text/plain", "notes"]]) {
+      const res = await h.app.inject({ method: "POST", url: `/api/admin/courses/${createdCourseId}/materials/upload?filename=f`,
+        headers: { authorization: `Bearer ${admin.token}`, "content-type": type }, payload: Buffer.from(body) })
+      assert.equal(res.statusCode, 200, `${type}: ${res.body}`)
+      assert.equal(res.json().contentType, type)
+    }
+  })
+
   test("admin can delete the created course", async () => {
     assert.ok(createdCourseId)
     const res = await admin.call("DELETE", `/api/admin/courses/${createdCourseId}`)

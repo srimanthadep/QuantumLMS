@@ -12,6 +12,7 @@ import { occurrences } from "./calendar.js"
 import { validatedLinks } from "./providers.js"
 import { saveRule } from "./schedules.js"
 import { changeSession, createSession, joinSession } from "./sessions.js"
+import { quantumLiveRoutes, quantumLiveWebhook } from "./quantumlive.js"
 
 const links = z.object({ provider: z.enum(["zoom_link","meet_link","own_stream"]), join_url: z.string().max(4096).nullable().optional(), host_url: z.string().max(4096).nullable().optional(), passcode: z.string().max(100).nullable().optional() })
 export const sessionInput = links.partial().extend({ id: z.string().uuid().optional(), batch_id: z.string().min(1), title: z.string().trim().min(3).max(200), teacher_id: z.string().uuid().nullable().optional(),
@@ -21,10 +22,12 @@ const recurrence = links.extend({ batch_id: z.string().min(1), title: z.string()
   duration_minutes: z.number().int().min(1).max(720), start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
 
 export async function liveModule(app: FastifyInstance, ctx: AppContext) {
+  await quantumLiveWebhook(app, ctx)
   await app.register(async scope => {
     scope.addHook("preHandler", authenticate(ctx, ["Student","Teacher","Admin","Super Admin"]))
     scope.get("/sessions", async req => ({ sessions: await listSessions(ctx.db, me(req), parse(z.object({ id: z.string().optional(), batch_id: z.string().optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional() }), req.query)), now: new Date().toISOString() }))
     scope.post<{ Params: { id: string } }>("/sessions/:id/join", async req => joinSession(ctx, me(req), req.params.id))
+    await quantumLiveRoutes(scope, ctx)
     scope.post<{ Params: { id: string } }>("/sessions/:id/host", async req => {
       const { session } = await sessionFor(ctx.db, me(req), req.params.id, true)
       if (session.status === "Cancelled") throw conflict("This session was cancelled")
@@ -58,7 +61,14 @@ export async function liveModule(app: FastifyInstance, ctx: AppContext) {
       const student = me(req).role === "Student"
       const rows = await ctx.db.select({ student_id: session_attendance.student_id, name: users.full_name, joined_at: session_attendance.joined_at, last_joined_at: session_attendance.last_joined_at, join_clicks: session_attendance.join_clicks })
         .from(session_attendance).innerJoin(users, eq(users.id, session_attendance.student_id)).where(and(eq(session_attendance.session_id, session.id), student ? eq(session_attendance.student_id, me(req).id) : undefined))
-      return { basis: "Join clicks only; presence in Zoom or Google Meet is not verified.", records: rows }
+      if (session.provider !== "own_stream") return { basis: "Join clicks only; presence in Zoom or Google Meet is not verified.", records: rows }
+      // QuantumLive: minutes actually spent in the room, from the media server's own reports.
+      const stays = await ctx.db.execute(sql`select user_id::text as user_id, count(*)::int as stays,
+          coalesce(sum(extract(epoch from coalesce(left_at, now()) - joined_at)), 0)::int as present_seconds, max(left_at) as last_left_at, bool_or(left_at is null) as in_class
+        from lms.live_presence where session_id=${session.id} group by user_id`)
+      const byUser = new Map(stays.rows.map((r) => [String(r.user_id), r]))
+      return { basis: "Verified by QuantumLive: time actually spent in the class.", verified: true,
+        records: rows.map((r) => { const s = byUser.get(r.student_id); return { ...r, present_seconds: Number(s?.present_seconds ?? 0), stays: Number(s?.stays ?? 0), in_class: Boolean(s?.in_class) } }) }
     })
     scope.get("/live/batches", async req => {
       const u = me(req)
