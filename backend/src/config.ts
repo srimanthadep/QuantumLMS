@@ -28,11 +28,14 @@ const schema = z.object({
   DATABASE_CA_CERT: z.string().optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().positive().default(5),
 
-  COGNITO_REGION: z.string().default("eu-north-1"),
-  COGNITO_USER_POOL_ID: z.string().min(1, "COGNITO_USER_POOL_ID is required"),
-  COGNITO_CLIENT_ID: z.string().min(1, "COGNITO_CLIENT_ID is required"),
-  /** Override for a local emulator (cognito-local: http://localhost:9229). Empty in AWS. */
-  COGNITO_ENDPOINT: z.string().url().optional(),
+  /** Clerk (sign-in). The secret key stays on the server; it verifies session tokens and calls Clerk's Backend API. */
+  CLERK_SECRET_KEY: z.string().startsWith("sk_", "CLERK_SECRET_KEY must start with sk_").optional(),
+  /** Optional PEM public key for checking session tokens without a network call. */
+  CLERK_JWT_KEY: z.string().optional(),
+  /** Sites allowed to send session tokens (defaults to CORS_ORIGINS). */
+  CLERK_AUTHORIZED_PARTIES: z.string().optional(),
+  /** Where invited teachers land after accepting their invitation (the frontend sign-up page). */
+  CLERK_INVITE_REDIRECT_URL: z.string().url().optional(),
 
   STORAGE_DRIVER: z.enum(["s3", "local"]).default("local"),
   S3_BUCKET: z.string().optional(),
@@ -93,8 +96,7 @@ const schema = z.object({
 
 export type Config = z.infer<typeof schema> & {
   corsOrigins: string[]
-  cognitoIssuer: string
-  cognitoJwksUri: string
+  clerkAuthorizedParties: string[]
   databaseCa?: string
 }
 
@@ -114,18 +116,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (c.STORAGE_DRIVER === "local" && !c.UPLOAD_SIGNING_SECRET && c.NODE_ENV !== "test") {
     throw new Error("Invalid configuration:\n  UPLOAD_SIGNING_SECRET (16+ characters) is required with STORAGE_DRIVER=local")
   }
-  // Cognito's issuer is https://cognito-idp.<region>.amazonaws.com/<pool id>; cognito-local uses <endpoint>/<pool id>.
-  const cognitoIssuer = c.COGNITO_ENDPOINT
-    ? `${c.COGNITO_ENDPOINT.replace(/\/$/, "")}/${c.COGNITO_USER_POOL_ID}`
-    : `https://cognito-idp.${c.COGNITO_REGION}.amazonaws.com/${c.COGNITO_USER_POOL_ID}`
+  const corsOrigins = c.CORS_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean)
   let databaseCa: string | undefined
   if (c.DATABASE_CA_CERT) databaseCa = c.DATABASE_CA_CERT.includes("BEGIN CERTIFICATE") ? c.DATABASE_CA_CERT : readFileSync(c.DATABASE_CA_CERT, "utf8")
 
   return {
     ...c,
-    corsOrigins: c.CORS_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean),
-    cognitoIssuer,
-    cognitoJwksUri: `${cognitoIssuer}/.well-known/jwks.json`,
+    corsOrigins,
+    clerkAuthorizedParties: c.CLERK_AUTHORIZED_PARTIES ? c.CLERK_AUTHORIZED_PARTIES.split(",").map((s) => s.trim()).filter(Boolean) : corsOrigins,
     databaseCa,
   }
 }

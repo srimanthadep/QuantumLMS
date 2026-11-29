@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useSession } from "@/app/session"
-import CognitoGate, { FullPageError } from "@/app/CognitoGate"
+import AuthGate, { FullPageError } from "@/app/AuthGate"
 import RouteFallback from "@/app/RouteFallback"
 import { useToast } from "@/components/ui/toast"
 import { isDemoStudentEmail, toApiError } from "@/lib/api"
@@ -247,12 +247,12 @@ function DataLoader({ uid, children }: { uid: string; children: ReactNode }) {
 /** Signs the student in (when needed) and loads their data before rendering the portal. */
 export default function StudentDataProvider({ children }: { children: ReactNode }) {
   return (
-    <CognitoGate load={loadInitialStudentData} errorTitle="The student portal can't connect">
+    <AuthGate load={loadInitialStudentData} errorTitle="The student portal can't connect">
       {(uid) => (
         <DataLoader key={uid} uid={uid}>
           {children}
         </DataLoader>
       )}
-    </CognitoGate>
+    </AuthGate>
   )
 }

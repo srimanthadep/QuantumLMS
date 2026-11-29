@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-// Quantum LMS on AWS: two stacks in one region.
-//   <prefix>Auth  the Cognito user pool, app client and role groups. Long-lived and retained on delete.
+// Quantum LMS on AWS: one stack in one region.
 //   <prefix>App   the network, the API on ECS Fargate, the uploads bucket, and the site on CloudFront.
-// `npm run deploy` deploys both in order (the site is built with the Auth stack's ids in between). See README.md.
+// Sign-in is Clerk (hosted), so there is no auth stack: the API reads CLERK_SECRET_KEY from Secrets Manager and the site
+// is built with the publishable key. `npm run deploy` builds the site, then deploys the stack. See README.md.
 import { App, Tags } from "aws-cdk-lib"
 import { AppStack } from "../lib/app-stack.js"
-import { AuthStack } from "../lib/auth-stack.js"
 
 const app = new App()
 const context = (key: string): string | undefined => {
@@ -17,21 +16,19 @@ const prefix = context("prefix") ?? "QuantumLms"
 const env = { account: process.env.CDK_DEFAULT_ACCOUNT, region: context("region") ?? "eu-north-1" }
 Tags.of(app).add("app", "quantum-lms")
 
-const auth = new AuthStack(app, `${prefix}Auth`, { env, description: "Quantum LMS sign-in: Cognito user pool, web app client and role groups" })
-
-// The first deploy creates only the user pool: the site is built with its ids before the rest goes up.
-if (context("authOnly") !== "true") {
+{
   const databaseSecretArn = context("databaseSecretArn") ?? process.env.DATABASE_SECRET_ARN
   if (!databaseSecretArn) {
     throw new Error("Set the database secret: -c databaseSecretArn=arn:aws:secretsmanager:... (see infra/README.md, step 2).")
   }
+  const clerkSecretArn = context("clerkSecretArn") ?? process.env.CLERK_SECRET_ARN
+  if (!clerkSecretArn) throw new Error("Set the Clerk secret: -c clerkSecretArn=arn:aws:secretsmanager:... (a secret holding CLERK_SECRET_KEY).")
   const tasks = Number(context("apiTasks") ?? "1")
   if (!Number.isInteger(tasks) || tasks < 1 || tasks > 2) throw new Error("apiTasks must be a whole number from 1 to 2 (15-connection pooler budget including rollout and worker).")
   new AppStack(app, `${prefix}App`, {
     env,
     description: "Quantum LMS: API on ECS Fargate behind CloudFront, uploads in S3, the web app in S3 + CloudFront",
-    userPool: auth.userPool,
-    userPoolClient: auth.client,
+    clerkSecretArn,
     databaseSecretArn,
     replayEnabled: context("replayEnabled") !== "false",
     zoomWebhookEnabled: context("zoomWebhook") === "true",

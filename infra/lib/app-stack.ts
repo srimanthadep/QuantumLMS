@@ -3,7 +3,6 @@ import * as path from "node:path"
 import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib"
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront"
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins"
-import type * as cognito from "aws-cdk-lib/aws-cognito"
 import * as ec2 from "aws-cdk-lib/aws-ec2"
 import { Platform } from "aws-cdk-lib/aws-ecr-assets"
 import * as ecs from "aws-cdk-lib/aws-ecs"
@@ -15,12 +14,12 @@ import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager"
 import type { Construct } from "constructs"
 
 const REPO = path.resolve(__dirname, "..", "..")
-/** The web app built for AWS: `npm run deploy` builds it here with the Auth stack's ids. */
+/** The web app built for AWS: `npm run deploy` builds it here with the Clerk publishable key. */
 export const SITE_DIR = path.join(REPO, "frontend", "dist-aws")
 
 export interface AppStackProps extends StackProps {
-  userPool: cognito.IUserPool
-  userPoolClient: cognito.IUserPoolClient
+  /** Complete ARN of the Secrets Manager secret that holds CLERK_SECRET_KEY (sign-in). */
+  clerkSecretArn: string
   /** Complete ARN of the Secrets Manager secret that holds DATABASE_URL. */
   databaseSecretArn: string
   /** JSON secret containing test key ID, API secret and webhook secret. */
@@ -78,6 +77,7 @@ export class AppStack extends Stack {
     // The API. Its container applies pending migrations, then starts the server (see backend/Dockerfile).
     const cluster = new ecs.Cluster(this, "Cluster", { vpc })
     const databaseUrl = secretsmanager.Secret.fromSecretCompleteArn(this, "DatabaseUrl", props.databaseSecretArn)
+    const clerkSecret = secretsmanager.Secret.fromSecretCompleteArn(this, "ClerkSecretKey", props.clerkSecretArn)
     const paymentSecret = props.paymentsSecretArn ? secretsmanager.Secret.fromSecretCompleteArn(this, "PaymentKeys", props.paymentsSecretArn) : undefined
     if (props.zoomWebhookEnabled && !props.zoomWebhookSecretArn) throw new Error("Zoom webhook requires a separate Secrets Manager secret ARN")
     const zoomSecret = props.zoomWebhookSecretArn ? secretsmanager.Secret.fromSecretCompleteArn(this, "ZoomWebhookSecret", props.zoomWebhookSecretArn) : undefined
@@ -122,16 +122,13 @@ export class AppStack extends Stack {
           ...(props.databaseCaCert ? { DATABASE_CA_CERT: props.databaseCaCert } : {}),
           // Connections per task. Supabase's session pooler allows 15 clients in total on its smallest size.
           DATABASE_POOL_MAX: "3",
-          COGNITO_REGION: this.region,
-          COGNITO_USER_POOL_ID: props.userPool.userPoolId,
-          COGNITO_CLIENT_ID: props.userPoolClient.userPoolClientId,
           STORAGE_DRIVER: "s3",
           S3_BUCKET: uploads.bucketName,
           S3_REGION: this.region,
           DEMO_MODE: String(props.demoMode),
           CAMPUS_TZ: props.campusTz,
         },
-        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl), ...(zoomSecret ? { ZOOM_RECORDING_WEBHOOK_SECRET: ecs.Secret.fromSecretsManager(zoomSecret) } : {}), ...(paymentSecret ? {
+        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl), CLERK_SECRET_KEY: ecs.Secret.fromSecretsManager(clerkSecret), ...(zoomSecret ? { ZOOM_RECORDING_WEBHOOK_SECRET: ecs.Secret.fromSecretsManager(zoomSecret) } : {}), ...(paymentSecret ? {
           RAZORPAY_KEY_ID: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_KEY_ID"),
           RAZORPAY_KEY_SECRET: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_KEY_SECRET"),
           RAZORPAY_WEBHOOK_SECRET: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_WEBHOOK_SECRET"),
@@ -149,7 +146,6 @@ export class AppStack extends Stack {
         environment: { NODE_ENV: "production", DEMO_MODE: "false", DATABASE_SSL: "verify", DATABASE_POOL_MAX: "2",
           ...(props.databaseCaCert ? { DATABASE_CA_CERT: props.databaseCaCert } : {}),
           STORAGE_DRIVER: "s3", S3_BUCKET: uploads.bucketName, S3_REGION: this.region,
-          COGNITO_REGION: this.region, COGNITO_USER_POOL_ID: props.userPool.userPoolId, COGNITO_CLIENT_ID: props.userPoolClient.userPoolClientId,
           MEDIA_MAX_UPLOAD_BYTES: "5368709120", MEDIA_MAX_DURATION_SECONDS: "28800", MEDIA_TEMP_BUDGET_BYTES: "17179869184",
           MEDIA_JOB_TIMEOUT_SECONDS: "21600", MEDIA_LEASE_SECONDS: "120", MEDIA_POLL_SECONDS: "5",
           MEDIA_PYTHON: "python3", MEDIA_MODEL_PATH: "/opt/models/whisper-small", MEDIA_FFMPEG: "ffmpeg", MEDIA_FFPROBE: "ffprobe" },
@@ -164,19 +160,8 @@ export class AppStack extends Stack {
     api.targetGroup.configureHealthCheck({ path: "/api/health", healthyHttpCodes: "200", interval: Duration.seconds(15), timeout: Duration.seconds(5), healthyThresholdCount: 2, unhealthyThresholdCount: 3 })
     api.targetGroup.setAttribute("deregistration_delay.timeout_seconds", "30")
 
-    // What the API does in AWS: read and write uploads; reset the demo accounts' passwords, MFA and groups.
+    // What the API does in AWS: read and write uploads. Sign-in work goes to Clerk over HTTPS with CLERK_SECRET_KEY.
     uploads.grantReadWrite(api.taskDefinition.taskRole)
-    props.userPool.grant(
-      api.taskDefinition.taskRole,
-      "cognito-idp:AdminCreateUser",
-      "cognito-idp:AdminGetUser",
-      "cognito-idp:AdminDisableUser",
-      "cognito-idp:AdminEnableUser",
-      "cognito-idp:AdminSetUserPassword",
-      "cognito-idp:AdminSetUserMFAPreference",
-      "cognito-idp:AdminAddUserToGroup",
-      "cognito-idp:AdminRemoveUserFromGroup",
-    )
 
     // Only CloudFront reaches the load balancer, through the VPC origin below.
     const cloudFrontIps =

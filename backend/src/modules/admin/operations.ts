@@ -32,27 +32,27 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
     return { teachers }
   })
 
-  // Provisioning is recoverable: pending/failed accounts cannot authenticate until Cognito and DB agree.
+  // Provisioning is recoverable: pending/failed rows can't sign in. An invited instructor is linked by email on their first Clerk sign-in.
   app.post("/teachers", async req => {
     const b = parse(z.object({ name: z.string().trim().min(2).max(120), email: z.string().email(), role: z.enum(["Teacher", "Lead Instructor", "Teaching Assistant", "Evaluator"]).default("Teacher"), course_ids: z.array(z.string()).max(20).default([]) }), req.body)
     const email = b.email.toLowerCase(), role = b.role === "Evaluator" ? "Evaluator" : "Teacher"
     const [existing] = await db.select().from(users).where(sql`lower(${users.email}) = ${email}`)
     if (existing && !["Teacher", "Evaluator"].includes(existing.role)) throw badRequest("This email already belongs to another account role")
-    if (existing?.provisioning_state === "active" && existing.cognito_sub) throw badRequest("This instructor already has an account. Edit their assignments instead.")
+    if (existing?.provisioning_state === "active" && existing.auth_subject) throw badRequest("This instructor already has an account. Edit their assignments instead.")
     const pending = await db.transaction(async tx => {
       const [created] = await tx.insert(users).values({ email, full_name: b.name, role, provisioning_state: "pending" }).onConflictDoNothing().returning()
       if (created) return created
       const [current] = await tx.select().from(users).where(sql`lower(${users.email}) = ${email}`).for("update")
       if (!current || !["Teacher", "Evaluator"].includes(current.role)) throw badRequest("This email belongs to another account role")
       if (current.provisioning_state === "pending" && Date.now() - current.updated_at.getTime() < 300_000) throw badRequest("An invitation is already being processed. Please wait before retrying.")
-      if (current.provisioning_state === "active" && current.cognito_sub) throw badRequest("This instructor already has an account")
+      if (current.provisioning_state === "active" && current.auth_subject) throw badRequest("This instructor already has an account")
       const [row] = await tx.update(users).set({ provisioning_state: "pending", full_name: b.name, updated_at: new Date() }).where(eq(users.id, current.id)).returning()
       return row
     })
     try {
-      const identity = await ctx.cognito.invite(email, b.name)
-      await ctx.cognito.addToGroup(email, role === "Evaluator" ? "evaluators" : "teachers")
-      const [teacher] = await db.update(users).set({ cognito_sub: identity.sub, provisioning_state: "active", role, disabled_at: null, updated_at: new Date() }).where(eq(users.id, pending.id)).returning()
+      // Clerk emails the invitation; the role rides in it and lands in the account's public metadata.
+      const identity = await ctx.auth.invite(email, b.name, role)
+      const [teacher] = await db.update(users).set({ auth_subject: identity.userId, provisioning_state: "active", role, disabled_at: null, updated_at: new Date() }).where(eq(users.id, pending.id)).returning()
       if (role === "Teacher" && b.course_ids.length) {
         await db.transaction(async tx => {
           for (const courseId of b.course_ids) {
@@ -75,7 +75,8 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
     if (!existing || !["Teacher", "Evaluator"].includes(existing.role)) throw notFound("Teacher not found")
     if (b.enabled !== undefined) {
       if (!b.enabled) await db.update(users).set({ disabled_at: new Date(), sessions_revoked_at: new Date() }).where(eq(users.id, id))
-      await ctx.cognito.setEnabled(existing.email, b.enabled)
+      // A pending invitation has no Clerk account yet; the disabled row already keeps it out.
+      if (existing.auth_subject) await ctx.auth.setEnabled(existing.auth_subject, b.enabled)
     }
     const [teacher] = await db.update(users).set({ ...(b.name ? { full_name: b.name } : {}), ...(b.enabled !== undefined ? { disabled_at: b.enabled ? null : new Date(), sessions_revoked_at: new Date() } : {}), updated_at: new Date() }).where(eq(users.id, id)).returning()
     return { teacher: { ...teacher, name: teacher.full_name } }
@@ -85,7 +86,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
     const [existing] = await db.select().from(users).where(eq(users.id, id))
     if (!existing || !["Teacher", "Evaluator"].includes(existing.role)) throw notFound("Teacher not found")
     await db.update(users).set({ disabled_at: new Date(), sessions_revoked_at: new Date() }).where(eq(users.id, id))
-    await ctx.cognito.setEnabled(existing.email, false)
+    if (existing.auth_subject) await ctx.auth.setEnabled(existing.auth_subject, false)
     return { ok: true, disabled: id }
   })
 

@@ -1,6 +1,7 @@
 import { resetPrivateSession } from "@/lib/sessionBoundary"
 import { clearAll } from "@/lib/resource"
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useAuth, useUser } from "@clerk/react"
 import type { CurrentUser, UserRole } from "@/types"
 
 /** Home route per role. */
@@ -13,32 +14,25 @@ export const ROLE_HOME: Record<UserRole, string> = {
   Support: "/support",
 }
 
-const KEY_AUTH = "quantum_auth_session"
-const KEY_ROLE = "quantum_user_role"
-const KEY_USER = "quantum_current_user"
 const ROLES = Object.keys(ROLE_HOME) as UserRole[]
-
-export interface LoginInput {
-  /** Backend user id (students signed in with Cognito). */
-  id?: string
-  name: string
-  role: UserRole
-  email: string
-  avatar?: string
-  title?: string
-}
+const SIGNED_OUT: CurrentUser = { id: "", name: "", role: "Student", email: "" }
 
 interface SessionValue {
+  /** True while Clerk loads or the API is asked who the signed-in person is. Guards wait instead of redirecting. */
+  isLoading: boolean
   isAuthenticated: boolean
   role: UserRole
   user: CurrentUser
-  login: (user: LoginInput) => void
-  /** Ends the session, including the student's Cognito sign-in on this device. */
+  /** Why the account couldn't be opened (for example, disabled by an admin). */
+  error: string | null
+  /** Signs out of Clerk on this device and clears cached data. */
   logout: () => void
-  /** Return to sign-in to authenticate a different account. */
+  /** Roles belong to accounts now: switching means signing in with another account. */
   switchRole: (role: UserRole) => string
-  /** Updates the signed-in user's display fields (the student portal syncs them from the backend profile). */
+  /** Updates the signed-in user's display fields (portals sync them from their profile). */
   updateUser: (patch: Partial<Omit<CurrentUser, "role">>) => void
+  /** Asks the API again (after a role change, for example). */
+  refresh: () => Promise<void>
   /**
    * Restores demo data and reloads. Students and evaluators: the API restores the shared demo account (other
    * accounts get an error). Other roles: clears their locally stored demo data.
@@ -48,97 +42,94 @@ interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null)
 
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-function write(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    // storage unavailable; session lives in memory only
-  }
+interface MeResponse {
+  id: string
+  email: string
+  full_name: string
+  avatar_url: string | null
+  role: string
 }
 
-function loadInitial(): { isAuthenticated: boolean; user: CurrentUser } {
-  const isAuthenticated = read(KEY_AUTH) === "true"
-  const savedRole = read(KEY_ROLE) as UserRole | null
-  const role: UserRole = savedRole && ROLES.includes(savedRole) ? savedRole : "Student"
-  let user: CurrentUser | null = null
-  try {
-    const raw = read(KEY_USER)
-    if (raw) user = JSON.parse(raw) as CurrentUser
-  } catch {
-    user = null
-  }
-  if (!user || user.role !== role) return { isAuthenticated: false, user: { id: "", name: "", role, email: "" } }
-  return { isAuthenticated, user }
-}
-
+/**
+ * The signed-in person, from Clerk (are they signed in?) and the API (which account and role is that?). Sign-in itself
+ * happens in Clerk's components; nothing about the session is stored by the app.
+ */
 export default function SessionProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState(loadInitial)
+  const { isLoaded, isSignedIn, userId, signOut } = useAuth()
+  const { user: clerkUser } = useUser()
+  const [user, setUser] = useState<CurrentUser>(SIGNED_OUT)
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const asking = useRef<string | null>(null)
 
-  const persist = (isAuthenticated: boolean, user: CurrentUser) => {
-    write(KEY_AUTH, isAuthenticated ? "true" : "false")
-    write(KEY_ROLE, user.role)
-    write(KEY_USER, JSON.stringify(user))
-  }
+  const load = useCallback(async (forUser: string) => {
+    asking.current = forUser
+    try {
+      const { api } = await import("@/lib/api")
+      const me = await api.get<MeResponse>("/me", { bypassCache: true })
+      if (asking.current !== forUser) return
+      const role = (ROLES as string[]).includes(me.role) ? (me.role as UserRole) : "Student"
+      setUser((prev) => ({ ...prev, id: me.id, email: me.email, name: me.full_name, role, avatar: me.avatar_url ?? prev.avatar }))
+      setError(null)
+    } catch (e) {
+      if (asking.current !== forUser) return
+      setUser(SIGNED_OUT)
+      setError(e instanceof Error ? e.message : "Your account couldn't be opened.")
+    } finally {
+      if (asking.current === forUser) setLoadedFor(forUser)
+    }
+  }, [])
 
-  const login = useCallback((input: LoginInput) => {
+  // A new person signing in (or out) starts from a clean cache, so one account never sees another's data.
+  useEffect(() => {
+    if (!isLoaded) return
+    if (!isSignedIn || !userId) {
+      asking.current = null
+      setUser(SIGNED_OUT)
+      setLoadedFor(null)
+      setError(null)
+      return
+    }
+    if (loadedFor === userId || asking.current === userId) return
     resetPrivateSession()
     clearAll()
-    const user: CurrentUser = {
-      id: input.id ?? `u-${Date.now()}`,
-      name: input.name,
-      role: input.role,
-      email: input.email,
-      avatar: input.avatar,
-      title: input.title,
-    }
-    persist(true, user)
-    setState({ isAuthenticated: true, user })
-  }, [])
+    setUser({ ...SIGNED_OUT, name: clerkUser?.fullName ?? "", email: clerkUser?.primaryEmailAddress?.emailAddress ?? "", avatar: clerkUser?.imageUrl })
+    void load(userId)
+  }, [isLoaded, isSignedIn, userId, loadedFor, load, clerkUser])
 
   const logout = useCallback(() => {
     resetPrivateSession()
     clearAll()
-    setState((s) => {
-      persist(false, s.user)
-      return { ...s, isAuthenticated: false }
-    })
-    // Loaded on demand so portals that don't use the backend don't pay for the auth client.
-    import("@/lib/auth")
-      .then(({ signOutHere }) => signOutHere())
-      .catch(() => undefined)
-  }, [])
+    asking.current = null
+    setUser(SIGNED_OUT)
+    setLoadedFor(null)
+    void signOut().catch(() => undefined)
+  }, [signOut])
 
-  const switchRole = useCallback((role: UserRole) => {
-    logout()
-    return `/auth?role=${encodeURIComponent(role)}`
-  }, [logout])
+  const switchRole = useCallback(
+    (role: UserRole) => {
+      logout()
+      return `/auth?role=${encodeURIComponent(role)}`
+    },
+    [logout],
+  )
 
   const updateUser = useCallback((patch: Partial<Omit<CurrentUser, "role">>) => {
-    setState((s) => {
-      const changed = (Object.keys(patch) as (keyof typeof patch)[]).some((k) => patch[k] !== s.user[k])
-      if (!changed) return s
-      const user = { ...s.user, ...patch }
-      persist(s.isAuthenticated, user)
-      return { ...s, user }
-    })
+    setUser((s) => ((Object.keys(patch) as (keyof typeof patch)[]).some((k) => patch[k] !== s[k]) ? { ...s, ...patch } : s))
   }, [])
 
-  const role = state.user.role
+  const refresh = useCallback(async () => {
+    if (userId) await load(userId)
+  }, [userId, load])
+
+  const role = user.role
   const resetDemoData = useCallback(async () => {
-    // Students and evaluators keep their data in the API; only the shared demo accounts can be reset there.
     if (role === "Student" || role === "Evaluator") {
       const { api } = await import("@/lib/api")
       await api.post(role === "Student" ? "/student/demo/reset" : "/evaluator/demo/reset", {}, "The demo data couldn't be reset.")
     }
     try {
-      const keep = new Set([KEY_AUTH, KEY_ROLE, KEY_USER, "app_theme_mode", "app_theme_accent", "quantum_shell_collapsed"])
+      const keep = new Set(["app_theme_mode", "app_theme_accent", "quantum_shell_collapsed"])
       Object.keys(localStorage)
         .filter((k) => !keep.has(k) && (k.startsWith("quantum") || k.startsWith("evaluator") || k.startsWith("support")))
         .forEach((k) => localStorage.removeItem(k))
@@ -148,9 +139,12 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
     window.location.reload()
   }, [role])
 
+  const isLoading = !isLoaded || (Boolean(isSignedIn) && loadedFor !== userId)
+  const isAuthenticated = Boolean(isSignedIn) && loadedFor === userId && !error && Boolean(user.id)
+
   const value = useMemo<SessionValue>(
-    () => ({ isAuthenticated: state.isAuthenticated, role: state.user.role, user: state.user, login, logout, switchRole, updateUser, resetDemoData }),
-    [state, login, logout, switchRole, updateUser, resetDemoData],
+    () => ({ isLoading, isAuthenticated, role, user, error, logout, switchRole, updateUser, refresh, resetDemoData }),
+    [isLoading, isAuthenticated, role, user, error, logout, switchRole, updateUser, refresh, resetDemoData],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

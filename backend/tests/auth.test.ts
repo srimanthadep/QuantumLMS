@@ -32,18 +32,18 @@ describe("access tokens", () => {
     assert.match(res.json().error.message, /sign in/i)
   })
 
-  test("tokens from another issuer, ID tokens and tokens for another app client are refused", async () => {
+  test("tokens signed by another key or issuer, without a user, or expired are refused", async () => {
     const { privateKey } = await generateKeyPair("RS256")
-    const foreign = await new SignJWT({ token_use: "access", client_id: "test-client" })
+    const foreign = await new SignJWT({ azp: "http://localhost:8443" })
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
-      .setIssuer("http://cognito.test/test-pool")
+      .setIssuer("https://clerk.test")
       .setSubject(randomUUID())
       .setExpirationTime("5m")
       .sign(privateKey)
     for (const token of [
       foreign,
-      await h.token(randomUUID(), [], { token_use: "id" }),
-      await h.token(randomUUID(), [], { client_id: "another-client" }),
+      await h.token(randomUUID(), [], { iss: "https://evil.clerk.test" }),
+      await h.token("", []),
       await h.token(randomUUID(), [], { exp: Math.floor(Date.now() / 1000) - 60 }),
       "not-a-jwt",
       "fake-token:admin@lms.com:Admin",
@@ -57,7 +57,7 @@ describe("access tokens", () => {
 })
 
 describe("accounts", () => {
-  test("the first request creates the account from the Cognito attributes, later ones reuse it", async () => {
+  test("the first request creates the account from the Clerk profile, later ones reuse it", async () => {
     const u = await h.user({ name: "Riya Sen" })
     const first = await u.call("GET", "/api/me")
     assert.equal(first.status, 200)
@@ -66,7 +66,7 @@ describe("accounts", () => {
     assert.equal(first.body.role, "Student")
     const second = await u.call("GET", "/api/me")
     assert.equal(second.body.id, first.body.id)
-    const rows = await h.ctx.db.select().from(users).where(eq(users.cognito_sub, u.sub))
+    const rows = await h.ctx.db.select().from(users).where(eq(users.auth_subject, u.sub))
     assert.equal(rows.length, 1)
   })
 
@@ -77,11 +77,18 @@ describe("accounts", () => {
     assert.equal(new Set(results.map((r) => r.body.id)).size, 1)
   })
 
-  test("the role follows the Cognito groups", async () => {
+  test("the role follows the Clerk public-metadata role in the token", async () => {
     const u = await h.user({ groups: ["evaluators"] })
     assert.equal((await u.call("GET", "/api/me")).body.role, "Evaluator")
     const promoted = await h.token(u.sub, ["evaluators", "admins"])
     assert.equal((await get("/api/me", promoted)).json().role, "Admin")
+  })
+
+  test("a token without a role keeps the role the account has, so nobody is demoted by a missing claim", async () => {
+    const u = await h.user({ groups: ["teachers"] })
+    assert.equal((await u.call("GET", "/api/me")).body.role, "Teacher")
+    const plain = await h.token(u.sub, [])
+    assert.equal((await get("/api/me", plain)).json().role, "Teacher")
   })
 })
 
@@ -120,7 +127,7 @@ test("passwordless login is removed even in development with demo data enabled",
   } finally { Object.assign(h.ctx.config, old); await app.close() }
 })
 
-test("all six roles resolve from verified Cognito groups", async () => {
+test("all six roles resolve from the verified Clerk role", async () => {
   for (const [group, role] of [["super-admins", "Super Admin"], ["admins", "Admin"], ["teachers", "Teacher"], ["evaluators", "Evaluator"], ["support", "Support"], ["students", "Student"]]) {
     const user = await h.user({ groups: [group] })
     const response = await user.call("GET", "/api/me")

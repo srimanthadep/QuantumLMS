@@ -1,6 +1,8 @@
 import React from "react"
 import ReactDOM from "react-dom/client"
-import { BrowserRouter } from "react-router-dom"
+import { BrowserRouter, useNavigate } from "react-router-dom"
+import { ClerkProvider } from "@clerk/react"
+import type { ReactNode } from "react"
 import { MotionConfig } from "framer-motion"
 import App from "./App"
 import ThemeProvider from "./app/ThemeProvider"
@@ -8,11 +10,34 @@ import SessionProvider from "./app/session"
 import ToastProvider from "./components/ui/toast"
 import { NotificationProvider } from "./context/NotificationContext"
 import { duration, ease } from "./lib/motion"
+import { publishableKey } from "./lib/auth"
 import "./index.css"
+
+/** Clerk drives sign-in; its components navigate with the app's router instead of full page loads. */
+function ClerkWithRouter({ children }: { children: ReactNode }) {
+  const navigate = useNavigate()
+  return (
+    <ClerkProvider
+      publishableKey={publishableKey ?? ""}
+      afterSignOutUrl="/auth"
+      signInUrl="/auth"
+      signUpUrl="/sign-up"
+      routerPush={(to) => navigate(to)}
+      routerReplace={(to) => navigate(to, { replace: true })}
+      appearance={{
+        variables: { colorPrimary: "#6d4aff", borderRadius: "0.75rem", fontFamily: "inherit" },
+        elements: { cardBox: "shadow-[var(--elev-md)] border border-border", footer: "bg-transparent" },
+      }}
+    >
+      {children}
+    </ClerkProvider>
+  )
+}
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <BrowserRouter>
+      <ClerkWithRouter>
       <ThemeProvider>
         <MotionConfig reducedMotion="user" transition={{ duration: duration.base, ease: ease.out }}>
           <SessionProvider>
@@ -24,6 +49,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           </SessionProvider>
         </MotionConfig>
       </ThemeProvider>
+      </ClerkWithRouter>
     </BrowserRouter>
   </React.StrictMode>,
 )

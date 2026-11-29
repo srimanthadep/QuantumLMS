@@ -1,7 +1,7 @@
 import { createRazorpay } from "./payments/razorpay.js"
 import type { PaymentProvider } from "./payments/provider.js"
-import { createCognitoGateway, type CognitoGateway } from "./auth/cognito.js"
-import { createTokenVerifier, type VerifyToken } from "./auth/tokens.js"
+import { createClerkGateway, type AuthGateway } from "./auth/clerk.js"
+import { createClerkVerifier, type VerifyToken } from "./auth/tokens.js"
 import { resolveUser, type Onboard } from "./auth/users.js"
 import type { Config } from "./config.js"
 import type { AppContext } from "./context.js"
@@ -34,19 +34,21 @@ export function createStorage(config: Config): { storage: Storage; localStorage?
   return {
     storage: createS3Storage({
       bucket: config.S3_BUCKET!,
-      region: config.S3_REGION ?? config.COGNITO_REGION ?? "auto",
+      region: config.S3_REGION ?? "auto",
       endpoint: config.S3_ENDPOINT,
       credentials,
     }),
   }
 }
 
-/** Wires the real dependencies. Tests pass overrides for Cognito, token verification and storage. */
-export function createContext(config: Config, overrides: { payments?: PaymentProvider; cognito?: CognitoGateway; verifyToken?: VerifyToken; storage?: Storage } = {}): AppContext {
+/** Wires the real dependencies. Tests pass overrides for Clerk, token verification and storage. */
+export function createContext(config: Config, overrides: { payments?: PaymentProvider; auth?: AuthGateway; verifyToken?: VerifyToken; storage?: Storage } = {}): AppContext {
   const pool = createPool(config)
   const db = createDb(pool)
-  const cognito = overrides.cognito ?? createCognitoGateway(config)
-  const verifyToken = overrides.verifyToken ?? createTokenVerifier({ issuer: config.cognitoIssuer, jwksUri: config.cognitoJwksUri, clientId: config.COGNITO_CLIENT_ID })
+  // The API can't check anyone's sign-in without Clerk; scripts and the media worker don't build a context.
+  if (!overrides.verifyToken && !config.CLERK_SECRET_KEY) throw new Error("CLERK_SECRET_KEY is required (Clerk Dashboard > API keys)")
+  const auth = overrides.auth ?? createClerkGateway(config.CLERK_SECRET_KEY, config.CLERK_INVITE_REDIRECT_URL)
+  const verifyToken = overrides.verifyToken ?? createClerkVerifier({ secretKey: config.CLERK_SECRET_KEY, jwtKey: config.CLERK_JWT_KEY, authorizedParties: config.clerkAuthorizedParties })
   const { storage, localStorage } = overrides.storage ? { storage: overrides.storage, localStorage: undefined } : createStorage(config)
   const demoEmails = config.DEMO_MODE
     ? [config.DEMO_TEACHER_EMAIL, config.DEMO_STUDENT_EMAIL, config.DEMO_EVALUATOR_EMAIL, config.DEMO_SUPPORT_EMAIL, config.DEMO_ADMIN_EMAIL, config.DEMO_SUPER_ADMIN_EMAIL].map((e) => e.toLowerCase())
@@ -56,10 +58,10 @@ export function createContext(config: Config, overrides: { payments?: PaymentPro
     payments: overrides.payments ?? createRazorpay(config),
     pool,
     db,
-    cognito,
+    auth,
     verifyToken,
     storage,
     localStorage,
-    resolveUser: (claims) => resolveUser(db, cognito, claims, { demoEmails, onboard: onboardingFor(config, storage) }),
+    resolveUser: (claims) => resolveUser(db, auth, claims, { demoEmails, onboard: onboardingFor(config, storage) }),
   }
 }

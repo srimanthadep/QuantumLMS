@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
-import CognitoGate, { FullPageError } from "@/app/CognitoGate"
+import AuthGate, { FullPageError } from "@/app/AuthGate"
 import RouteFallback from "@/app/RouteFallback"
 import { useSession } from "@/app/session"
 import { mutate, prime, refresh, useResource } from "@/lib/resource"
@@ -152,12 +152,12 @@ export default function EvaluatorDataProvider({ children }: { children: ReactNod
     return p
   }, [])
   return (
-    <CognitoGate load={load} errorTitle="The evaluation desk can't connect">
+    <AuthGate load={load} errorTitle="The evaluation desk can't connect">
       {(uid) => (
         <DataLoader key={uid} uid={uid}>
           {children}
         </DataLoader>
       )}
-    </CognitoGate>
+    </AuthGate>
   )
 }

@@ -2,7 +2,7 @@
   "name": "quantum-lms-infra",
   "version": "1.0.0",
   "private": true,
-  "description": "AWS CDK app for Quantum LMS: Cognito, S3, the API on ECS Fargate and the site on CloudFront",
+  "description": "AWS CDK app for Quantum LMS: S3, the API on ECS Fargate and the site on CloudFront",
   "scripts": {
     "cdk": "cdk",
     "synth": "cdk synth",
