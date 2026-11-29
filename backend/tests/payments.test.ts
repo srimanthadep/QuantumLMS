@@ -163,7 +163,7 @@ test("ledger and revenue contain only persisted money; live mode configuration i
   const response = await admin.call("GET", "/api/admin/orders"); assert.equal(response.status, 200); assert.equal(response.body.test_mode, true)
   const captured = await h.ctx.db.select().from(payments).where(sql`${payments.captured_at} is not null`)
   assert.equal(response.body.revenue.gross, captured.reduce((sum,p) => sum+p.amount,0)); assert.equal(response.body.revenue.refunded, captured.reduce((sum,p) => sum+p.refunded_amount,0))
-  assert.throws(() => loadConfig({ ...process.env, COGNITO_USER_POOL_ID: "test", COGNITO_CLIENT_ID: "test", RAZORPAY_KEY_ID: "rzp_live_forbidden", RAZORPAY_KEY_SECRET: "fixture", DATABASE_URL: h.ctx.config.DATABASE_URL }), /test/i)
+  assert.throws(() => loadConfig({ ...process.env, RAZORPAY_KEY_ID: "rzp_live_forbidden", RAZORPAY_KEY_SECRET: "fixture", DATABASE_URL: h.ctx.config.DATABASE_URL }), /test/i)
 })
 
 test("refund received before capture never grants access, including a stale capture response", async () => {

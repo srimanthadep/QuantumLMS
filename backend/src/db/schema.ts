@@ -16,13 +16,13 @@ export const roll_number_seq = lms.sequence("roll_number_seq", { startWith: 100 
 export const ticket_number_seq = lms.sequence("ticket_number_seq", { startWith: 92146 })
 
 /**
- * Every account. Cognito owns sign-in: cognito_sub links a Cognito user to its row, and is null for seeded demo
- * learners, who can't sign in. The role follows the user's Cognito groups at each sign-in.
+ * Every account. Clerk owns sign-in: auth_subject is the Clerk user id of the row, null for seeded demo learners (who
+ * can't sign in) and for invited people until their first sign-in. The role follows the user's Clerk public metadata.
  * sessions_revoked_at is set by "sign out of all devices": access tokens issued at or before it are refused.
  */
 export const users = lms.table("users", {
   id: uuid().primaryKey().defaultRandom().notNull(),
-  cognito_sub: text(),
+  auth_subject: text(),
   disabled_at: timestamp({ withTimezone: true }),
   provisioning_state: text().notNull().default("active"),
   email: text().notNull(),
@@ -35,7 +35,7 @@ export const users = lms.table("users", {
   last_seen_at: timestamp({ withTimezone: true, mode: "date" }),
   sessions_revoked_at: timestamp({ withTimezone: true, mode: "date" }),
 }, (table) => [
-  unique("users_cognito_sub_key").on(table.cognito_sub),
+  unique("users_auth_subject_key").on(table.auth_subject),
   uniqueIndex("users_email_key").using("btree", sql`lower(${table.email})`),
   check("users_role_check", sql`role = ANY (ARRAY['Student'::text, 'Teacher'::text, 'Evaluator'::text, 'Support'::text, 'Admin'::text, 'Super Admin'::text])`),
   check("users_full_name_check", sql`(char_length(full_name) >= 1) AND (char_length(full_name) <= 120)`),

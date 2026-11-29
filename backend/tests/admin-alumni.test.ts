@@ -21,7 +21,7 @@ const createdPlacementIds: string[] = []
 const prevDemoMode = process.env.DEMO_MODE
 
 before(async () => {
-  // Exercise real Cognito / RBAC checks even when local .env enables DEMO_MODE.
+  // Exercise real token / RBAC checks even when local .env enables DEMO_MODE.
   process.env.DEMO_MODE = "false"
   h = await createHarness()
   student = await h.user({ name: "Student Meera", groups: ["students"] })

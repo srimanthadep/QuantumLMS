@@ -8,7 +8,7 @@ test("actual frontend API cache isolates account A/logout/B and rejects old in-f
     stdin: { contents: 'export { api } from "../frontend/src/lib/api.ts"; export { resetPrivateSession } from "../frontend/src/lib/sessionBoundary.ts";', resolveDir: process.cwd() },
     bundle: true, write: false, format: "esm", platform: "browser",
     define: { "import.meta.env": '{"DEV":false}' },
-    plugins: [{ name: "fake-cognito-session", setup(builder) {
+    plugins: [{ name: "fake-clerk-session", setup(builder) {
       builder.onResolve({ filter: /^\.\/auth$/ }, (args) => args.importer.endsWith(`${path.sep}api.ts`) || args.importer.endsWith("/api.ts") ? { path: "test-auth", namespace: "fake" } : undefined)
       builder.onLoad({ filter: /.*/, namespace: "fake" }, () => ({ contents: "export async function accessToken() { return globalThis.__testToken }", loader: "js" }))
     } }],
