@@ -122,13 +122,13 @@ test("free self-paced enrollment enforces offer mode, publication and capacity",
 })
 test("teacher provisioning persists a verified identity; failed invitation is not success; disable blocks old tokens", async () => {
   const invited = await admin.call("POST", "/api/admin/teachers", { name: "New instructor", email: `teacher-${randomUUID()}@test.quantumlms.dev`, role: "Teacher" })
-  assert.equal(invited.status, 200); assert.equal(invited.body.teacher.provisioning_state, "active"); assert.ok(invited.body.teacher.cognito_sub)
-  const previous = h.ctx.cognito.invite
-  h.ctx.cognito.invite = async () => { throw new Error("provider unavailable") }
+  assert.equal(invited.status, 200); assert.equal(invited.body.teacher.provisioning_state, "active"); assert.ok(invited.body.teacher.auth_subject)
+  const previous = h.ctx.auth.invite
+  h.ctx.auth.invite = async () => { throw new Error("provider unavailable") }
   try {
     const failed = await admin.call("POST", "/api/admin/teachers", { name: "Pending instructor", email: `pending-${randomUUID()}@test.quantumlms.dev` })
     assert.equal(failed.status, 503)
-  } finally { h.ctx.cognito.invite = previous }
+  } finally { h.ctx.auth.invite = previous }
   assert.equal((await admin.call("DELETE", `/api/admin/teachers/${teacherId}`)).status, 200)
   assert.equal((await teacher.call("GET", "/api/teacher/courses")).status, 403)
 })

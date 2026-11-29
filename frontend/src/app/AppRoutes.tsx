@@ -1,16 +1,15 @@
 import { lazy, Suspense, useCallback, type ComponentType, type ReactNode } from "react"
-import { Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom"
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom"
 import type { UserRole } from "@/types"
 import { useToast } from "@/components/ui/toast"
 import { AiAssistantProvider, useAiAssistant } from "@/components/shell/AiAssistantDialog"
-import { ROLE_HOME, useSession, type LoginInput } from "./session"
+import { ROLE_HOME, useSession } from "./session"
 import RequireRole from "./RequireRole"
 import RouteFallback from "./RouteFallback"
-import CognitoGate from "./CognitoGate"
+import AuthGate from "./AuthGate"
 import { api } from "@/lib/api"
-import { LEGACY_BG, noopHexChange } from "./legacy"
 
-const AuthPage = lazy(() => import("@/pages/auth/AuthPage"))
+const ClerkAuthPage = lazy(() => import("@/pages/auth/ClerkAuthPage"))
 const StudentPortal = lazy(() => import("@/pages/student/StudentPortal"))
 const TeacherPortal = lazy(() => import("@/pages/teacher/TeacherPortal"))
 const EvaluatorPortal = lazy(() => import("@/pages/evaluator/EvaluatorPortal"))
@@ -56,23 +55,20 @@ function Guard({ role, children }: { role: UserRole; children: ReactNode }) {
   )
 }
 
-function AuthRoute() {
-  const session = useSession()
-  const navigate = useNavigate()
-  const toast = useToast()
-  const [params] = useSearchParams()
-  const redirect = params.get("redirect")
-  const onLogin = (user: LoginInput) => {
-    session.login(user)
-    const safe = redirect && redirect.startsWith("/") && !redirect.startsWith("//") ? redirect : null
-    navigate(safe ?? ROLE_HOME[user.role], { replace: true })
-    toast.success(`Welcome back, ${user.name}`)
-  }
+/** Clerk's sign-in or sign-up inside the app's layout. */
+function AuthRoute({ mode }: { mode: "sign-in" | "sign-up" }) {
   return (
     <Suspense fallback={<RouteFallback variant="page" />}>
-      <AuthPage onLogin={onLogin} hexColor={LEGACY_BG} onChangeHexColor={noopHexChange} />
+      <ClerkAuthPage mode={mode} />
     </Suspense>
   )
+}
+
+/** "/" sends signed-in people to their portal and everyone else to sign-in. */
+function HomeRoute() {
+  const { isLoading, isAuthenticated, role } = useSession()
+  if (isLoading) return <RouteFallback variant="page" />
+  return <Navigate to={isAuthenticated ? ROLE_HOME[role] : "/auth"} replace />
 }
 
 function StudentRoute() {
@@ -86,9 +82,9 @@ function StudentRoute() {
 function TeacherRoute() {
   const p = usePortalProps()
   return (
-    <CognitoGate load={() => api.get<{ id: string }>("/me")} errorTitle="The teacher portal can't connect">
+    <AuthGate load={() => api.get<{ id: string }>("/me")} errorTitle="The teacher portal can't connect">
       {() => <TeacherPortal onToast={p.onToast} />}
-    </CognitoGate>
+    </AuthGate>
   )
 }
 
@@ -100,19 +96,19 @@ function SupportRoute() {
   const p = usePortalProps()
   const ai = useAiAssistant()
   return (
-    <CognitoGate
+    <AuthGate
       load={() => api.get<{ total: number }>("/support/stats").then(() => ({ id: "support" }))}
       errorTitle="The support desk can't connect"
     >
       {() => <SupportPortal currentUser={p.currentUser} onOpenAiModal={() => ai.open()} onToast={p.onToast} />}
-    </CognitoGate>
+    </AuthGate>
   )
 }
 
 function AdminRoute({ role }: { role: "Admin" | "Super Admin" }) {
   const p = usePortalProps()
   return (
-    <CognitoGate
+    <AuthGate
       load={() => api.get<{ stats: any }>("/admin/stats").then(() => ({ id: "admin" }))}
       errorTitle={`The ${role.toLowerCase()} portal can't connect`}
     >
@@ -123,7 +119,7 @@ function AdminRoute({ role }: { role: "Admin" | "Super Admin" }) {
           <AdminPortal role={role} currentUser={p.currentUser} onToast={p.onToast} />
         )
       }
-    </CognitoGate>
+    </AuthGate>
   )
 }
 
@@ -133,9 +129,11 @@ export default function AppRoutes() {
     <AiAssistantProvider>
     <Routes>
       {/* Phase 2 replaces this redirect with the marketing landing page. */}
-      <Route path="/" element={<Navigate to="/auth" replace />} />
-      <Route path="/auth" element={<AuthRoute />} />
-      <Route path="/login" element={<AuthRoute />} />
+      <Route path="/" element={<HomeRoute />} />
+      {/* Clerk routes its own steps (verification, second factor …) under these paths. */}
+      <Route path="/auth/*" element={<AuthRoute mode="sign-in" />} />
+      <Route path="/sign-up/*" element={<AuthRoute mode="sign-up" />} />
+      <Route path="/login" element={<Navigate to="/auth" replace />} />
       {/* Public: anyone with a shared certificate link can check it. */}
       <Route
         path="/verify/:credentialId"

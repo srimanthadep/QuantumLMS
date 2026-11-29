@@ -1,10 +1,10 @@
 // Deploys Quantum LMS to AWS:
-//   1. the Auth stack (Cognito user pool, app client and groups);
-//   2. the web app, built with the pool's ids into frontend/dist-aws;
-//   3. the App stack (network, API, uploads, site), which uploads that build.
+//   1. the web app, built with the Clerk publishable key into frontend/dist-aws;
+//   2. the App stack (network, API, uploads, site), which uploads that build.
 //
 // From infra/:
-//   npm run deploy -- --secret-arn <ARN of the DATABASE_URL secret> [--region eu-north-1] [--profile <aws profile>]
+//   npm run deploy -- --secret-arn <DATABASE_URL secret ARN> --clerk-secret-arn <CLERK_SECRET_KEY secret ARN>
+//     --clerk-publishable-key <pk_live_…> [--region eu-north-1] [--profile <aws profile>]
 // Run it again after any change: unchanged stacks are skipped, and the web app and API image are rebuilt.
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
@@ -19,6 +19,12 @@ const secretArn = option("secret-arn") ?? process.env.DATABASE_SECRET_ARN
 const region = option("region") ?? "eu-north-1"
 const prefix = option("prefix") ?? "QuantumLms"
 const profile = option("profile")
+const clerkSecretArn = option("clerk-secret-arn") ?? process.env.CLERK_SECRET_ARN
+const clerkPublishableKey = option("clerk-publishable-key") ?? process.env.VITE_CLERK_PUBLISHABLE_KEY
+if (!clerkSecretArn?.startsWith("arn:aws:secretsmanager:") || !clerkPublishableKey?.startsWith("pk_")) {
+  console.error("Pass the Clerk settings: --clerk-secret-arn arn:aws:secretsmanager:... (holds CLERK_SECRET_KEY) and --clerk-publishable-key pk_live_...")
+  process.exit(1)
+}
 if (!secretArn || !secretArn.startsWith("arn:aws:secretsmanager:")) {
   console.error("Pass the ARN of the secret that holds DATABASE_URL: npm run deploy -- --secret-arn arn:aws:secretsmanager:... (see README.md).")
   process.exit(1)
@@ -37,20 +43,12 @@ function run(cmd: string, cmdArgs: string[], cwd: string) {
   if (r.status !== 0) process.exit(r.status ?? 1)
 }
 
-// 1. Sign-in first: the web app needs the user pool's ids at build time.
-run("npx", ["cdk", "deploy", `${prefix}Auth`, "-c", "authOnly=true", ...common, "--outputs-file", outputsFile], infra)
-const auth = JSON.parse(readFileSync(path.join(infra, outputsFile), "utf8"))[`${prefix}Auth`] as { Region: string; UserPoolId: string; UserPoolClientId: string }
-
-// 2. The web app for AWS. This file outranks frontend/.env.local, which points at the local Cognito emulator.
+// 1. The web app for AWS. This file outranks frontend/.env.local, which holds the development key.
 writeFileSync(
   path.join(frontend, ".env.aws.local"),
   [
     "# Written by infra/scripts/deploy.ts for the AWS build (vite build --mode aws). Public values, not secrets.",
-    `VITE_COGNITO_REGION=${auth.Region}`,
-    `VITE_COGNITO_USER_POOL_ID=${auth.UserPoolId}`,
-    `VITE_COGNITO_CLIENT_ID=${auth.UserPoolClientId}`,
-    "VITE_COGNITO_ENDPOINT=",
-    "VITE_COGNITO_AUTH_FLOW=USER_SRP_AUTH",
+    `VITE_CLERK_PUBLISHABLE_KEY=${clerkPublishableKey}`,
     "VITE_API_URL=",
     "",
   ].join("\n"),
@@ -58,8 +56,8 @@ writeFileSync(
 if (!existsSync(path.join(frontend, "node_modules"))) run("npm", ["install"], frontend)
 run("npm", ["run", "build", "--", "--mode", "aws", "--outDir", "dist-aws"], frontend)
 
-// 3. Everything else. Docker must be running: CDK builds the API image from backend/Dockerfile.
-run("npx", ["cdk", "deploy", `${prefix}App`, "-c", `databaseSecretArn=${secretArn}`, ...common, "--outputs-file", outputsFile], infra)
+// 2. Everything else. Docker must be running: CDK builds the API image from backend/Dockerfile.
+run("npx", ["cdk", "deploy", `${prefix}App`, "-c", `databaseSecretArn=${secretArn}`, "-c", `clerkSecretArn=${clerkSecretArn}`, ...common, "--outputs-file", outputsFile], infra)
 const app = JSON.parse(readFileSync(path.join(infra, outputsFile), "utf8"))[`${prefix}App`] as { SiteUrl?: string } | undefined
 console.log(`\nDeployed. The site: ${app?.SiteUrl ?? "(see the SiteUrl output)"}`)
-console.log("With DEMO_MODE on, add the demo accounts once: in backend/, npm run cognito:setup:aws (needs the same AWS sign-in).")
+console.log("Add the site's domain to your Clerk production instance (Clerk Dashboard > Domains) so sign-in works there.")

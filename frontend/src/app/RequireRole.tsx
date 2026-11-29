@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { Navigate, useLocation } from "react-router-dom"
 import type { UserRole } from "@/types"
+import RouteFallback from "./RouteFallback"
 import { ROLE_HOME, useSession } from "./session"
 
 /**
@@ -9,8 +10,9 @@ import { ROLE_HOME, useSession } from "./session"
  * Super Admin retains full authority across both Admin and Super Admin scopes.
  */
 export default function RequireRole({ role, children }: { role: UserRole; children: ReactNode }) {
-  const { isAuthenticated, role: current } = useSession()
+  const { isLoading, isAuthenticated, role: current } = useSession()
   const location = useLocation()
+  if (isLoading) return <RouteFallback />
   const isSuperAdminAccessingAdmin = current === "Super Admin" && role === "Admin"
   const mismatch = isAuthenticated && current !== role && !isSuperAdminAccessingAdmin
 

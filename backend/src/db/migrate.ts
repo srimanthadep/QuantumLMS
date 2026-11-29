@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator"
 import { loadConfig } from "../config.js"
 import { createDb, createPool } from "./client.js"
 
-const config = loadConfig({ ...process.env, COGNITO_USER_POOL_ID: process.env.COGNITO_USER_POOL_ID || "-", COGNITO_CLIENT_ID: process.env.COGNITO_CLIENT_ID || "-", UPLOAD_SIGNING_SECRET: process.env.UPLOAD_SIGNING_SECRET || "migrations-only-secret" })
+const config = loadConfig({ ...process.env, UPLOAD_SIGNING_SECRET: process.env.UPLOAD_SIGNING_SECRET || "migrations-only-secret" })
 const pool = createPool({ ...config, DATABASE_POOL_MAX: 1 })
 const folder = fileURLToPath(new URL("../../drizzle", import.meta.url))
 const started = Date.now()

@@ -133,8 +133,8 @@ export async function evaluatorModule(app: FastifyInstance, ctx: AppContext) {
       invalidateUserCache(u.id)
       const demo = DEMO_ACCOUNTS.find((a) => a.role === "Evaluator")
       if (demo) {
-        await ctx.cognito.setPassword(u.username, demo.password).catch((err) => req.log.warn({ err }, "demo password reset failed"))
-        await ctx.cognito.disableMfa(u.username).catch((err) => req.log.warn({ err }, "demo MFA reset failed"))
+        await ctx.auth.setPassword(u.sub, demo.password).catch((err: unknown) => req.log.warn({ err }, "demo password reset failed"))
+        await ctx.auth.disableMfa(u.sub).catch((err: unknown) => req.log.warn({ err }, "demo MFA reset failed"))
       }
       return reply.code(204).send()
     })

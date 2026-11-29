@@ -338,7 +338,7 @@ export async function addStudentsToBatchTx(tx: Tx, input: AddStudentsTxInput) {
     throw notFound("One or more selected students were not found.")
   }
 
-  // Ensure every targeted user has a profile row (covers Cognito accounts created without onboarding yet).
+  // Ensure every targeted user has a profile row (covers accounts created without onboarding yet).
   const existingProfiles = await tx
     .select({ id: profiles.id })
     .from(profiles)

@@ -1129,7 +1129,7 @@ export interface Rows {
   }
   users: {
     id: string
-    cognito_sub: string | null
+    auth_subject: string | null
     disabled_at: string | null
     provisioning_state: string
     email: string

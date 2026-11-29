@@ -20,7 +20,7 @@ export function parse<T extends ZodType>(schema: T, value: unknown): z.infer<T> 
   throw badRequest(issue?.message && !/^Invalid input/.test(issue.message) ? issue.message : `Check ${field || "the request"} and try again.`)
 }
 
-/** preHandler: requires a valid Cognito access token, and optionally one of the given roles. */
+/** preHandler: requires a valid Clerk session token, and optionally one of the given roles. */
 export function authenticate(ctx: AppContext, roles?: Role[]) {
   return async (req: FastifyRequest, _reply: FastifyReply) => {
     const header = req.headers.authorization ?? ""
