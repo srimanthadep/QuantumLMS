@@ -1,0 +1,1 @@
+ALTER TABLE "lms"."users" DROP COLUMN "cognito_sub";
