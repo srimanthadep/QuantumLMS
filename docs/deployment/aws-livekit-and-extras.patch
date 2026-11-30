@@ -1,0 +1,350 @@
+diff --git a/backend/Dockerfile b/backend/Dockerfile
+index 5b65ebd..5932368 100644
+--- a/backend/Dockerfile
++++ b/backend/Dockerfile
+@@ -21,6 +21,9 @@ RUN npm ci --omit=dev && npm cache clean --force
+ FROM node:24-alpine
+ ENV NODE_ENV=production
+ ENV PORT=4000
++# PowerPoint uploads become PDF slides through LibreOffice. Off by default: it adds about 600 MB and needs 2 GB of memory.
++ARG WITH_LIBREOFFICE=false
++RUN if [ "$WITH_LIBREOFFICE" = "true" ]; then apk add --no-cache libreoffice-impress font-noto ttf-dejavu; fi
+ WORKDIR /app
+ COPY --from=deps /app/node_modules ./node_modules
+ COPY --from=build /app/dist ./dist
+diff --git a/infra/bin/app.ts b/infra/bin/app.ts
+index 3397667..89abd59 100644
+--- a/infra/bin/app.ts
++++ b/infra/bin/app.ts
+@@ -5,6 +5,7 @@
+ // is built with the publishable key. `npm run deploy` builds the site, then deploys the stack. See README.md.
+ import { App, Tags } from "aws-cdk-lib"
+ import { AppStack } from "../lib/app-stack.js"
++import { LiveKitStack } from "../lib/livekit-stack.js"
+ 
+ const app = new App()
+ const context = (key: string): string | undefined => {
+@@ -45,5 +46,36 @@ Tags.of(app).add("app", "quantum-lms")
+     demoMode: (context("demoMode") ?? "false") === "true",
+     campusTz: context("campusTz") ?? "Asia/Kolkata",
+     cloudFrontPrefixListId: context("cloudFrontPrefixListId"),
++    liveKitUrl: context("liveKitDomain") ? `wss://${context("liveKitDomain")}` : undefined,
++    liveKitSecretArn: context("liveKitSecretArn") ?? process.env.LIVEKIT_SECRET_ARN,
++    geminiSecretArn: context("geminiSecretArn") ?? process.env.GEMINI_SECRET_ARN,
++    siteDomain: context("siteDomain"),
++    certificateArn: context("certificateArn"),
++    clerkAuthorizedParties: context("clerkAuthorizedParties"),
++    libreOffice: context("libreOffice") === "true",
++    apiCpu: context("apiCpu") ? Number(context("apiCpu")) : undefined,
++    apiMemoryMiB: context("apiMemoryMiB") ? Number(context("apiMemoryMiB")) : undefined,
++    workerCpu: context("workerCpu") ? Number(context("workerCpu")) : undefined,
++    workerMemoryMiB: context("workerMemoryMiB") ? Number(context("workerMemoryMiB")) : undefined,
+   })
+ }
++
++// QuantumLive's media server (LiveKit) on its own host, in the region closest to the learners.
++{
++  const domain = context("liveKitDomain")
++  if (domain) {
++    const secretArn = context("liveKitSecretArn") ?? process.env.LIVEKIT_SECRET_ARN
++    const webhookBase = context("liveKitWebhookBase")
++    if (!secretArn) throw new Error("Set the LiveKit secret: -c liveKitSecretArn=arn:aws:secretsmanager:... (JSON with LIVEKIT_API_KEY and LIVEKIT_API_SECRET).")
++    if (!webhookBase) throw new Error("Set -c liveKitWebhookBase=https://<your site> (the address the site is served on; LiveKit reports attendance there).")
++    new LiveKitStack(app, `${prefix}LiveKit`, {
++      env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: context("liveKitRegion") ?? env.region },
++      description: "Quantum LMS: QuantumLive media server (LiveKit) on EC2",
++      domain,
++      secretArn,
++      webhookUrl: `${webhookBase.replace(/\/$/, "")}/api/quantumlive/webhook`,
++      instanceType: context("liveKitInstanceType") ?? "c6i.large",
++      livekitVersion: context("liveKitVersion") ?? "v1.13.11",
++    })
++  }
++}
+diff --git a/infra/lib/app-stack.ts b/infra/lib/app-stack.ts
+index b2300ca..010ba9a 100644
+--- a/infra/lib/app-stack.ts
++++ b/infra/lib/app-stack.ts
+@@ -1,6 +1,7 @@
+ import { existsSync } from "node:fs"
+ import * as path from "node:path"
+ import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib"
++import * as acm from "aws-cdk-lib/aws-certificatemanager"
+ import * as cloudfront from "aws-cdk-lib/aws-cloudfront"
+ import * as origins from "aws-cdk-lib/aws-cloudfront-origins"
+ import * as ec2 from "aws-cdk-lib/aws-ec2"
+@@ -41,6 +42,23 @@ export interface AppStackProps extends StackProps {
+   campusTz: string
+   /** Id of the com.amazonaws.global.cloudfront.origin-facing prefix list; looked up in the region when omitted. */
+   cloudFrontPrefixListId?: string
++  /** QuantumLive: the public wss:// address of the LiveKit server (see livekit-stack.ts). Needs liveKitSecretArn. */
++  liveKitUrl?: string
++  /** JSON secret with LIVEKIT_API_KEY and LIVEKIT_API_SECRET (32+ characters). */
++  liveKitSecretArn?: string
++  /** Secret whose value is the Google Gemini API key (AI features and cover editing). */
++  geminiSecretArn?: string
++  /** Your own domain for the site, e.g. learn.example.com, with an ACM certificate (issued in us-east-1). */
++  siteDomain?: string
++  certificateArn?: string
++  /** Sites allowed to send Clerk session tokens, comma separated. Set it to the site's https origin. */
++  clerkAuthorizedParties?: string
++  /** Install LibreOffice in the API image so PowerPoint uploads become slides. Needs about 2 GB of memory. */
++  libreOffice?: boolean
++  apiCpu?: number
++  apiMemoryMiB?: number
++  workerCpu?: number
++  workerMemoryMiB?: number
+ }
+ 
+ /**
+@@ -78,14 +96,18 @@ export class AppStack extends Stack {
+     const cluster = new ecs.Cluster(this, "Cluster", { vpc })
+     const databaseUrl = secretsmanager.Secret.fromSecretCompleteArn(this, "DatabaseUrl", props.databaseSecretArn)
+     const clerkSecret = secretsmanager.Secret.fromSecretCompleteArn(this, "ClerkSecretKey", props.clerkSecretArn)
++    if (!!props.liveKitUrl !== !!props.liveKitSecretArn) throw new Error("Set both liveKitUrl and liveKitSecretArn, or neither")
++    if (!!props.siteDomain !== !!props.certificateArn) throw new Error("Set both siteDomain and certificateArn, or neither")
++    const liveKitSecret = props.liveKitSecretArn ? secretsmanager.Secret.fromSecretCompleteArn(this, "LiveKitKeys", props.liveKitSecretArn) : undefined
++    const geminiSecret = props.geminiSecretArn ? secretsmanager.Secret.fromSecretCompleteArn(this, "GeminiKey", props.geminiSecretArn) : undefined
+     const paymentSecret = props.paymentsSecretArn ? secretsmanager.Secret.fromSecretCompleteArn(this, "PaymentKeys", props.paymentsSecretArn) : undefined
+     if (props.zoomWebhookEnabled && !props.zoomWebhookSecretArn) throw new Error("Zoom webhook requires a separate Secrets Manager secret ARN")
+     const zoomSecret = props.zoomWebhookSecretArn ? secretsmanager.Secret.fromSecretCompleteArn(this, "ZoomWebhookSecret", props.zoomWebhookSecretArn) : undefined
+     const apiLogs = new logs.LogGroup(this, "ApiLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY })
+     const api = new ecsPatterns.ApplicationLoadBalancedFargateService(this, "Api", {
+       cluster,
+-      cpu: 512,
+-      memoryLimitMiB: 1024,
++      cpu: props.apiCpu ?? 512,
++      memoryLimitMiB: props.apiMemoryMiB ?? (props.libreOffice ? 2048 : 1024),
+       runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.X86_64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
+       desiredCount: props.apiTasks,
+       publicLoadBalancer: false,
+@@ -97,7 +119,10 @@ export class AppStack extends Stack {
+       healthCheckGracePeriod: Duration.seconds(90),
+       taskImageOptions: {
+         containerName: "api",
+-        image: ecs.ContainerImage.fromAsset(path.join(REPO, "backend"), { platform: Platform.LINUX_AMD64 }),
++        image: ecs.ContainerImage.fromAsset(path.join(REPO, "backend"), {
++          platform: Platform.LINUX_AMD64,
++          buildArgs: { WITH_LIBREOFFICE: String(props.libreOffice ?? false) },
++        }),
+         containerPort: 4000,
+         environment: {
+           NODE_ENV: "production",
+@@ -127,8 +152,13 @@ export class AppStack extends Stack {
+           S3_REGION: this.region,
+           DEMO_MODE: String(props.demoMode),
+           CAMPUS_TZ: props.campusTz,
++          ...(props.libreOffice ? { LIBREOFFICE_PATH: "/usr/bin/soffice" } : {}),
++          ...(props.liveKitUrl ? { LIVEKIT_URL: props.liveKitUrl } : {}),
++          ...(props.clerkAuthorizedParties ? { CLERK_AUTHORIZED_PARTIES: props.clerkAuthorizedParties } : {}),
+         },
+-        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl), CLERK_SECRET_KEY: ecs.Secret.fromSecretsManager(clerkSecret), ...(zoomSecret ? { ZOOM_RECORDING_WEBHOOK_SECRET: ecs.Secret.fromSecretsManager(zoomSecret) } : {}), ...(paymentSecret ? {
++        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl), CLERK_SECRET_KEY: ecs.Secret.fromSecretsManager(clerkSecret),
++          ...(geminiSecret ? { GEMINI_API_KEY: ecs.Secret.fromSecretsManager(geminiSecret) } : {}),
++          ...(liveKitSecret ? { LIVEKIT_API_KEY: ecs.Secret.fromSecretsManager(liveKitSecret, "LIVEKIT_API_KEY"), LIVEKIT_API_SECRET: ecs.Secret.fromSecretsManager(liveKitSecret, "LIVEKIT_API_SECRET") } : {}), ...(zoomSecret ? { ZOOM_RECORDING_WEBHOOK_SECRET: ecs.Secret.fromSecretsManager(zoomSecret) } : {}), ...(paymentSecret ? {
+           RAZORPAY_KEY_ID: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_KEY_ID"),
+           RAZORPAY_KEY_SECRET: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_KEY_SECRET"),
+           RAZORPAY_WEBHOOK_SECRET: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_WEBHOOK_SECRET"),
+@@ -139,7 +169,7 @@ export class AppStack extends Stack {
+     // Worker resources are separate: the API never buffers or transcodes large videos.
+     if (props.mediaWorkerEnabled) {
+       if (!props.whisperModelRevision || !/^[0-9a-f]{40}$/.test(props.whisperModelRevision)) throw new Error("A reviewed WHISPER_MODEL_REVISION commit SHA is required")
+-      const task = new ecs.FargateTaskDefinition(this, "MediaWorkerTask", { cpu: 2048, memoryLimitMiB: 4096, ephemeralStorageGiB: 30 })
++      const task = new ecs.FargateTaskDefinition(this, "MediaWorkerTask", { cpu: props.workerCpu ?? 4096, memoryLimitMiB: props.workerMemoryMiB ?? 8192, ephemeralStorageGiB: 50 })
+       task.addContainer("media-worker", {
+         image: ecs.ContainerImage.fromAsset(path.join(REPO, "backend"), { file: "Dockerfile.worker", platform: Platform.LINUX_AMD64,
+           buildArgs: { WHISPER_MODEL_REVISION: props.whisperModelRevision } }),
+@@ -149,7 +179,7 @@ export class AppStack extends Stack {
+           MEDIA_MAX_UPLOAD_BYTES: "5368709120", MEDIA_MAX_DURATION_SECONDS: "28800", MEDIA_TEMP_BUDGET_BYTES: "17179869184",
+           MEDIA_JOB_TIMEOUT_SECONDS: "21600", MEDIA_LEASE_SECONDS: "120", MEDIA_POLL_SECONDS: "5",
+           MEDIA_PYTHON: "python3", MEDIA_MODEL_PATH: "/opt/models/whisper-small", MEDIA_FFMPEG: "ffmpeg", MEDIA_FFPROBE: "ffprobe" },
+-        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl) },
++        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl), ...(geminiSecret ? { GEMINI_API_KEY: ecs.Secret.fromSecretsManager(geminiSecret) } : {}) },
+         logging: ecs.LogDrivers.awsLogs({ streamPrefix: "media-worker" }),
+         stopTimeout: Duration.seconds(120),
+       })
+@@ -195,6 +225,9 @@ export class AppStack extends Stack {
+       comment: "Quantum LMS",
+       defaultRootObject: "index.html",
+       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
++      ...(props.siteDomain && props.certificateArn
++        ? { domainNames: [props.siteDomain], certificate: acm.Certificate.fromCertificateArn(this, "SiteCertificate", props.certificateArn) }
++        : {}),
+       defaultBehavior: {
+         origin: origins.S3BucketOrigin.withOriginAccessControl(site),
+         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+@@ -221,7 +254,7 @@ export class AppStack extends Stack {
+ 
+     // Browsers upload to and download from the uploads bucket directly, with presigned links.
+     uploads.addCorsRule({
+-      allowedOrigins: [siteOrigin],
++      allowedOrigins: props.siteDomain ? [siteOrigin, `https://${props.siteDomain}`] : [siteOrigin],
+       allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET, s3.HttpMethods.HEAD],
+       allowedHeaders: ["*"],
+       exposedHeaders: ["ETag"],
+@@ -255,7 +288,8 @@ export class AppStack extends Stack {
+       Annotations.of(this).addWarningV2("quantum-lms:no-site-build", `${SITE_DIR} is missing, so the site's files are left as they are. npm run deploy builds and uploads the web app.`)
+     }
+ 
+-    new CfnOutput(this, "SiteUrl", { value: siteOrigin })
++    new CfnOutput(this, "SiteUrl", { value: props.siteDomain ? `https://${props.siteDomain}` : siteOrigin })
++    new CfnOutput(this, "CloudFrontDomain", { value: distribution.distributionDomainName })
+     new CfnOutput(this, "UploadsBucket", { value: uploads.bucketName })
+     new CfnOutput(this, "ApiLogGroup", { value: apiLogs.logGroupName })
+     new CfnOutput(this, "ApiCluster", { value: cluster.clusterName })
+diff --git a/infra/lib/livekit-stack.ts b/infra/lib/livekit-stack.ts
+new file mode 100644
+index 0000000..27a1a24
+--- /dev/null
++++ b/infra/lib/livekit-stack.ts
+@@ -0,0 +1,150 @@
++import { CfnOutput, Stack, type StackProps } from "aws-cdk-lib"
++import * as ec2 from "aws-cdk-lib/aws-ec2"
++import * as iam from "aws-cdk-lib/aws-iam"
++import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager"
++import type { Construct } from "constructs"
++
++export interface LiveKitStackProps extends StackProps {
++  /** Public DNS name that will point at the server, e.g. live.example.com. Browsers connect to wss://<domain>. */
++  domain: string
++  /** JSON secret with LIVEKIT_API_KEY and LIVEKIT_API_SECRET (32+ characters). */
++  secretArn: string
++  /** Where LiveKit reports who joined and left: https://<site>/api/quantumlive/webhook (verified attendance). */
++  webhookUrl: string
++  instanceType: string
++  /** livekit/livekit-server image tag, e.g. v1.13.11. */
++  livekitVersion: string
++}
++
++/**
++ * QuantumLive's media server: one EC2 instance with an Elastic IP, running LiveKit and Caddy in Docker.
++ * - Caddy gets and renews a Let's Encrypt certificate for the domain and puts TLS in front of LiveKit's signalling port.
++ * - LiveKit serves media over UDP 50000-60000, TCP 7881 and its built-in TURN (UDP 3478, TLS 5349), so learners behind
++ *   strict networks can still join.
++ * - No SSH: connect with AWS Systems Manager Session Manager. The key and secret are read from Secrets Manager at boot.
++ * The domain's DNS A record must point at the Elastic IP (output ElasticIp) for the certificate to be issued.
++ */
++export class LiveKitStack extends Stack {
++  constructor(scope: Construct, id: string, props: LiveKitStackProps) {
++    super(scope, id, props)
++
++    const vpc = new ec2.Vpc(this, "Network", {
++      maxAzs: 1,
++      natGateways: 0,
++      subnetConfiguration: [{ name: "public", subnetType: ec2.SubnetType.PUBLIC, cidrMask: 24 }],
++    })
++
++    const sg = new ec2.SecurityGroup(this, "ServerSg", { vpc, description: "QuantumLive LiveKit server", allowAllOutbound: true })
++    const open = (peer: ec2.IPeer, port: ec2.Port, what: string) => sg.addIngressRule(peer, port, what)
++    open(ec2.Peer.anyIpv4(), ec2.Port.tcp(80), "Certificate issuance (HTTP-01)")
++    open(ec2.Peer.anyIpv4(), ec2.Port.tcp(443), "Signalling over TLS (wss)")
++    open(ec2.Peer.anyIpv4(), ec2.Port.tcp(7881), "WebRTC over TCP (fallback)")
++    open(ec2.Peer.anyIpv4(), ec2.Port.udpRange(50000, 60000), "WebRTC media over UDP")
++    open(ec2.Peer.anyIpv4(), ec2.Port.udp(3478), "TURN over UDP")
++    open(ec2.Peer.anyIpv4(), ec2.Port.tcp(5349), "TURN over TLS")
++
++    const keys = secretsmanager.Secret.fromSecretCompleteArn(this, "Keys", props.secretArn)
++    const role = new iam.Role(this, "Role", {
++      assumedBy: new iam.ServicePrincipal("ec2.amazonaws.com"),
++      managedPolicies: [iam.ManagedPolicy.fromAwsManagedPolicyName("AmazonSSMManagedInstanceCore")],
++    })
++    keys.grantRead(role)
++
++    const eip = new ec2.CfnEIP(this, "Ip", { domain: "vpc" })
++
++    // Cloud-init script. $-variables are expanded by the shell on the instance, not by CDK.
++    const userData = ec2.UserData.forLinux()
++    userData.addCommands(
++      "set -euxo pipefail",
++      "export DEBIAN_FRONTEND=noninteractive",
++      "apt-get update -y",
++      "apt-get install -y docker.io docker-compose-v2 jq curl",
++      "snap install aws-cli --classic",
++      "systemctl enable --now docker",
++      "mkdir -p /opt/livekit",
++      `SECRET=$(/snap/bin/aws secretsmanager get-secret-value --region ${this.region} --secret-id ${props.secretArn} --query SecretString --output text)`,
++      'KEY=$(echo "$SECRET" | jq -r .LIVEKIT_API_KEY)',
++      'SECRET_VALUE=$(echo "$SECRET" | jq -r .LIVEKIT_API_SECRET)',
++      "umask 077",
++      // Port 7880 is not opened in the security group: only Caddy on this host reaches it, and Caddy adds TLS.
++      `cat > /opt/livekit/livekit.yaml <<EOF
++port: 7880
++log_level: info
++rtc:
++  tcp_port: 7881
++  port_range_start: 50000
++  port_range_end: 60000
++  use_external_ip: true
++keys:
++  $KEY: $SECRET_VALUE
++room:
++  empty_timeout: 300
++  departure_timeout: 30
++webhook:
++  api_key: $KEY
++  urls:
++    - ${props.webhookUrl}
++turn:
++  enabled: true
++  domain: ${props.domain}
++  udp_port: 3478
++  tls_port: 5349
++  cert_file: /caddy-data/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${props.domain}/${props.domain}.crt
++  key_file: /caddy-data/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${props.domain}/${props.domain}.key
++EOF`,
++      `cat > /opt/livekit/Caddyfile <<EOF
++{
++  acme_ca https://acme-v02.api.letsencrypt.org/directory
++}
++${props.domain} {
++  reverse_proxy 127.0.0.1:7880
++}
++EOF`,
++      `cat > /opt/livekit/docker-compose.yaml <<EOF
++services:
++  livekit:
++    image: livekit/livekit-server:${props.livekitVersion}
++    command: --config /etc/livekit.yaml
++    network_mode: host
++    restart: unless-stopped
++    volumes:
++      - /opt/livekit/livekit.yaml:/etc/livekit.yaml:ro
++      - caddy_data:/caddy-data:ro
++  caddy:
++    image: caddy:2
++    network_mode: host
++    restart: unless-stopped
++    volumes:
++      - /opt/livekit/Caddyfile:/etc/caddy/Caddyfile:ro
++      - caddy_data:/data
++      - caddy_config:/config
++volumes:
++  caddy_data:
++  caddy_config:
++EOF`,
++      "chmod 600 /opt/livekit/livekit.yaml",
++      "cd /opt/livekit && docker compose up -d",
++      // LiveKit reads the TURN certificate when it starts, so restart it weekly to pick up Caddy's renewals.
++      "echo '0 21 * * 0 root docker restart livekit-livekit-1' > /etc/cron.d/livekit-cert-reload",
++    )
++
++    const instance = new ec2.Instance(this, "Server", {
++      vpc,
++      vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
++      instanceType: new ec2.InstanceType(props.instanceType),
++      machineImage: ec2.MachineImage.fromSsmParameter("/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id", {
++        os: ec2.OperatingSystemType.LINUX,
++      }),
++      securityGroup: sg,
++      role,
++      userData,
++      requireImdsv2: true,
++      blockDevices: [{ deviceName: "/dev/sda1", volume: ec2.BlockDeviceVolume.ebs(30, { volumeType: ec2.EbsDeviceVolumeType.GP3, encrypted: true }) }],
++    })
++    new ec2.CfnEIPAssociation(this, "IpAssociation", { allocationId: eip.attrAllocationId, instanceId: instance.instanceId })
++
++    new CfnOutput(this, "ElasticIp", { value: eip.ref, description: "Point the domain's A record here" })
++    new CfnOutput(this, "LiveKitUrl", { value: `wss://${props.domain}` })
++    new CfnOutput(this, "InstanceId", { value: instance.instanceId, description: "Connect with: aws ssm start-session --target <id>" })
++  }
++}
