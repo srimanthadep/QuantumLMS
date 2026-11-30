@@ -31,7 +31,7 @@ export default function ClerkAuthPage({ mode }: { mode: "sign-in" | "sign-up" })
         <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-primary/40 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-fuchsia-500/20 blur-3xl" />
         <div className="relative flex items-center gap-3">
-          <img src="/assets/logo.png" alt="" className="h-10 w-10 rounded-xl" />
+          <img src="/assets/logo.png" alt="" className="h-9 w-auto shrink-0 object-contain" />
           <div>
             <p className="text-base font-semibold">Quantum School of AI</p>
             <p className="text-caption text-white/60">Learning platform</p>
@@ -59,7 +59,7 @@ export default function ClerkAuthPage({ mode }: { mode: "sign-in" | "sign-up" })
       <main className="flex items-center justify-center p-6 sm:p-10">
         <div className="flex w-full max-w-md flex-col items-center gap-6">
           <div className="flex items-center gap-3 lg:hidden">
-            <img src="/assets/logo.png" alt="" className="h-9 w-9 rounded-xl" />
+            <img src="/assets/logo.png" alt="" className="h-8 w-auto shrink-0 object-contain" />
             <p className="text-base font-semibold text-foreground">Quantum School of AI</p>
           </div>
           {!isAuthConfigured ? (
