@@ -310,7 +310,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
           anchorX={92}
           anchorY={0}
           strapSpread={105}
-          strapWidth={24}
+          strapWidth={32}
           stretch={350}
           strapColor="var(--primary)"
           image={{
@@ -366,121 +366,86 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                 className="pointer-events-none absolute -right-16 -top-20 -z-10 h-64 w-64 rounded-full bg-[#3898FF]/25 blur-3xl"
               />
 
-              <div className="p-5 sm:p-6 lg:p-7">
-                {/* Top Tagline */}
-                <div className="mb-3.5 flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[5px] bg-[#DE3049] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white shadow-xs">
-                      LIVE
+              <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_200px] lg:p-7 xl:gap-8">
+                <div className="flex min-w-0 flex-col">
+                  {/* Eyebrow: what this card is, and today's date */}
+                  <div className="flex items-center justify-between gap-3 text-xs font-medium text-blue-100/80">
+                    <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.12em] text-sky-200">
+                      <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      Continue learning
                     </span>
-                    <span className="shrink-0 text-xs font-bold uppercase italic tracking-[0.08em] text-white">
-                      Your Next Lesson
+                    <span className="hidden sm:inline-flex items-center gap-1.5">
+                      <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                      {today}
                     </span>
-                    <span className="hidden xl:inline truncate text-xs text-blue-100/75">· Continue where you left off</span>
                   </div>
-                </div>
 
-                {/* Main Command Center Grid */}
-                <div className="grid items-center gap-5 xl:gap-7 lg:grid-cols-[minmax(0,1.25fr)_minmax(240px,0.82fr)] xl:grid-cols-[minmax(0,1.3fr)_minmax(265px,0.85fr)]">
-                  <div className="min-w-0">
-                    <h2 className="line-clamp-2 text-lg sm:text-xl xl:text-[22px] font-bold leading-snug tracking-tight text-white">
-                      {activeCourse ? (activeCourse.lastWatched || activeCourse.title) : "Choose a course to begin"}
-                    </h2>
+                  <p className="mt-4 truncate text-sm font-medium text-blue-100/80">
+                    {activeCourse ? activeCourse.title : "No course in progress"}
+                  </p>
+                  <h2 className="mt-1 line-clamp-2 text-xl font-bold leading-snug tracking-tight text-white xl:text-2xl">
+                    {activeCourse ? (activeCourse.lastWatched || activeCourse.title) : "Choose a course to begin"}
+                  </h2>
 
-                    {/* Compact Glass Metadata Pill Strip (Date · Course / Progress) */}
-                    <div className="mt-3 inline-flex max-w-full flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-lg border border-white/15 bg-[#011F4B]/55 px-3 py-1.5 text-xs font-medium text-white/95 backdrop-blur-xs">
-                      <span className="inline-flex shrink-0 items-center gap-1.5">
-                        <CalendarDays className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
-                        {today}
+                  {/* Progress with its own labels */}
+                  <div className="mt-5 max-w-md">
+                    <div className="mb-2 flex items-baseline justify-between text-xs text-blue-100/80">
+                      <span>
+                        {activeCourse
+                          ? `${activeCourse.completedModules} of ${activeCourse.totalModules} modules done`
+                          : "Progress appears once you start"}
                       </span>
-                      <span className="hidden xl:inline-block h-3.5 w-px bg-white/25" aria-hidden="true" />
-                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
-                        <Target className="h-3.5 w-3.5 shrink-0 text-sky-300" aria-hidden="true" />
-                        <span className="truncate">
-                          {activeCourse
-                            ? `${activeCourse.title} · Module ${activeCourse.completedModules + 1 || 1} (${activeCourse.completedModules}/${activeCourse.totalModules})`
-                            : "Select a course to start tracking progress"}
-                        </span>
-                      </span>
-                      <span className="ml-1 shrink-0 rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
-                        {activeCourse?.progress ?? 0}%
-                      </span>
+                      <span className="font-semibold tabular-nums text-white">{activeCourse?.progress ?? 0}%</span>
                     </div>
-
-                    {/* Sleek Progress Track */}
-                    <div className="mt-3 h-1.5 w-full max-w-md overflow-hidden rounded-full bg-white/20">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
                       <motion.div
-                        className="h-full rounded-full bg-white"
+                        className="h-full rounded-full bg-gradient-to-r from-sky-300 to-white"
                         initial={{ scaleX: 0 }}
                         animate={{ scaleX: (activeCourse?.progress ?? 0) / 100 }}
                         style={{ originX: 0 }}
                         transition={{ duration: 0.9, ease: ease.out, delay: 0.2 }}
                       />
                     </div>
-
-                    {/* High-Contrast White CTA + Glass Secondary CTA */}
-                    <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                      <Button
-                        variant="ghost"
-                        size="default"
-                        rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
-                        onClick={() => activeCourse && openCourse(activeCourse)}
-                        className="rounded-xl bg-white px-5 font-semibold text-[#03265A] shadow-[0_8px_20px_-6px_rgba(0,0,0,0.35)] hover:bg-blue-50 hover:text-[#03265A] active:scale-[0.98]"
-                      >
-                        Resume learning
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="default"
-                        leftIcon={<Sparkles className="h-4 w-4 text-sky-200" aria-hidden="true" />}
-                        onClick={() => onNavigate("My Notes")}
-                        className="rounded-xl border border-white/25 bg-white/10 px-4 text-xs font-semibold text-white backdrop-blur-xs hover:bg-white/20 hover:text-white active:scale-[0.98]"
-                      >
-                        Open study notes
-                      </Button>
-                    </div>
                   </div>
 
-                  {/* Integrated 4-Stat Frosted Glass Tiles (Single Layer) */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col justify-between rounded-xl border border-white/20 bg-white/[0.11] px-3.5 py-3 shadow-[0_8px_20px_-8px_rgba(2,25,68,0.4)] backdrop-blur-md transition-all duration-200 hover:border-white/35 hover:bg-white/[0.16]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xl font-bold leading-none tracking-tight tabular-nums text-white">{focusScore}</span>
-                        <span className="rounded-md bg-emerald-400/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-200">
-                          Focus
-                        </span>
-                      </div>
-                      <p className="mt-2 whitespace-nowrap text-xs font-medium text-blue-50/85">Focus score</p>
-                    </div>
-
-                    <div className="flex flex-col justify-between rounded-xl border border-white/20 bg-white/[0.11] px-3.5 py-3 shadow-[0_8px_20px_-8px_rgba(2,25,68,0.4)] backdrop-blur-md transition-all duration-200 hover:border-white/35 hover:bg-white/[0.16]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xl font-bold leading-none tracking-tight tabular-nums text-white">
-                          {streak} {streak === 1 ? "day" : "days"}
-                        </span>
-                        <Flame className="h-4 w-4 shrink-0 fill-current text-amber-300" />
-                      </div>
-                      <p className="mt-2 whitespace-nowrap text-xs font-medium text-blue-50/85">Learning streak</p>
-                    </div>
-
-                    <div className="flex flex-col justify-between rounded-xl border border-white/20 bg-white/[0.11] px-3.5 py-3 shadow-[0_8px_20px_-8px_rgba(2,25,68,0.4)] backdrop-blur-md transition-all duration-200 hover:border-white/35 hover:bg-white/[0.16]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xl font-bold leading-none tracking-tight tabular-nums text-white">{week.total}h</span>
-                        <Clock className="h-4 w-4 shrink-0 text-sky-200" />
-                      </div>
-                      <p className="mt-2 whitespace-nowrap text-xs font-medium text-blue-50/85">This week</p>
-                    </div>
-
-                    <div className="flex flex-col justify-between rounded-xl border border-white/20 bg-white/[0.11] px-3.5 py-3 shadow-[0_8px_20px_-8px_rgba(2,25,68,0.4)] backdrop-blur-md transition-all duration-200 hover:border-white/35 hover:bg-white/[0.16]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xl font-bold leading-none tracking-tight tabular-nums text-white">
-                          {priorityItems.length - completedItems}
-                        </span>
-                        <ListTodo className="h-4 w-4 shrink-0 text-amber-200" />
-                      </div>
-                      <p className="mt-2 whitespace-nowrap text-xs font-medium text-blue-50/85">Priority tasks</p>
-                    </div>
+                  <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                    <Button
+                      variant="ghost"
+                      rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
+                      onClick={() => activeCourse && openCourse(activeCourse)}
+                      disabled={!activeCourse}
+                      className="rounded-xl bg-white px-5 font-semibold text-[#03265A] shadow-[0_8px_20px_-6px_rgba(0,0,0,0.35)] hover:bg-blue-50 hover:text-[#03265A] active:scale-[0.98]"
+                    >
+                      Resume learning
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
+                      onClick={() => onNavigate("My Notes")}
+                      className="rounded-xl border border-white/25 bg-white/5 px-4 font-semibold text-white hover:bg-white/15 hover:text-white active:scale-[0.98]"
+                    >
+                      Study notes
+                    </Button>
                   </div>
+                </div>
+
+                {/* Only the stats the tiles below do not already show (hours and tasks live there). */}
+                <div className="grid grid-cols-2 lg:grid-cols-1 self-center overflow-hidden rounded-2xl border border-white/15 bg-white/[0.07] backdrop-blur-md">
+                  {[
+                    { label: "Focus score", value: String(focusScore), icon: Target, tint: "text-emerald-300" },
+                    { label: "Day streak", value: String(streak), icon: Flame, tint: "text-amber-300" },
+                  ].map(({ label, value, icon: Icon, tint }, i) => (
+                    <div
+                      key={label}
+                      className={cn("px-5 py-4", i === 0 && "border-r border-white/10 lg:border-r-0 lg:border-b")}
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-blue-100/80">
+                        <Icon className={cn("h-3.5 w-3.5 shrink-0", tint)} aria-hidden="true" />
+                        <span className="truncate">{label}</span>
+                      </div>
+                      <p className="mt-1.5 text-2xl font-bold leading-none tracking-tight tabular-nums text-white">{value}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
             </section>
