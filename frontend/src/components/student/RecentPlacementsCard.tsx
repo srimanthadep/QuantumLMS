@@ -57,7 +57,10 @@ export default function RecentPlacementsCard({
         ) : (
           <MirrorFlipCarousel
             images={items}
-            scale={122}
+            scale={118}
+            curve={35}
+            // "light" leaves out the black fringe that outlines each card on a light page.
+            theme="light"
             arrows={false}
             style={{ width: "100%", height: "100%" }}
           />

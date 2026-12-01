@@ -3,6 +3,8 @@ import { Menu, Search } from "lucide-react"
 import type { CurrentUser, UserRole } from "@/types"
 import { Kbd } from "@/components/ui/kbd"
 import { ThemeAccentPicker } from "@/components/ui/ThemeAccentPicker"
+import { cn } from "@/lib/utils"
+import { setDashboardVersion, useDashboardVersion } from "@/lib/dashboardVersion"
 import { Brand } from "./Sidebar"
 import NotificationsMenu, { type NotificationSource } from "./NotificationsMenu"
 import UserMenu from "./UserMenu"
@@ -72,11 +74,35 @@ export default function TopBar({
       {children}
 
       <div className="flex items-center gap-1.5 sm:ml-auto sm:gap-2">
+        {role === "Student" && <DashboardVersionSwitch />}
         {/* Visible at every width: on phones this is the only way to change theme and accent. */}
         <ThemeAccentPicker />
         <NotificationsMenu source={notifications} />
         <UserMenu user={user} onSwitchRole={onSwitchRole} onLogout={onLogout} onResetDemo={onResetDemo} storageNote={storageNote} onOpenSettings={onOpenSettings} />
       </div>
     </header>
+  )
+}
+
+/** Switches the student dashboard between the original design (v1) and the redesign (v2). */
+function DashboardVersionSwitch() {
+  const version = useDashboardVersion()
+  return (
+    <div role="group" aria-label="Dashboard design" className="flex h-9 items-center rounded-md border border-border bg-surface p-0.5">
+      {(["v1", "v2"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={version === v}
+          onClick={() => setDashboardVersion(v)}
+          className={cn(
+            "h-full rounded-[5px] px-2.5 text-xs font-semibold transition-colors",
+            version === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+          )}
+        >
+          {v}
+        </button>
+      ))}
+    </div>
   )
 }

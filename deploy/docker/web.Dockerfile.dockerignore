@@ -1,0 +1,9 @@
+# Build context is the whole repository; send only what the web image needs.
+*
+!frontend
+!.figma/make/site.json
+!deploy/docker/web-nginx.conf
+frontend/node_modules
+frontend/dist
+frontend/.env*
+frontend/*.tsbuildinfo
