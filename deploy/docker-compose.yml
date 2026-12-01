@@ -1,0 +1,134 @@
+# Quantum LMS on one EC2 host (see deploy/DEPLOY_EC2.md).
+#
+#   host Nginx :443 ── lms.quantumschool.ai ──┬─ /api, /ws ─► api    127.0.0.1:4000
+#   (TLS, Let's Encrypt)                       └─ /         ─► web    127.0.0.1:8080
+#                   ── live.lms.quantumschool.ai ───────────► livekit 127.0.0.1:7880 (host network)
+#
+# The database is external (Supabase or RDS PostgreSQL); nothing here stores it.
+# Run from this folder:  docker compose up -d --build
+name: quantum-lms
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  # Uploads are shared by the API (uid 1000, "node") and the media worker; a new volume is root-owned, so hand it over once.
+  uploads-init:
+    image: busybox:1.37
+    command: ["sh", "-c", "chown 1000:1000 /uploads"]
+    volumes:
+      - uploads:/uploads
+    restart: "no"
+
+  # Fastify API. Applies pending database migrations on start (backend/Dockerfile), then serves /api and /ws.
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: quantum-lms/api:latest
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "4000"
+      PUBLIC_API_URL: https://${LMS_DOMAIN:?set LMS_DOMAIN in deploy/.env}
+      CORS_ORIGINS: https://${LMS_DOMAIN}
+      CLERK_AUTHORIZED_PARTIES: https://${LMS_DOMAIN}
+      CLERK_INVITE_REDIRECT_URL: https://${LMS_DOMAIN}/sign-up
+      # Only host Nginx sits in front of the API.
+      TRUST_PROXY_HOPS: "1"
+      LOCAL_STORAGE_DIR: /app/.data/uploads
+      LIVEKIT_URL: wss://${LIVEKIT_DOMAIN:?set LIVEKIT_DOMAIN in deploy/.env}
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - uploads:/app/.data/uploads
+      - ./certs:/app/certs:ro
+    depends_on:
+      uploads-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    logging: *logging
+
+  # Media worker: ffprobe, audio extraction, Whisper transcripts and chapters, ffmpeg encodes, covers. One job at a time.
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.worker
+      args:
+        WHISPER_MODEL_REVISION: ${WHISPER_MODEL_REVISION:-536b0662742c02347bc0e980a01041f333bce120}
+    image: quantum-lms/media-worker:latest
+    # Same uid as the API so both can read and write the shared uploads volume.
+    user: "1000:1000"
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOME: /tmp
+      LOCAL_STORAGE_DIR: /app/.data/uploads
+    volumes:
+      - uploads:/app/.data/uploads
+      - ./certs:/app/certs:ro
+    depends_on:
+      # The API runs the migrations; the worker starts after it is healthy.
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+  # The built web app (static files), served to host Nginx only.
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/docker/web.Dockerfile
+      args:
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:?set VITE_CLERK_PUBLISHABLE_KEY in deploy/.env}
+    image: quantum-lms/web:latest
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    logging: *logging
+
+  # QuantumLive media server. Host networking: WebRTC needs UDP 50000-60000, TCP 7881 and TURN on 3478/udp and 5349/tcp.
+  # Signalling (7880) is reached only through host Nginx (wss://LIVEKIT_DOMAIN); the security group keeps 7880 closed.
+  # Start it after the Let's Encrypt certificate for LIVEKIT_DOMAIN exists (TURN/TLS reads it).
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    network_mode: host
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        log_level: info
+        rtc:
+          tcp_port: 7881
+          port_range_start: 50000
+          port_range_end: 60000
+          use_external_ip: true
+        keys:
+          ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in deploy/.env}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in deploy/.env}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - http://127.0.0.1:4000/api/quantumlive/webhook
+        turn:
+          enabled: true
+          domain: ${LIVEKIT_DOMAIN}
+          udp_port: 3478
+          tls_port: 5349
+          cert_file: /etc/letsencrypt/live/${LIVEKIT_DOMAIN}/fullchain.pem
+          key_file: /etc/letsencrypt/live/${LIVEKIT_DOMAIN}/privkey.pem
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  uploads:

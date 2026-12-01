@@ -9,7 +9,9 @@ import StudentDataProvider, { useStudentData } from "./data/StudentDataProvider"
 import { useLiveClassAlerts } from "./data/useLiveClassAlerts"
 import type { SubmissionInput } from "./data/actions"
 import { relTime } from "./studentUtils"
+import { useDashboardVersion } from "@/lib/dashboardVersion"
 const StudentDashboardPage = lazy(() => import("./StudentDashboardPage"))
+const StudentDashboardPageV1 = lazy(() => import("./StudentDashboardPageV1"))
 const MyCoursesPage = lazy(() => import("./MyCoursesPage"))
 const CourseDetailsPage = lazy(() => import("./CourseDetailsPage"))
 const SchedulePage = lazy(() => import("./SchedulePage"))
@@ -228,6 +230,7 @@ export default function StudentPortal(props: StudentPortalProps) {
 
 function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalProps) {
   const data = useStudentData()
+  const dashboardVersion = useDashboardVersion()
   const { courses, catalog, assignments, quizzes } = data.view
   const [activeTab, setActiveTabState] = useState<StudentNavPage>(() => parseInitialTab())
   const [enrollmentCourse, setEnrollmentCourse] = useState<CourseItem | null>(null)
@@ -387,7 +390,11 @@ function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalPr
       case "Alumni Placements":
         return <AlumniPage onNavigate={navigateTo} onToast={onToast} />
       default:
-        return <StudentDashboardPage onNavigate={navigateTo} onToast={onToast} courses={courses} assignments={assignments} quizzes={quizzes} />
+        return dashboardVersion === "v1" ? (
+          <StudentDashboardPageV1 onNavigate={navigateTo} onToast={onToast} courses={courses} assignments={assignments} quizzes={quizzes} />
+        ) : (
+          <StudentDashboardPage onNavigate={navigateTo} onToast={onToast} courses={courses} assignments={assignments} quizzes={quizzes} />
+        )
     }
   }
 
