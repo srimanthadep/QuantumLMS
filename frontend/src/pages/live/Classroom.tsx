@@ -11,16 +11,16 @@ import {
   ParticipantTile,
   RoomAudioRenderer,
   StartAudio,
-  TrackToggle,
   useLocalParticipant,
   useLocalParticipantPermissions,
   useParticipants,
   useRoomContext,
+  useTrackToggle,
   useTracks,
   type LocalUserChoices,
 } from "@livekit/components-react"
-import { DisconnectReason, RoomEvent, Track, VideoPresets, type Participant } from "livekit-client"
-import { Circle, Hand, MessageSquare, MicOff, MonitorUp, PhoneOff, Power, Radio, Square, UserMinus, Users, X } from "lucide-react"
+import { DisconnectReason, RoomEvent, Track, VideoPresets, type Participant, type ScreenShareCaptureOptions } from "livekit-client"
+import { Circle, Hand, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Power, Square, UserMinus, Users, Video, VideoOff, X, type LucideIcon } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/components/ui/toast"
@@ -158,12 +158,13 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
     }
   }
 
+  const now = useNow()
+  const recording = recordingSince !== null
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <TopBar pass={pass} count={participants.length} raised={raised.length} recording={recordingNow} onEnd={host ? endForAll : undefined} />
-
-      <div className="flex min-h-0 flex-1">
-        <main className="qlive-stage relative min-w-0 flex-1 p-2 sm:p-3">
+      <div className="flex min-h-0 flex-1 gap-3 px-2 pt-2 sm:px-4 sm:pt-4">
+        <main className="qlive-stage relative min-w-0 flex-1">
           {screen ? (
             <FocusLayoutContainer className="h-full">
               <CarouselLayout tracks={cameras}>
@@ -176,132 +177,214 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
               <ParticipantTile />
             </GridLayout>
           )}
+
+          {/* Status floats over the stage instead of taking a bar of its own. */}
+          <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap items-center gap-2">
+            <span className="qlive-chip">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
+              Live <span className="tabular-nums text-white/70">{elapsedLabel(now, pass.session.starts_at)}</span>
+            </span>
+            {recordingNow && (
+              <span className="qlive-chip" title="This class is being recorded">
+                <Circle className="h-2.5 w-2.5 fill-red-500 text-red-500" aria-hidden="true" /> REC
+              </span>
+            )}
+            {host && raised.length > 0 && (
+              <span className="qlive-chip text-amber-200">
+                <Hand className="h-3.5 w-3.5" aria-hidden="true" /> {raised.length} raised
+              </span>
+            )}
+          </div>
           <StartAudio label="Click to hear the class" className="qlive-start-audio" />
         </main>
 
         {panel && (
-          <aside className="qlive-panel absolute inset-0 z-20 flex flex-col sm:static sm:w-[340px] sm:shrink-0" aria-label={panel === "chat" ? "Class chat" : "People in class"}>
-            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-              <p className="text-sm font-semibold text-white">{panel === "chat" ? "Class chat" : `People (${participants.length})`}</p>
-              <button type="button" aria-label="Close panel" onClick={() => setPanel(null)} className="rounded-md p-1 text-white/70 hover:bg-white/10 hover:text-white">
-                <X className="h-4 w-4" />
+          <aside className="qlive-panel absolute inset-2 z-20 flex flex-col sm:static sm:inset-auto sm:w-[360px] sm:shrink-0" aria-label={panel === "chat" ? "Class chat" : "People in class"}>
+            <div className="flex items-center justify-between px-5 pb-2 pt-4">
+              <p className="text-[15px] font-medium text-white">{panel === "chat" ? "In-call messages" : "People"}</p>
+              <button type="button" aria-label="Close panel" onClick={() => setPanel(null)} className="qlive-icon-btn h-9 w-9 rounded-full">
+                <X className="h-5 w-5" />
               </button>
             </div>
+            {panel === "people" && <p className="px-5 pb-2 text-[11px] font-medium uppercase tracking-wider text-white/45">In class · {participants.length}</p>}
             {panel === "chat" ? <Chat /> : <People participants={participants} pass={pass} />}
           </aside>
         )}
       </div>
 
-      <footer className="qlive-controls flex items-center justify-center gap-2 px-3 py-3">
-        <TrackToggle source={Track.Source.Microphone} className="qlive-ctrl" showIcon>
-          <span className="hidden md:inline">Mic</span>
-        </TrackToggle>
-        <TrackToggle source={Track.Source.Camera} className="qlive-ctrl" showIcon>
-          <span className="hidden md:inline">Camera</span>
-        </TrackToggle>
-        {canShare && (
-          <TrackToggle source={Track.Source.ScreenShare} className="qlive-ctrl" showIcon captureOptions={{ audio: true, selfBrowserSurface: "exclude" }}>
-            <span className="hidden md:inline">Share screen</span>
-          </TrackToggle>
-        )}
-        {host && (
+      <footer className="flex flex-wrap items-center justify-center gap-2 px-3 py-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5 md:py-4">
+        <div className="hidden min-w-0 items-center gap-3 text-[15px] text-white md:flex">
+          <span className="tabular-nums">{new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+          <span className="h-4 w-px bg-white/25" aria-hidden="true" />
+          <span className="truncate font-medium" title={pass.session.title}>{pass.session.title}</span>
+        </div>
+
+        <div className="flex items-center gap-2 sm:gap-3 md:col-start-2">
+          <MediaToggle source={Track.Source.Microphone} on={Mic} off={MicOff} label={(on) => (on ? "Turn off microphone" : "Turn on microphone")} />
+          <MediaToggle source={Track.Source.Camera} on={Video} off={VideoOff} label={(on) => (on ? "Turn off camera" : "Turn on camera")} />
+          {canShare && (
+            <MediaToggle
+              source={Track.Source.ScreenShare}
+              on={MonitorUp}
+              off={MonitorUp}
+              label={(on) => (on ? "Stop presenting" : "Present your screen")}
+              captureOptions={{ audio: true, selfBrowserSurface: "exclude" }}
+            />
+          )}
+          {host && (
+            <button
+              type="button"
+              aria-pressed={recording}
+              onClick={() => void (recording ? stopRecording() : startRecording())}
+              className={cn("qlive-btn", recording && "qlive-btn-rec w-auto px-4")}
+              aria-label={recording ? "Stop recording" : "Record this class"}
+              title={recording ? "Stop recording" : "Record this class (choose this tab, with tab audio)"}
+            >
+              {recording ? (
+                <>
+                  <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  <RecordingClock since={recordingSince} />
+                </>
+              ) : (
+                <Circle className="h-5 w-5 fill-red-500 text-red-500" aria-hidden="true" />
+              )}
+            </button>
+          )}
+          {!host && (
+            <button type="button" aria-pressed={myHand} onClick={toggleHand} className="qlive-btn" aria-label={myHand ? "Lower hand" : "Raise hand"} title={myHand ? "Lower hand" : "Raise hand"}>
+              <Hand className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+          <LeaveButton host={host} onLeave={() => void room.disconnect()} onEndForAll={() => void endForAll()} />
+        </div>
+
+        <div className="flex items-center justify-end gap-1 md:col-start-3">
           <button
             type="button"
-            aria-pressed={recordingSince !== null}
-            onClick={() => void (recordingSince ? stopRecording() : startRecording())}
-            className={cn("qlive-ctrl", recordingSince !== null && "qlive-ctrl-rec")}
-            title={recordingSince ? "Stop recording" : "Record this class (choose this tab, with tab audio)"}
+            aria-pressed={panel === "people"}
+            onClick={() => setPanel(panel === "people" ? null : "people")}
+            className="qlive-side-btn"
+            aria-label={`People (${participants.length})`}
+            title="People"
           >
-            {recordingSince !== null ? <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" /> : <Circle className="h-4 w-4 fill-red-500 text-red-500" aria-hidden="true" />}
-            <span className="hidden md:inline">{recordingSince !== null ? <>Stop <RecordingClock since={recordingSince} /></> : "Record"}</span>
+            <Users className="h-5 w-5" aria-hidden="true" />
+            <span className="qlive-count">{participants.length}</span>
+            {host && raised.length > 0 && <span className="qlive-dot bg-amber-400" aria-hidden="true" />}
           </button>
-        )}
-        {!host && (
-          <button type="button" aria-pressed={myHand} onClick={toggleHand} className={cn("qlive-ctrl", myHand && "qlive-ctrl-on")}>
-            <Hand className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden md:inline">{myHand ? "Lower hand" : "Raise hand"}</span>
+          <button
+            type="button"
+            aria-pressed={panel === "chat"}
+            onClick={() => {
+              setPanel(panel === "chat" ? null : "chat")
+              setUnread(0)
+            }}
+            className="qlive-side-btn"
+            aria-label={unread ? `Chat, ${unread} unread` : "Chat"}
+            title="Chat with everyone"
+          >
+            <MessageSquare className="h-5 w-5" aria-hidden="true" />
+            {unread > 0 && panel !== "chat" && <span className="qlive-dot bg-[var(--lk-accent-bg)]" aria-hidden="true" />}
           </button>
-        )}
-        <span className="mx-1 hidden h-6 w-px bg-white/15 sm:block" aria-hidden="true" />
-        <button
-          type="button"
-          aria-pressed={panel === "chat"}
-          onClick={() => {
-            setPanel(panel === "chat" ? null : "chat")
-            setUnread(0)
-          }}
-          className={cn("qlive-ctrl relative", panel === "chat" && "qlive-ctrl-on")}
-        >
-          <MessageSquare className="h-4 w-4" aria-hidden="true" />
-          <span className="hidden md:inline">Chat</span>
-          {unread > 0 && panel !== "chat" && <span className="qlive-badge">{unread > 9 ? "9+" : unread}</span>}
-        </button>
-        <button type="button" aria-pressed={panel === "people"} onClick={() => setPanel(panel === "people" ? null : "people")} className={cn("qlive-ctrl relative", panel === "people" && "qlive-ctrl-on")}>
-          <Users className="h-4 w-4" aria-hidden="true" />
-          <span className="hidden md:inline">People</span>
-          {host && raised.length > 0 && <span className="qlive-badge qlive-badge-warn">{raised.length}</span>}
-        </button>
-        <button type="button" onClick={() => void room.disconnect()} className="qlive-ctrl qlive-ctrl-leave">
-          <PhoneOff className="h-4 w-4" aria-hidden="true" />
-          <span className="hidden md:inline">Leave</span>
-        </button>
+        </div>
       </footer>
     </div>
   )
 }
 
-function RecordingClock({ since }: { since: number }) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(t)
-  }, [])
-  const s = Math.max(0, Math.floor((now - since) / 1000))
-  return <span className="tabular-nums">{`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`}</span>
+/** Mic, camera or screen share. Lucide icons instead of LiveKit's, whose artwork sits off centre in a round button. */
+function MediaToggle({ source, on, off, label, captureOptions }: {
+  source: Track.Source.Microphone | Track.Source.Camera | Track.Source.ScreenShare
+  on: LucideIcon
+  off: LucideIcon
+  label: (enabled: boolean) => string
+  captureOptions?: ScreenShareCaptureOptions
+}) {
+  const { buttonProps, enabled } = useTrackToggle({ source, captureOptions } as Parameters<typeof useTrackToggle>[0])
+  const Icon = enabled ? on : off
+  return (
+    <button {...buttonProps} className={cn(buttonProps.className, "qlive-btn")} aria-label={label(enabled)} title={label(enabled)}>
+      <Icon aria-hidden="true" />
+    </button>
+  )
 }
 
-function TopBar({ pass, count, raised, recording, onEnd }: { pass: RoomPass; count: number; raised: number; recording: boolean; onEnd?: () => void }) {
+/** Hang up. Hosts choose between leaving (the class goes on) and ending it for everyone. */
+function LeaveButton({ host, onLeave, onEndForAll }: { host: boolean; onLeave: () => void; onEndForAll: () => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: PointerEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener("pointerdown", close)
+    document.addEventListener("keydown", close)
+    return () => {
+      document.removeEventListener("pointerdown", close)
+      document.removeEventListener("keydown", close)
+    }
+  }, [open])
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        onClick={() => (host ? setOpen((v) => !v) : onLeave())}
+        className="qlive-hangup"
+        aria-label={host ? "Leave or end the class" : "Leave class"}
+        aria-haspopup={host ? "menu" : undefined}
+        aria-expanded={host ? open : undefined}
+        title="Leave"
+      >
+        <PhoneOff className="h-5 w-5" aria-hidden="true" />
+      </button>
+      {open && (
+        <div role="menu" className="qlive-menu absolute bottom-full left-1/2 mb-3 w-64 -translate-x-1/2">
+          <button type="button" role="menuitem" onClick={onLeave} className="qlive-menu-item">
+            <span className="font-medium">Leave class</span>
+            <span className="text-[12px] text-white/55">The class keeps going without you</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              onEndForAll()
+            }}
+            className="qlive-menu-item text-red-300"
+          >
+            <span className="flex items-center gap-2 font-medium">
+              <Power className="h-4 w-4" aria-hidden="true" /> End class for everyone
+            </span>
+            <span className="text-[12px] text-white/55">Everyone is disconnected</span>
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function useNow(ms = 1000) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 1000)
+    const t = window.setInterval(() => setNow(Date.now()), ms)
     return () => window.clearInterval(t)
-  }, [])
-  const started = Date.parse(pass.session.starts_at)
-  const elapsed = Math.max(0, Math.floor((now - started) / 1000))
-  const clock = now >= started ? `${Math.floor(elapsed / 3600) ? `${Math.floor(elapsed / 3600)}:` : ""}${String(Math.floor((elapsed % 3600) / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}` : `Starts ${new Date(started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-  return (
-    <header className="qlive-topbar flex items-center gap-3 px-3 py-2.5 sm:px-4">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--lk-accent-bg)] text-white" title="QuantumLive">
-        <Radio className="h-4 w-4" aria-hidden="true" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-white">{pass.session.title}</p>
-        <p className="truncate text-[11px] text-white/60">{pass.session.batch_name} · QuantumLive</p>
-      </div>
-      {recording && (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white ring-1 ring-white/20" title="This class is being recorded">
-          <Circle className="h-2.5 w-2.5 animate-pulse fill-red-500 text-red-500" aria-hidden="true" /> REC
-        </span>
-      )}
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/15 px-2.5 py-1 text-[11px] font-semibold text-red-300 ring-1 ring-red-400/30">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-400" aria-hidden="true" />
-        LIVE <span className="tabular-nums text-red-200/90">{clock}</span>
-      </span>
-      <span className="hidden items-center gap-1 text-caption text-white/70 sm:inline-flex">
-        <Users className="h-3.5 w-3.5" aria-hidden="true" /> {count}
-        {raised > 0 && onEnd && (
-          <span className="ml-2 inline-flex items-center gap-1 text-amber-300">
-            <Hand className="h-3.5 w-3.5" aria-hidden="true" /> {raised}
-          </span>
-        )}
-      </span>
-      {onEnd && (
-        <button type="button" onClick={onEnd} className="qlive-end inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-caption font-semibold">
-          <Power className="h-3.5 w-3.5" aria-hidden="true" /> <span className="hidden sm:inline">End for all</span>
-        </button>
-      )}
-    </header>
-  )
+  }, [ms])
+  return now
+}
+
+/** Time since the scheduled start (or when it starts, before then). */
+function elapsedLabel(now: number, startsAt: string) {
+  const started = Date.parse(startsAt)
+  if (now < started) return `starts ${new Date(started).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+  const s = Math.floor((now - started) / 1000)
+  const h = Math.floor(s / 3600)
+  return `${h ? `${h}:` : ""}${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`
+}
+
+function RecordingClock({ since }: { since: number }) {
+  const now = useNow()
+  const s = Math.max(0, Math.floor((now - since) / 1000))
+  return <span className="tabular-nums">{`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`}</span>
 }
 
 function People({ participants, pass }: { participants: Participant[]; pass: RoomPass }) {

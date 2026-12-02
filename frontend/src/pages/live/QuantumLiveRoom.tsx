@@ -111,15 +111,13 @@ export default function QuantumLiveRoom() {
   return (
     <div data-lk-theme="default" className="qlive flex min-h-dvh w-full flex-col">
       <header className="flex items-center gap-3 px-4 py-3 sm:px-6">
-        <Button variant="ghost" size="sm" className="text-white/80 hover:bg-white/10 hover:text-white" leftIcon={<ArrowLeft aria-hidden="true" />} onClick={back}>
-          Back
-        </Button>
-        <span className="ml-auto inline-flex items-center gap-2 text-sm font-semibold tracking-tight text-white">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--lk-accent-bg)]">
-            <Radio className="h-4 w-4" aria-hidden="true" />
-          </span>
+        <span className="inline-flex items-center gap-2 text-[17px] font-medium tracking-tight text-white">
+          <img src="/assets/logo.png" alt="" className="h-6 w-auto" />
           QuantumLive
         </span>
+        <Button variant="ghost" size="sm" className="ml-auto rounded-full text-white/80 hover:bg-white/10 hover:text-white" leftIcon={<ArrowLeft aria-hidden="true" />} onClick={back}>
+          Back
+        </Button>
       </header>
 
       {stage.kind === "loading" && <FullScreenMessage icon={<Radio className="h-6 w-6 animate-pulse" />} title="Checking your seat…" />}
@@ -170,30 +168,33 @@ export default function QuantumLiveRoom() {
         />
       )}
       {stage.kind === "lobby" && (
-        <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-6 px-4 pb-10 lg:flex-row lg:items-center lg:gap-12">
-          <div className="max-w-md text-center lg:text-left">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--lk-accent-bg)]">{stage.pass.session.batch_name}</p>
-            <h1 className="mt-2 text-2xl font-semibold leading-tight text-white sm:text-3xl">{stage.pass.session.title}</h1>
-            <p className="mt-3 text-sm leading-relaxed text-white/70">
-              {stage.pass.role === "host"
-                ? "You're the host. Check your camera and microphone, then start teaching. Learners can join once you're in."
-                : "Check your camera and microphone before you join. You can turn them on or off any time during class."}
-            </p>
-            <p className="mt-4 text-caption text-white/50">
-              {new Date(stage.pass.session.starts_at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })} –{" "}
-              {new Date(stage.pass.session.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · Streamed in QuantumLive, no other app needed
-            </p>
-          </div>
-          <div className="qlive-prejoin w-full max-w-md">
+        <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-4 pb-12 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-14">
+          <div className="qlive-prejoin w-full">
             <PreJoin
               defaults={{ username: user.name || "You", videoEnabled: stage.pass.role === "host", audioEnabled: stage.pass.role === "host" }}
-              joinLabel={stage.pass.role === "host" ? "Start class" : "Join class"}
+              joinLabel={stage.pass.role === "host" ? "Start class" : "Join now"}
               micLabel="Microphone"
               camLabel="Camera"
               persistUserChoices
               onSubmit={(choices) => setStage({ kind: "live", pass: stage.pass, choices })}
               onError={() => {}}
             />
+          </div>
+          <div className="text-center lg:text-left">
+            <h1 className="text-[28px] font-normal leading-tight tracking-tight text-white sm:text-[34px]">
+              {stage.pass.role === "host" ? "Ready to start?" : "Ready to join?"}
+            </h1>
+            <p className="mt-3 text-[15px] font-medium text-white/85">{stage.pass.session.title}</p>
+            <p className="mt-1 text-sm text-white/55">
+              {stage.pass.session.batch_name} ·{" "}
+              {new Date(stage.pass.session.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} –{" "}
+              {new Date(stage.pass.session.ends_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+            </p>
+            <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-white/55 lg:mx-0">
+              {stage.pass.role === "host"
+                ? "Check your camera and microphone, then start teaching. Learners can join once you're in."
+                : "Check your camera and microphone. You can turn them on or off any time during class."}
+            </p>
           </div>
         </main>
       )}
