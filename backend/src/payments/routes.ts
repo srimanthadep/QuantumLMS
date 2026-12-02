@@ -18,7 +18,7 @@ export async function paymentModule(app: FastifyInstance, ctx: AppContext) {
   })
   // Live batches are a separate product: their own price, seats, schedule and videos. No course is involved.
   app.get("/api/catalog/batches", async () => {
-    const rows = await ctx.db.execute(sql`select b.id,b.name,b.instructor,b.instructor_avatar,b.starts_at,b.ends_at,b.start_date,b.end_date,b.schedule,b.timezone,b.max_seats,b.delivery_mode,b.notes as description,
+    const rows = await ctx.db.execute(sql`select b.id,b.name,b.instructor,b.instructor_avatar,b.starts_at,b.ends_at,to_char(b.starts_at at time zone b.timezone,'YYYY-MM-DD') as start_date,to_char((b.ends_at - interval '1 millisecond') at time zone b.timezone,'YYYY-MM-DD') as end_date,b.schedule,b.timezone,b.max_seats,b.delivery_mode,b.notes as description,
         b.lifecycle,b.allow_late_join,b.registration_deadline,o.id as offer_id,o.price,o.currency,c.title as topic,
         greatest(0, b.max_seats - (select count(*) from lms.batch_registrations r where r.batch_id=b.id and r.state in ('confirmed','paused'))
           - (select count(*) from lms.seat_reservations x where x.batch_id=b.id and x.state='active' and x.expires_at>now()))::int as seats_left

@@ -34,7 +34,6 @@ let catalogCache: {
       course_id: string
       position: number
       title: string
-      duration: string
       minutes: number
       type: string
       summary: string
@@ -65,7 +64,6 @@ async function getCatalogData(db: Db) {
         course_id: lessons.course_id,
         position: lessons.position,
         title: lessons.title,
-        duration: lessons.duration,
         minutes: lessons.minutes,
         type: lessons.type,
         summary: lessons.summary,

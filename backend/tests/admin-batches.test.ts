@@ -148,8 +148,6 @@ describe("admin cohort batches CRUD and student roster management", () => {
       delivery_mode: "Self-Paced",
       replay_delay_hours: 4,
       access_expiry_months: 18,
-      features: { liveChat: true, doubtClearing: false, aiTutor: true, certificate: true },
-      status: "Upcoming",
       notes: "Initial test cohort",
     })
     assert.equal(createRes.status, 201, JSON.stringify(createRes.body))
@@ -161,17 +159,14 @@ describe("admin cohort batches CRUD and student roster management", () => {
     assert.equal((await admin.call("PUT", `/api/live/batches/${primaryBatchId}/settings`, { provider: "meet_link", join_url: "https://meet.google.com/abc-defg-hij" })).status, 200)
     assert.equal((await admin.call("GET", `/api/live/batches/${primaryBatchId}/settings`)).body.join_url, "https://meet.google.com/abc-defg-hij")
     assert.equal((await admin.call("GET", `/api/admin/batches/${primaryBatchId}`)).body.batch.meeting_url, null)
-    assert.equal(createRes.body.batch.features.doubtClearing, false)
 
     const patchRes = await superAdmin.call("PATCH", `/api/admin/batches/${primaryBatchId}`, {
       name: "Batch Alpha — Updated",
-      status: "Active",
       max_seats: 1,
       notes: "Seat limit tightened to test capacity",
     })
     assert.equal(patchRes.status, 200, JSON.stringify(patchRes.body))
     assert.equal(patchRes.body.batch.name, "Batch Alpha — Updated")
-    assert.equal(patchRes.body.batch.status, "Active")
     assert.equal(patchRes.body.batch.max_seats, 1)
 
     const dupRes = await admin.call("POST", `/api/admin/batches/${primaryBatchId}/duplicate`, {

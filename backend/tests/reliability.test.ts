@@ -50,7 +50,7 @@ test("reminders and threshold alerts persist once; cancelled sessions and unpubl
  const now=Date.now(),course="notify-course",batch="notify-batch",session="notify-session"
  await h.ctx.db.insert(courses).values({id:course,code:"NOTIFY",title:"Notifications",category:"AI",instructor:"Teacher",level:"Beginner"})
  await h.ctx.db.insert(course_offers).values({id:"notify-offer",course_id:course,title:"Live",mode:"live",status:"Published",price:0})
- await h.ctx.db.insert(cohort_batches).values({id:batch,course_id:course,offer_id:"notify-offer",name:"Cohort",instructor:"Teacher",start_date:"2026-01-01",end_date:"2030-01-01",starts_at:new Date(now-86400000),ends_at:new Date(now+86400000),registration_deadline:new Date(now+3600000),max_seats:250,minimum_paid_registrations:1,lifecycle:"Recruiting"})
+ await h.ctx.db.insert(cohort_batches).values({id:batch,course_id:course,offer_id:"notify-offer",name:"Cohort",instructor:"Teacher",starts_at:new Date(now-86400000),ends_at:new Date(now+86400000),registration_deadline:new Date(now+3600000),max_seats:250,minimum_paid_registrations:1,lifecycle:"Recruiting"})
  await h.ctx.db.transaction(tx=>admit(tx,{batchId:batch,student:id,paidAt:new Date()}))
  // Batch-context assessments follow course access that older releases granted through a batch place; new registrations do not create it.
  const [registration]=await h.ctx.db.select().from(batch_registrations).where(and(eq(batch_registrations.batch_id,batch),eq(batch_registrations.student_id,id)))

@@ -22,7 +22,6 @@ import {
   Presentation,
   Send,
   Sparkles,
-  Star,
   ThumbsUp,
   Timer,
 } from "lucide-react"
@@ -133,10 +132,6 @@ function CatalogView({ course, onBackToCourses, onEnrollCourse }: CourseDetailsP
               <Button size="lg" loading={enrolling} onClick={() => void enroll()}>
                 Enroll and start learning
               </Button>
-              <span className="flex items-center gap-1 text-caption text-muted-foreground">
-                <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-hidden="true" />
-                <span className="font-medium text-foreground">{course.rating}</span> from {course.reviews} learners
-              </span>
             </div>
           </CardContent>
         </Card>
@@ -487,10 +482,6 @@ function Overview({ course, modules }: { course: CourseItem; modules: { title: s
           <p className="text-sm font-semibold text-foreground">{course.instructor}</p>
           <p className="truncate text-caption text-muted-foreground">{course.instructorRole}</p>
         </div>
-        <span className="flex items-center gap-1 text-caption text-muted-foreground">
-          <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-hidden="true" />
-          <span className="font-medium text-foreground">{course.rating}</span>
-        </span>
       </div>
     </div>
   )

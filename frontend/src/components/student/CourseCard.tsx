@@ -1,5 +1,5 @@
 import { motion } from "framer-motion"
-import { ArrowRight, Clock, Layers, Play, Star } from "lucide-react"
+import { ArrowRight, Clock, Layers, Play } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { transition } from "@/lib/motion"
 import { Badge, Button, Progress } from "@/components/ui"
@@ -10,7 +10,7 @@ import { coverCategory } from "@/pages/student/studentUtils"
 interface CourseCardProps {
   course: CourseItem
   onOpen: () => void
-  /** Catalog cards show rating, duration and an Enroll action instead of progress. */
+  /** Catalog cards show duration and an Enroll action instead of progress. */
   variant?: "enrolled" | "catalog"
   onEnroll?: () => void
   className?: string
@@ -77,11 +77,6 @@ export default function CourseCard({ course, onOpen, variant = "enrolled", onEnr
             <p className="line-clamp-2 text-caption text-muted-foreground">{course.description}</p>
             <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
               <div className="flex items-center gap-3 text-caption text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-hidden="true" />
-                  <span className="font-medium tabular-nums text-foreground">{course.rating}</span>
-                  <span>({course.reviews})</span>
-                </span>
                 <span className="flex items-center gap-1">
                   <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                   {course.duration}

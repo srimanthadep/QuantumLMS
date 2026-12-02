@@ -22,7 +22,8 @@ import type {
   AdminTeacher,
   SecurityAuditLog,
 } from "../data/adminStore"
-import BatchFormDialog, { type BatchFormValues } from "../pages/admin/views/batches/BatchFormDialog"
+import BatchCreateDialog from "../pages/admin/views/batches/BatchCreateDialog"
+import type { BatchFormValues } from "../pages/admin/views/batches/batchTheme"
 import { batchInstructorNames } from "../pages/admin/views/batches/batchTheme"
 
 // 1. Add Teacher / Instructor Modal
@@ -71,10 +72,9 @@ export function CreateBatchModal({
   teachers: AdminTeacher[]
 }) {
   return (
-    <BatchFormDialog
+    <BatchCreateDialog
       open={isOpen}
       onOpenChange={(open) => !open && onClose()}
-      mode="create"
       courses={courses}
       instructors={batchInstructorNames(teachers)}
       onSubmit={onCreate}

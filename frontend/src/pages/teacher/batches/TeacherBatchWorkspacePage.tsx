@@ -409,20 +409,6 @@ function Overview({
             <Detail icon={MonitorPlay} label="Replays" value={!row.replay_enabled ? "Off" : batch.deliveryMode === "Self-Paced" ? "Self-paced" : `${batch.replayDelayHours}h after class`} />
             <Detail icon={Hourglass} label="Access" value={`${batch.accessExpiryMonths} months`} />
           </dl>
-          <div className="mt-4 flex flex-wrap gap-1.5 border-t border-border pt-4">
-            {(
-              [
-                ["liveChat", "Live chat"],
-                ["doubtClearing", "Doubt clearing"],
-                ["aiTutor", "AI tutor"],
-                ["certificate", "Certificate"],
-              ] as const
-            ).map(([key, label]) => (
-              <Badge key={key} tone={batch.features?.[key] ? "primary" : "neutral"} size="sm" className={cn(!batch.features?.[key] && "line-through opacity-70")}>
-                {label}
-              </Badge>
-            ))}
-          </div>
           {row.notes && <p className="mt-4 border-t border-border pt-4 text-caption leading-relaxed text-muted-foreground">{row.notes}</p>}
         </Card>
       </div>

@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/dialog"
 import {
   Plus,
-  Star,
   BookOpen,
   Mail,
   Search,
@@ -199,15 +198,7 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
               </div>
 
               {/* Metrics Row */}
-              <div className="grid grid-cols-3 gap-2 border-t border-border pt-3 text-center">
-                <div className="rounded-lg bg-surface-2 p-2">
-                  <div className="text-[11px] text-muted-foreground">Rating</div>
-                  <div className="text-sm font-bold text-warning flex items-center justify-center gap-1">
-                    <Star className="h-3 w-3 fill-current" />
-                    {teacher.rating}
-                  </div>
-                </div>
-
+              <div className="grid grid-cols-2 gap-2 border-t border-border pt-3 text-center">
                 <div className="rounded-lg bg-surface-2 p-2">
                   <div className="text-[11px] text-muted-foreground">Learners</div>
                   <div className="text-sm font-bold text-foreground font-mono">

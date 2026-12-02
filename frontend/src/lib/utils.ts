@@ -69,3 +69,9 @@ export function formatDateTime(iso: string | null | undefined): string {
   const at = new Date(iso)
   return Number.isNaN(at.getTime()) ? "" : at.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).replace(/\b(am|pm)\b/, (x) => x.toUpperCase())
 }
+
+/** A lesson's length from its minutes: "45 min", "1 hr 20 min", or "" before it has one. */
+export function formatMinutes(minutes: number | null | undefined): string {
+  if (!minutes) return ""
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} hr${minutes % 60 ? ` ${minutes % 60} min` : ""}`
+}

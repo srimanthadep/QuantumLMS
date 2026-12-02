@@ -1,5 +1,5 @@
 import { motion } from "framer-motion"
-import { BookOpenText, CheckCircle2, Circle, Code2, FileText, FlaskConical, Lock, PlayCircle, Presentation } from "lucide-react"
+import { BookOpenText, CheckCircle2, Circle, Code2, FileText, Lock, PlayCircle, Presentation } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { spring } from "@/lib/motion"
 import { Accordion } from "@/components/ui"
@@ -13,8 +13,8 @@ interface CurriculumListProps {
   onSelect: (lesson: LessonItem, moduleIndex: number) => void
 }
 
-const TYPE_ICON = { video: PlayCircle, reading: FileText, lab: FlaskConical, slides: Presentation, notes: BookOpenText, code: Code2 }
-const TYPE_LABEL = { video: "Video", reading: "Reading", lab: "Lab", slides: "Slides", notes: "Notes", code: "Coding exercise" }
+const TYPE_ICON = { video: PlayCircle, reading: FileText, slides: Presentation, notes: BookOpenText, code: Code2 }
+const TYPE_LABEL = { video: "Video", reading: "Reading", slides: "Slides", notes: "Notes", code: "Coding exercise" }
 
 /** Module accordion with per-lesson status; the active lesson has a sliding highlight. */
 export default function CurriculumList({ modules, activeLessonId, completed, unlocked, onSelect }: CurriculumListProps) {

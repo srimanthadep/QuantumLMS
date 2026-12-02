@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { BookOpen, CheckCircle2, Clock, Compass, GraduationCap, Layers, Radio, Search, Star, X } from "lucide-react"
+import { BookOpen, CheckCircle2, Clock, Compass, GraduationCap, Layers, Radio, Search, X } from "lucide-react"
 import {
   Badge,
   Button,
@@ -267,12 +267,11 @@ export default function MyCoursesPage({ onNavigate, onEnrollCourse, onJoinBatch,
                   </DialogDescription>
                 </DialogHeader>
                 <p className="text-sm leading-6 text-muted-foreground">{preview.description}</p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-3 gap-2">
                   {[
                     { icon: Clock, label: "Duration", value: preview.duration },
                     { icon: Layers, label: "Modules", value: String(preview.totalModules) },
                     { icon: GraduationCap, label: "Level", value: preview.level },
-                    { icon: Star, label: "Rating", value: `${preview.rating} (${preview.reviews})` },
                   ].map((s) => (
                     <div key={s.label} className="rounded-md border border-border bg-surface-2 p-3">
                       <s.icon className="h-4 w-4 text-primary-text" aria-hidden="true" />

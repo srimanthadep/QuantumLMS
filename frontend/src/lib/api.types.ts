@@ -224,8 +224,6 @@ export interface Rows {
     join_after_minutes: number
     instructor: string
     instructor_avatar: string
-    start_date: string
-    end_date: string
     schedule: string
     timezone: string
     max_seats: number
@@ -234,8 +232,6 @@ export interface Rows {
     replay_delay_hours: number
     access_expiry_months: number
     meeting_url: string | null
-    features: Json
-    status: string
     notes: string
     position: number
     created_at: string
@@ -382,8 +378,6 @@ export interface Rows {
     level: string
     credits: number
     duration: string
-    rating: string
-    reviews: string
     progress_color: string
     certificate_title: string | null
     certificate_skills: string[]
@@ -545,7 +539,6 @@ export interface Rows {
     course_id: string
     position: number
     title: string
-    duration: string
     minutes: number
     type: string
     summary: string

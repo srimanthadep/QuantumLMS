@@ -19,48 +19,15 @@ import {
 import { badRequest, conflict, notFound } from "../../errors.js"
 import { parse } from "../../http.js"
 import { localInstant } from "../../live/calendar.js"
+import { localDay } from "../../lib/time.js"
 
 const BATCHES_INITIALIZED_KEY = "batches_initialized"
-
-export const BATCH_STATUSES = ["Active", "Upcoming", "Completed", "Archived"] as const
-export type BatchStatus = (typeof BATCH_STATUSES)[number]
 
 export const DELIVERY_MODES = ["Live + Replay", "Replay Only", "Self-Paced"] as const
 export type DeliveryMode = (typeof DELIVERY_MODES)[number]
 
 export const ROSTER_STATUSES = ["Active", "Waitlisted", "Completed", "Paused", "At Risk"] as const
 export type RosterStatus = (typeof ROSTER_STATUSES)[number]
-
-export interface BatchFeatures {
-  liveChat: boolean
-  doubtClearing: boolean
-  aiTutor: boolean
-  certificate: boolean
-}
-
-const DEFAULT_FEATURES: BatchFeatures = {
-  liveChat: true,
-  doubtClearing: true,
-  aiTutor: true,
-  certificate: true,
-}
-
-const FEATURES_SCHEMA = z.object({
-  liveChat: z.boolean().optional(),
-  doubtClearing: z.boolean().optional(),
-  aiTutor: z.boolean().optional(),
-  certificate: z.boolean().optional(),
-})
-
-function normalizeFeatures(raw: unknown, base: BatchFeatures = DEFAULT_FEATURES): BatchFeatures {
-  const f = (raw && typeof raw === "object" ? raw : {}) as Partial<BatchFeatures>
-  return {
-    liveChat: typeof f.liveChat === "boolean" ? f.liveChat : base.liveChat,
-    doubtClearing: typeof f.doubtClearing === "boolean" ? f.doubtClearing : base.doubtClearing,
-    aiTutor: typeof f.aiTutor === "boolean" ? f.aiTutor : base.aiTutor,
-    certificate: typeof f.certificate === "boolean" ? f.certificate : base.certificate,
-  }
-}
 
 function defaultStartDate(offsetDays = 7): string {
   const d = new Date(Date.now() + offsetDays * 86_400_000)
@@ -110,8 +77,6 @@ const DEFAULT_BATCH_SEEDS = [
     replay_delay_hours: 2,
     access_expiry_months: 24,
     meeting_url: null as string | null,
-    features: { liveChat: true, doubtClearing: true, aiTutor: true, certificate: true },
-    status: "Active" as BatchStatus,
     notes: "Flagship enterprise LLM & RAG cohort with weekly Friday demo labs.",
     position: 0,
   },
@@ -129,8 +94,6 @@ const DEFAULT_BATCH_SEEDS = [
     replay_delay_hours: 1,
     access_expiry_months: 24,
     meeting_url: null as string | null,
-    features: { liveChat: true, doubtClearing: true, aiTutor: true, certificate: true },
-    status: "Upcoming" as BatchStatus,
     notes: "Multi-agent tool calling, stateful memory persistence, and evaluation harnesses.",
     position: 1,
   },
@@ -148,8 +111,6 @@ const DEFAULT_BATCH_SEEDS = [
     replay_delay_hours: 4,
     access_expiry_months: 18,
     meeting_url: null as string | null,
-    features: { liveChat: true, doubtClearing: true, aiTutor: true, certificate: true },
-    status: "Active" as BatchStatus,
     notes: "Weekend intensive cohort covering NumPy, Pandas, and PyTorch tensor workflows.",
     position: 2,
   },
@@ -167,8 +128,6 @@ const DEFAULT_BATCH_SEEDS = [
     replay_delay_hours: 0,
     access_expiry_months: 12,
     meeting_url: null as string | null,
-    features: { liveChat: false, doubtClearing: false, aiTutor: true, certificate: true },
-    status: "Completed" as BatchStatus,
     notes: "Completed Q3 cohort; replay access and peer capstones remain unlocked.",
     position: 3,
   },
@@ -186,8 +145,6 @@ const DEFAULT_BATCH_SEEDS = [
     replay_delay_hours: 2,
     access_expiry_months: 24,
     meeting_url: null as string | null,
-    features: { liveChat: true, doubtClearing: true, aiTutor: true, certificate: true },
-    status: "Upcoming" as BatchStatus,
     notes: "Object detection, segmentation, and real-time OpenCV deployment workshops.",
     position: 4,
   },
@@ -220,8 +177,6 @@ export async function seedBatchesDefaults(dbOrTx: Db | Tx, { force = false } = {
       course_id: courseId,
       instructor: seed.instructor,
       instructor_avatar: "",
-      start_date: seed.start_date,
-      end_date: seed.end_date,
       ...liveWindow(seed.start_date, seed.end_date, seed.timezone),
       schedule: seed.schedule,
       timezone: seed.timezone,
@@ -230,8 +185,6 @@ export async function seedBatchesDefaults(dbOrTx: Db | Tx, { force = false } = {
       replay_delay_hours: seed.replay_delay_hours,
       access_expiry_months: seed.access_expiry_months,
       meeting_url: seed.meeting_url,
-      features: seed.features,
-      status: seed.status,
       notes: seed.notes,
       position: seed.position,
     }
@@ -373,12 +326,11 @@ export async function addStudentsToBatchTx(tx: Tx, input: AddStudentsTxInput) {
   return { addedCount, waitlistedCount, skippedCount }
 }
 
-async function queryBatches(db: Db, filters?: { courseId?: string; status?: string; q?: string; batchId?: string }) {
+async function queryBatches(db: Db, filters?: { courseId?: string; q?: string; batchId?: string }) {
 
   const whereClauses = []
   if (filters?.batchId) whereClauses.push(sql`cb.id = ${filters.batchId}`)
   if (filters?.courseId && filters.courseId !== "All") whereClauses.push(sql`cb.course_id = ${filters.courseId}`)
-  if (filters?.status && filters.status !== "All") whereClauses.push(sql`cb.status = ${filters.status}`)
   if (filters?.q?.trim()) {
     const like = `%${filters.q.trim().toLowerCase()}%`
     whereClauses.push(
@@ -398,8 +350,7 @@ async function queryBatches(db: Db, filters?: { courseId?: string; status?: stri
       c.category as course_category,
       cb.instructor,
       cb.instructor_avatar,
-      cb.start_date,
-      cb.end_date,
+      to_char(cb.starts_at at time zone cb.timezone, 'YYYY-MM-DD') as start_date, to_char((cb.ends_at - interval '1 millisecond') at time zone cb.timezone, 'YYYY-MM-DD') as end_date,
       cb.schedule,
       cb.timezone,
       coalesce(count(case when bs.status <> 'Waitlisted' then 1 end), 0)::int as enrolled_seats,
@@ -410,8 +361,7 @@ async function queryBatches(db: Db, filters?: { courseId?: string; status?: stri
       cb.replay_delay_hours,
       cb.access_expiry_months,
       null::text as meeting_url,
-      cb.features,
-      cb.status, cb.lifecycle, cb.offer_id, cb.minimum_paid_registrations,
+      cb.lifecycle, cb.offer_id, cb.minimum_paid_registrations,
       case when o.status = 'Published' then o.price else 0 end::int as price,
       cb.notes,
       cb.position,
@@ -438,8 +388,8 @@ async function queryBatches(db: Db, filters?: { courseId?: string; status?: stri
     course_category: String(row.course_category ?? ""),
     instructor: String(row.instructor),
     instructor_avatar: String(row.instructor_avatar ?? ""),
-    start_date: String(row.start_date),
-    end_date: String(row.end_date),
+    start_date: row.start_date ? String(row.start_date) : "",
+    end_date: row.end_date ? String(row.end_date) : "",
     schedule: String(row.schedule),
     timezone: String(row.timezone ?? "Asia/Kolkata"),
     enrolled_seats: Number(row.enrolled_seats ?? 0),
@@ -450,8 +400,6 @@ async function queryBatches(db: Db, filters?: { courseId?: string; status?: stri
     replay_delay_hours: Number(row.replay_delay_hours ?? 2),
     access_expiry_months: Number(row.access_expiry_months ?? 24),
     meeting_url: row.meeting_url ? String(row.meeting_url) : null,
-    features: normalizeFeatures(row.features),
-    status: String(row.status) as BatchStatus,
     notes: String(row.notes ?? ""),
     position: Number(row.position ?? 0),
   }))
@@ -481,8 +429,6 @@ const createBatchSchema = z.object({
   replay_delay_hours: z.number().int().min(0).max(168).default(2),
   access_expiry_months: z.number().int().min(0).max(120).default(12),
   meeting_url: meetingUrlField,
-  features: FEATURES_SCHEMA.optional(),
-  status: z.enum(BATCH_STATUSES).default("Active"),
   notes: z.string().trim().max(1000).default(""),
   student_ids: z.array(z.string().uuid()).max(200).optional(),
 })
@@ -502,8 +448,6 @@ const patchBatchSchema = z.object({
   replay_delay_hours: z.number().int().min(0).max(168).optional(),
   access_expiry_months: z.number().int().min(0).max(120).optional(),
   meeting_url: meetingUrlField,
-  features: FEATURES_SCHEMA.optional(),
-  status: z.enum(BATCH_STATUSES).optional(),
   notes: z.string().trim().max(1000).optional(),
   position: z.number().int().optional(),
 })
@@ -512,7 +456,7 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
   const db = ctx.db
 
   // 1. List cohort batches (with real roster seat counts and optional filtering)
-  app.get<{ Querystring: { courseId?: string; status?: string; q?: string } }>("/batches", async (req) => {
+  app.get<{ Querystring: { courseId?: string; q?: string } }>("/batches", async (req) => {
     const batches = await queryBatches(db, req.query)
     return { batches }
   })
@@ -548,8 +492,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         course_id: course?.id ?? null,
         instructor: b.instructor || course?.instructor || "Srimanth",
         instructor_avatar: b.instructor_avatar ?? "",
-        start_date: startDate,
-        end_date: endDate,
         ...liveWindow(startDate, endDate, b.timezone),
         schedule: b.schedule,
         timezone: b.timezone,
@@ -558,8 +500,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         replay_delay_hours: b.replay_delay_hours,
         access_expiry_months: b.access_expiry_months,
         meeting_url: b.meeting_url ?? null,
-        features: normalizeFeatures(b.features),
-        status: b.status,
         notes: b.notes,
         position: (minPos ?? 0) - 1,
       })
@@ -591,11 +531,10 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
           name: z.string().trim().min(2).max(150).optional(),
           start_date: dateField.optional(),
           end_date: dateField.optional(),
-          status: z.enum(BATCH_STATUSES).default("Upcoming"),
           copy_students: z.boolean().default(false),
         })
         .optional()
-        .default({ status: "Upcoming", copy_students: false }),
+        .default({ copy_students: false }),
       req.body ?? {},
     )
 
@@ -616,8 +555,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         course_id: source.course_id,
         instructor: source.instructor,
         instructor_avatar: source.instructor_avatar,
-        start_date: startDate,
-        end_date: endDate,
         ...liveWindow(startDate, endDate, source.timezone),
         schedule: source.schedule,
         timezone: source.timezone,
@@ -626,8 +563,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         replay_delay_hours: source.replay_delay_hours,
         access_expiry_months: source.access_expiry_months,
         meeting_url: null,
-        features: normalizeFeatures(source.features),
-        status: b.status,
         notes: source.notes,
         position: source.position,
       })
@@ -671,8 +606,11 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!c) throw notFound("Course not found.")
     }
 
-    const nextStart = b.start_date ?? existing.start_date
-    const nextEnd = b.end_date ?? existing.end_date
+    // The batch's days are read from its live window (starts_at, ends_at) in its own timezone.
+    const currentStart = existing.starts_at ? localDay(existing.starts_at, existing.timezone) : ""
+    const currentEnd = existing.ends_at ? localDay(new Date(existing.ends_at.getTime() - 1), existing.timezone) : ""
+    const nextStart = b.start_date ?? currentStart
+    const nextEnd = b.end_date ?? currentEnd
     assertDateOrder(nextStart, nextEnd)
 
     await db.transaction(async (tx) => {
@@ -693,11 +631,9 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
       if (b.course_id !== undefined) updateSet.course_id = b.course_id
       if (b.instructor !== undefined) updateSet.instructor = b.instructor
       if (b.instructor_avatar !== undefined) updateSet.instructor_avatar = b.instructor_avatar
-      if (b.start_date !== undefined) updateSet.start_date = b.start_date
-      if (b.end_date !== undefined) updateSet.end_date = b.end_date
-      // Keep the live window in step with the dates, unless the batch is already running or closed.
-      const datesChanged = b.start_date !== undefined || b.end_date !== undefined || (b.timezone !== undefined && b.timezone !== existing.timezone)
-      if (datesChanged && !["Running", "Completed", "Cancelled"].includes(locked.lifecycle)) {
+      const datesChanged = nextStart !== currentStart || nextEnd !== currentEnd || (b.timezone !== undefined && b.timezone !== existing.timezone)
+      if (datesChanged && nextStart && nextEnd) {
+        if (["Running", "Completed", "Cancelled"].includes(locked.lifecycle)) throw conflict("The dates of a running or closed batch are locked")
         Object.assign(updateSet, liveWindow(nextStart, nextEnd, b.timezone ?? existing.timezone))
       }
       if (b.schedule !== undefined) updateSet.schedule = b.schedule
@@ -707,10 +643,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
       if (b.replay_delay_hours !== undefined) updateSet.replay_delay_hours = b.replay_delay_hours
       if (b.access_expiry_months !== undefined) updateSet.access_expiry_months = b.access_expiry_months
       // Meeting links are managed only by the protected live settings endpoint.
-      if (b.features !== undefined) {
-        updateSet.features = normalizeFeatures(b.features, normalizeFeatures(existing.features))
-      }
-      if (b.status !== undefined) updateSet.status = b.status
       if (b.notes !== undefined) updateSet.notes = b.notes
       if (b.position !== undefined) updateSet.position = b.position
 

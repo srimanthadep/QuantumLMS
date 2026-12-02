@@ -46,7 +46,7 @@ async function offer(mode = "self_paced", capacity = 20) {
   const id = randomUUID()
   await h.ctx.db.insert(courses).values({ id, code: id, title: "Payment fixture", instructor: "Teacher", category: "AI", level: "Beginner", status: "Published", capacity })
   await h.ctx.db.insert(course_offers).values({ id, course_id: id, title: "Paid learning", mode, price: 199, status: "Published" })
-  if (mode === "live") await h.ctx.db.insert(cohort_batches).values({ id, course_id: id, offer_id: id, name: "Paid cohort", instructor: "Teacher", max_seats: capacity, start_date: "2027-01-01", end_date: "2027-06-30", lifecycle: "Recruiting" })
+  if (mode === "live") await h.ctx.db.insert(cohort_batches).values({ id, course_id: id, offer_id: id, name: "Paid cohort", instructor: "Teacher", max_seats: capacity, lifecycle: "Recruiting" })
   return id
 }
 async function buy(id: string, mode = "self_paced", key = randomUUID()) {

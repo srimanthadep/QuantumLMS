@@ -98,7 +98,6 @@ export async function learningAdminRoutes(app: FastifyInstance, ctx: AppContext)
       const { teacher_ids, price, starts_at: _s, ends_at: _e, registration_deadline: _d, ...rest } = input
       const offerId = price === undefined ? undefined : await setBatchPrice(tx, batch, price)
       await tx.update(cohort_batches).set({ ...rest, ...(offerId !== undefined ? { offer_id: offerId } : {}), starts_at: start, ends_at: end, registration_deadline: deadline,
-        ...(start ? { start_date: localDay(start, input.timezone ?? batch.timezone) } : {}), ...(end ? { end_date: localDay(end, input.timezone ?? batch.timezone) } : {}),
         minimum_paid_registrations: input.minimum_paid_registrations ?? batch.minimum_paid_registrations ?? ((offerId !== undefined ? offerId : batch.offer_id) ? Math.ceil(batch.max_seats * 0.6) : 0), updated_at: new Date() }).where(eq(cohort_batches.id, batch.id))
       if (teacher_ids) {
         const names: string[] = []

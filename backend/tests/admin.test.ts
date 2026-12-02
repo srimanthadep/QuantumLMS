@@ -94,8 +94,6 @@ describe("admin course management and stats workflow", () => {
     assert.ok(Array.isArray(res.body.lessons))
     assert.equal(res.body.lessons.length, 0)
     assert.equal(res.body.course.status, "Draft")
-    assert.equal(res.body.course.rating, "")
-    assert.equal(res.body.course.reviews, "0")
   })
 
   test("super admin can update a course", async () => {

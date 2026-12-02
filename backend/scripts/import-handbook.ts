@@ -92,9 +92,9 @@ try {
         await storage.put(notesKey, notesHtml, "text/html; charset=utf-8")
       }
       await tx.insert(lessons).values([
-        { id: slidesId, course_id: courseId!, module_id: moduleId, position: lpos + 1, title: `Slides: ${topicName}`, type: "slides", duration: "20 mins", minutes: 20, summary: "The lecture deck for this topic." },
-        { id: notesId, course_id: courseId!, module_id: moduleId, position: lpos + 2, title: `Notes: ${topicName}`, type: "notes", duration: "30 mins", minutes: 30, summary: "Interactive notes: read, try the widgets and check your understanding.", content_key: notesKey, content: htmlFile ? { file_name: htmlFile } : {} },
-        { id: codeId, course_id: courseId!, module_id: moduleId, position: lpos + 3, title: `Assignment: ${topicName}`, type: "code", duration: "60 mins", minutes: 60, summary: project || "Hands-on Python exercise for this topic.",
+        { id: slidesId, course_id: courseId!, module_id: moduleId, position: lpos + 1, title: `Slides: ${topicName}`, type: "slides", minutes: 20, summary: "The lecture deck for this topic." },
+        { id: notesId, course_id: courseId!, module_id: moduleId, position: lpos + 2, title: `Notes: ${topicName}`, type: "notes", minutes: 30, summary: "Interactive notes: read, try the widgets and check your understanding.", content_key: notesKey, content: htmlFile ? { file_name: htmlFile } : {} },
+        { id: codeId, course_id: courseId!, module_id: moduleId, position: lpos + 3, title: `Assignment: ${topicName}`, type: "code", minutes: 60, summary: project || "Hands-on Python exercise for this topic.",
           content: { language: "python", statement: readme, starter: read(dir, "assignment.py"), solution: read(dir, "solution.py") } },
       ])
     })

@@ -20,7 +20,7 @@ before(async () => {
   teacherId = (await teacher.call("GET", "/api/me")).body.id; studentId = (await student.call("GET", "/api/me")).body.id
   const now = Date.now()
   await h.ctx.db.insert(courses).values({ id: course, code: "QLIVE-TEST", title: "QuantumLive testing", category: "AI", instructor: "Teacher", level: "Beginner" }).onConflictDoNothing()
-  await h.ctx.db.insert(cohort_batches).values({ id: batch, name: "QuantumLive batch", course_id: course, instructor: "Teacher", start_date: "2030-01-01", end_date: "2030-06-30", max_seats: 50, lifecycle: "Scheduled", starts_at: new Date(now - 3600_000), ends_at: new Date("2030-07-01T00:00:00Z") })
+  await h.ctx.db.insert(cohort_batches).values({ id: batch, name: "QuantumLive batch", course_id: course, instructor: "Teacher", max_seats: 50, lifecycle: "Scheduled", starts_at: new Date(now - 3600_000), ends_at: new Date("2030-07-01T00:00:00Z") })
     .onConflictDoUpdate({ target: cohort_batches.id, set: { lifecycle: "Scheduled", starts_at: new Date(now - 3600_000) } })
   await h.ctx.db.insert(batch_teachers).values({ batch_id: batch, teacher_id: teacherId })
   await h.ctx.db.transaction((tx) => admit(tx, { batchId: batch, student: studentId }))

@@ -15,7 +15,7 @@ before(async () => {
   teacherId = (await teacher.call("GET", "/api/me")).body.id; adminId = (await admin.call("GET", "/api/me")).body.id
   await otherTeacher.call("GET", "/api/me"); await student.call("GET", "/api/me")
   await h.ctx.db.insert(courses).values({ id: course, code: "APPROVE", title: "Approval course", category: "AI", instructor: "Teacher", level: "Beginner" })
-  await h.ctx.db.insert(cohort_batches).values({ id: batch, course_id: course, name: "Approval batch", instructor: "Teacher", start_date: "2026-01-01", end_date: "2030-01-01", starts_at: new Date(Date.now() - 86400000), ends_at: new Date(Date.now() + 86400000), max_seats: 50 })
+  await h.ctx.db.insert(cohort_batches).values({ id: batch, course_id: course, name: "Approval batch", instructor: "Teacher", starts_at: new Date(Date.now() - 86400000), ends_at: new Date(Date.now() + 86400000), max_seats: 50 })
   await h.ctx.db.insert(batch_teachers).values({ batch_id: batch, teacher_id: teacherId })
 })
 after(async () => {

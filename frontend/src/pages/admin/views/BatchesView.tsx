@@ -16,9 +16,8 @@ import { SegmentedControl } from "@/components/ui/tabs"
 import type { AdminBatch, useAdminStore } from "@/data/adminStore"
 import { cn } from "@/lib/utils"
 import BatchCard from "./batches/BatchCard"
-import BatchFormDialog, { type BatchFormValues } from "./batches/BatchFormDialog"
 import BatchRow from "./batches/BatchRow"
-import { batchInstructorNames, resolveBatchTheme, seatUtilization } from "./batches/batchTheme"
+import { resolveBatchTheme, seatUtilization } from "./batches/batchTheme"
 import ConfirmDialog, { type ConfirmRequest } from "./shared/ConfirmDialog"
 import BulkDeleteDialog, { type BulkDeleteRequest } from "./shared/BulkDeleteDialog"
 import { BulkActionBar, bulkResultMessage, useBulkSelect } from "./shared/bulkSelect"
@@ -34,13 +33,13 @@ type SortKey = "priority" | "start" | "enrolled" | "utilization" | "name"
 type ViewMode = "grid" | "list"
 type CapacityFilter = "All" | "near-full" | "waitlist"
 
-const STATUS_LABEL: Record<StatusFilter, string> = { All: "All", Active: "Running", Upcoming: "Upcoming", Completed: "Completed", Archived: "Archived" }
+const STATUS_LABEL: Record<StatusFilter, string> = { All: "All", Active: "Running", Upcoming: "Upcoming", Completed: "Completed", Archived: "Cancelled" }
 
 const GROUP_META: Record<AdminBatch["status"], { title: string; description: string; tone: string }> = {
   Active: { title: "Running now", description: "Classes in progress. Keep an eye on attendance and seats.", tone: "bg-success" },
   Upcoming: { title: "Upcoming", description: "Fill seats, confirm the instructor and schedule sessions.", tone: "bg-warning" },
   Completed: { title: "Completed", description: "Finished cohorts. Review outcomes and certificates.", tone: "bg-info" },
-  Archived: { title: "Archived", description: "Kept for reference.", tone: "bg-subtle-foreground" },
+  Archived: { title: "Cancelled", description: "Closed without running.", tone: "bg-subtle-foreground" },
 }
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
@@ -57,7 +56,7 @@ const ALL_COURSES = "__all__"
 export default function BatchesView({ store, onOpenCreateBatch, onToast }: BatchesViewProps) {
   const navigate = useNavigate()
   const base = useAdminBase()
-  const { batches, courses, teachers, updateBatch, duplicateBatch, deleteBatch } = store
+  const { batches, courses, duplicateBatch, deleteBatch } = store
 
   const [search, setSearch] = useState("")
   const deferredSearch = useDeferredValue(search)
@@ -66,12 +65,9 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
   const [courseFilter, setCourseFilter] = useState(ALL_COURSES)
   const [sortBy, setSortBy] = useState<SortKey>("priority")
   const [viewMode, setViewMode] = useState<ViewMode>("grid")
-  const [editingBatch, setEditingBatch] = useState<AdminBatch | null>(null)
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
   const bulk = useBulkSelect()
   const [bulkRequest, setBulkRequest] = useState<BulkDeleteRequest | null>(null)
-
-  const instructorList = useMemo(() => batchInstructorNames(teachers), [teachers])
 
   const statusCounts = useMemo(() => {
     const counts: Record<StatusFilter, number> = { All: batches.length, Active: 0, Upcoming: 0, Completed: 0, Archived: 0 }
@@ -157,12 +153,6 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
 
   const openBatch = useCallback((batch: AdminBatch) => navigate(`${base}/batches/${batch.id}`), [navigate, base])
 
-  const handleSaveQuickEdit = async (values: BatchFormValues) => {
-    if (!editingBatch) return
-    await updateBatch(editingBatch.id, values)
-    onToast?.(`Updated "${values.name}"`)
-    setEditingBatch(null)
-  }
 
   const handleDuplicate = async (batch: AdminBatch) => {
     try {
@@ -173,15 +163,6 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
     }
   }
 
-  const handleToggleArchive = async (batch: AdminBatch) => {
-    const nextStatus: AdminBatch["status"] = batch.status === "Archived" ? "Upcoming" : "Archived"
-    try {
-      await updateBatch(batch.id, { status: nextStatus })
-      onToast?.(nextStatus === "Archived" ? `Archived "${batch.name}"` : `Restored "${batch.name}" to Upcoming`)
-    } catch (err) {
-      onToast?.(err instanceof Error ? err.message : "Could not update the batch.")
-    }
-  }
 
   const askDelete = (batch: AdminBatch) =>
     setConfirm({
@@ -232,9 +213,8 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
     batch,
     theme: resolveBatchTheme(batch, courses),
     onOpen: () => openBatch(batch),
-    onEdit: () => setEditingBatch(batch),
+    onEdit: () => navigate(`${base}/batches/${batch.id}?tab=settings`),
     onDuplicate: () => void handleDuplicate(batch),
-    onToggleArchive: () => void handleToggleArchive(batch),
     onDelete: () => askDelete(batch),
     selecting: bulk.selecting,
     selected: bulk.selected.has(batch.id),
@@ -495,15 +475,6 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
         )}
       </StaggerItem>
 
-      <BatchFormDialog
-        open={!!editingBatch}
-        onOpenChange={(open) => !open && setEditingBatch(null)}
-        mode="edit"
-        batch={editingBatch}
-        courses={courses}
-        instructors={instructorList}
-        onSubmit={handleSaveQuickEdit}
-      />
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
       <BulkDeleteDialog request={bulkRequest} onClose={() => setBulkRequest(null)} />
       {bulk.selecting && (

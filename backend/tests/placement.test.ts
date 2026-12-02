@@ -17,7 +17,7 @@ before(async()=>{
   const module=(await admin.call("POST",`/api/admin/courses/${course}/modules`,{title:"Learning"})).body.module.id
   lesson=(await admin.call("POST",`/api/admin/courses/${course}/lessons`,{moduleId:module,title:"Complete this reading",type:"reading",summary:"Content"})).body.lesson.id
   await h.ctx.db.insert(course_offers).values({id:offer,course_id:course,title:"Live cohort",mode:"live",status:"Published"})
-  await h.ctx.db.insert(cohort_batches).values({id:batch,course_id:course,offer_id:offer,name:"Completed cohort",instructor:"Teacher",start_date:"2026-01-01",end_date:"2026-02-01",starts_at:new Date(Date.now()-86400000),ends_at:new Date(Date.now()-3600000)})
+  await h.ctx.db.insert(cohort_batches).values({id:batch,course_id:course,offer_id:offer,name:"Completed cohort",instructor:"Teacher",starts_at:new Date(Date.now()-86400000),ends_at:new Date(Date.now()-3600000)})
   await h.ctx.db.transaction(tx=>admit(tx,{batchId:batch,student:studentId}))
   // Older releases gave a batch place course access; those grants stay valid, and completion is judged against them.
   const [registration]=await h.ctx.db.select().from(batch_registrations).where(and(eq(batch_registrations.batch_id,batch),eq(batch_registrations.student_id,studentId)))

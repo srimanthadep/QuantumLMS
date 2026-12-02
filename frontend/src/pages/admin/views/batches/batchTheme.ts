@@ -111,7 +111,7 @@ export function formatShortDateRange(
 }
 export interface BatchEditableFields {
   name: string
-  /** Optional topic label — empty when the batch is not tied to a course. */
+  /** The course this batch teaches (optional): its assessments, teacher access and certificates come from it. */
   courseId: string
   /** One-time fee in rupees. 0 = free, admitted by the team only. */
   price: number
@@ -126,11 +126,6 @@ export interface BatchEditableFields {
   accessExpiryMonths: number
   meetingUrl: string
   notes: string
-  status: AdminBatch["status"]
-  liveChat: boolean
-  doubtClearing: boolean
-  aiTutor: boolean
-  certificate: boolean
 }
 export function validateBatchFields(
   fields: BatchEditableFields,
@@ -246,13 +241,6 @@ export function toBatchPayload(
     replayDelayHours: Math.max(0, Number(fields.replayDelayHours) || 0),
     accessExpiryMonths: Math.max(0, Number(fields.accessExpiryMonths) || 0),
     meetingUrl: cleanMeetingUrl || null,
-    features: {
-      liveChat: fields.liveChat,
-      doubtClearing: fields.doubtClearing,
-      aiTutor: fields.aiTutor,
-      certificate: fields.certificate,
-    },
-    status: fields.status,
     notes: fields.notes.trim(),
   }
 }
@@ -288,5 +276,55 @@ export function batchTimeline(
     label: `Ended ${end.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`,
     pct: 100,
     phase: "after",
+  }
+}
+
+export type BatchFormValues = Omit<AdminBatch, "id" | "enrolledSeats" | "waitlistedSeats" | "courseTitle" | "courseCode" | "status"> & {
+  courseTitle: string
+}
+
+const offsetDate = (days: number) => {
+  const d = new Date(Date.now() + days * 86_400_000)
+  return d.toISOString().slice(0, 10)
+}
+
+export function createBatchFields(
+  batch: AdminBatch | null | undefined,
+  _courses: AdminCourse[],
+  fallbackInstructor = "",
+): BatchEditableFields {
+  if (batch) {
+    return {
+      name: batch.name,
+      courseId: batch.courseId || "",
+      price: batch.price ?? 0,
+      instructor: batch.instructor || fallbackInstructor,
+      startDate: batch.startDate || "",
+      endDate: batch.endDate || "",
+      schedule: batch.schedule || "Flexible schedule",
+      timezone: batch.timezone || "Asia/Kolkata",
+      maxSeats: batch.maxSeats || 100,
+      deliveryMode: batch.deliveryMode || "Live + Replay",
+      replayDelayHours: batch.replayDelayHours ?? 2,
+      accessExpiryMonths: batch.accessExpiryMonths ?? 12,
+      meetingUrl: batch.meetingUrl || "",
+      notes: batch.notes || "",
+    }
+  }
+  return {
+    name: "",
+    courseId: "",
+    price: 4999,
+    instructor: fallbackInstructor,
+    startDate: offsetDate(7),
+    endDate: offsetDate(97),
+    schedule: "Mon, Wed, Fri · 7:30 PM - 9:30 PM",
+    timezone: "Asia/Kolkata",
+    maxSeats: 100,
+    deliveryMode: "Live + Replay",
+    replayDelayHours: 2,
+    accessExpiryMonths: 12,
+    meetingUrl: "",
+    notes: "",
   }
 }

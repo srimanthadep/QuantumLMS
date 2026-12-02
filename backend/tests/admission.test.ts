@@ -22,7 +22,7 @@ after(async () => {
   await h.close()
 })
 async function batch(id: string, capacity = 1) {
-  await h.ctx.db.insert(cohort_batches).values({ id, course_id: courseId, name: id, instructor: "Teacher", max_seats: capacity, start_date: "2027-01-01", end_date: "2027-06-30" })
+  await h.ctx.db.insert(cohort_batches).values({ id, course_id: courseId, name: id, instructor: "Teacher", max_seats: capacity })
 }
 
 test("legacy backfill retains access but never invents payment confirmation", async () => {

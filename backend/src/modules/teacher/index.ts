@@ -15,6 +15,7 @@ import {
   lessons,
 } from "../../db/schema.js"
 import { forbidden, notFound } from "../../errors.js"
+import { minutesLabel } from "../../learning/content.js"
 import { authenticate, me, parse } from "../../http.js"
 import { assertCourseAccess, isAdmin, teacherCourseIds, teacherStudentPredicate } from "../../auth/access.js"
 import { student360 } from "../admin/operations.js"
@@ -58,9 +59,9 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
             lessons: modLessons.map((l) => ({
               id: l.id,
               title: l.title,
-              duration: l.duration,
+              duration: minutesLabel(l.minutes),
               completed: false,
-              type: l.type === "video" ? "Video Lecture" : l.type === "lab" ? "Lab / Project" : l.type === "slides" ? "Slides" : l.type === "notes" ? "Notes" : l.type === "code" ? "Coding exercise" : "Reading",
+              type: l.type === "video" ? "Video Lecture" : l.type === "slides" ? "Slides" : l.type === "notes" ? "Notes" : l.type === "code" ? "Coding exercise" : "Reading",
               description: l.summary || "",
               objectives: [],
               contentSummary: l.summary || "",
@@ -235,8 +236,8 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
         const rows = (
           await db.execute(sql`
             select b.id, b.name, b.course_id, c.title as course_title, c.code as course_code, c.category as course_category,
-              b.lifecycle, b.status, b.start_date, b.end_date, b.schedule, b.timezone, b.delivery_mode, b.max_seats,
-              b.instructor, b.instructor_avatar, b.replay_delay_hours, b.access_expiry_months, b.meeting_url, b.features,
+              b.lifecycle, to_char(b.starts_at at time zone b.timezone, 'YYYY-MM-DD') as start_date, to_char((b.ends_at - interval '1 millisecond') at time zone b.timezone, 'YYYY-MM-DD') as end_date, b.schedule, b.timezone, b.delivery_mode, b.max_seats,
+              b.instructor, b.instructor_avatar, b.replay_delay_hours, b.access_expiry_months, b.meeting_url,
               (select count(*) from lms.batch_students bs where bs.batch_id = b.id and bs.status in ('Active','At Risk','Completed','Paused'))::int as learners,
               (select count(*) from lms.batch_students bs where bs.batch_id = b.id and bs.status = 'Waitlisted')::int as waitlisted,
               (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status in ('Scheduled','Live') and s.ends_at >= now())::int as sessions_upcoming,
@@ -246,7 +247,7 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
             from lms.cohort_batches b
             left join lms.courses c on c.id = b.course_id
             where ${isAdmin(u) ? sql`true` : sql`exists (select 1 from lms.batch_teachers me where me.batch_id = b.id and me.teacher_id = ${u.id}::uuid)`}
-            order by case b.lifecycle when 'Running' then 0 when 'Scheduled' then 1 when 'Ready' then 2 else 3 end, b.start_date desc, b.name`)
+            order by case b.lifecycle when 'Running' then 0 when 'Scheduled' then 1 when 'Ready' then 2 else 3 end, b.starts_at desc nulls last, b.name`)
         ).rows
         return { batches: rows }
       })
@@ -262,8 +263,8 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
         const [batch] = (
           await db.execute(sql`
             select b.id, b.name, b.course_id, c.title as course_title, c.code as course_code, c.category as course_category,
-              b.lifecycle, b.status, b.start_date, b.end_date, b.starts_at, b.ends_at, b.schedule, b.timezone, b.delivery_mode,
-              b.max_seats, b.replay_enabled, b.replay_delay_hours, b.access_expiry_months, b.meeting_url, b.features, b.instructor, b.instructor_avatar, b.notes,
+              b.lifecycle, to_char(b.starts_at at time zone b.timezone, 'YYYY-MM-DD') as start_date, to_char((b.ends_at - interval '1 millisecond') at time zone b.timezone, 'YYYY-MM-DD') as end_date, b.starts_at, b.ends_at, b.schedule, b.timezone, b.delivery_mode,
+              b.max_seats, b.replay_enabled, b.replay_delay_hours, b.access_expiry_months, b.meeting_url, b.instructor, b.instructor_avatar, b.notes,
               (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status <> 'Cancelled')::int as sessions_total,
               (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status = 'Ended')::int as sessions_held,
               (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status in ('Scheduled','Live') and s.ends_at >= now())::int as sessions_upcoming,

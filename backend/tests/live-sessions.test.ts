@@ -20,7 +20,7 @@ before(async () => {
   await h.ctx.db.insert(courses).values({ id: course, code: "LIVE-TEST", title: "Live testing", category: "AI", instructor: "Teacher", level: "Beginner" })
   // A paid batch carries its own live offer, which is what makes the paid-registration threshold apply.
   await h.ctx.db.insert(course_offers).values({ id: "live-test-offer", course_id: null, mode: "live", title: "Live test batch", price: 100, status: "Published" })
-  await h.ctx.db.insert(cohort_batches).values({ id: batch, name: "Live test batch", course_id: course, offer_id: "live-test-offer", instructor: "Teacher", start_date: "2030-01-01", end_date: "2030-06-30", max_seats: 250, minimum_paid_registrations: 1, starts_at: new Date("2030-01-01T00:00:00Z"), ends_at: new Date("2030-07-01T00:00:00Z") })
+  await h.ctx.db.insert(cohort_batches).values({ id: batch, name: "Live test batch", course_id: course, offer_id: "live-test-offer", instructor: "Teacher", max_seats: 250, minimum_paid_registrations: 1, starts_at: new Date("2030-01-01T00:00:00Z"), ends_at: new Date("2030-07-01T00:00:00Z") })
   await h.ctx.db.insert(batch_teachers).values({ batch_id: batch, teacher_id: teacherId })
   await h.ctx.db.transaction(tx => admit(tx, { batchId: batch, student: studentId }))
   await h.ctx.db.transaction(tx => grantAccess(tx, { course, student: otherId, sourceType: "manual", sourceId: "course-only" }))

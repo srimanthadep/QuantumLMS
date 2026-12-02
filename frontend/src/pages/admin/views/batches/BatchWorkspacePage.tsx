@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useNavigate, useParams } from "react-router-dom"
 import { useAdminBase } from "../shared/useAdminBase"
 import {
-  Archive,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -16,7 +15,6 @@ import {
   Link2,
   MonitorPlay,
   MoreHorizontal,
-  RotateCcw,
   SearchX,
   Trash2,
   Users,
@@ -40,7 +38,6 @@ import { cn } from "@/lib/utils"
 import ConfirmDialog, { type ConfirmRequest } from "../shared/ConfirmDialog"
 import { useTabParam } from "../shared/useTabParam"
 import BatchAdmissionPanel from "./BatchAdmissionPanel"
-import { createBatchFields } from "./BatchFormFields"
 import BatchRosterPanel from "./BatchRosterPanel"
 import BatchSettingsPanel from "./BatchSettingsPanel"
 import BatchSessionsPanel from "./sessions/BatchSessionsPanel"
@@ -56,6 +53,7 @@ import {
   seatTone,
   seatUtilization,
   SHORT_DELIVERY_MODE,
+  createBatchFields,
   toBatchPayload,
   validateBatchFields,
   type BatchEditableFields,
@@ -193,7 +191,7 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
     setSavingSettings(true)
     try {
       // Admission actions can change the stage while a settings draft is open.
-      const payload = toBatchPayload({ ...fields, status: batch.status }, selectedCourse)
+      const payload = toBatchPayload(fields, selectedCourse)
       const updated = await updateBatch(batch.id, payload)
       const saved = createBatchFields(updated ?? { ...batch, ...payload }, courses, instructors[0])
       setFields(saved)
@@ -222,16 +220,6 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
     }
   }
 
-  const handleToggleArchive = async () => {
-    if (!batch) return
-    const next: AdminBatch["status"] = batch.status === "Archived" ? "Upcoming" : "Archived"
-    try {
-      await updateBatch(batch.id, { status: next })
-      onToast?.(next === "Archived" ? `Archived "${batch.name}"` : `Restored "${batch.name}" to Upcoming`)
-    } catch (err) {
-      onToast?.(err instanceof Error ? err.message : "Could not update the batch.")
-    }
-  }
 
   const askDelete = () => {
     if (!batch) return
@@ -296,7 +284,6 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
   const timeline = batchTimeline(batch)
   const meetingHref = safeHref(batch.meetingUrl)
   const learnerCount = liveSnapshot?.batch.id === batch.id ? liveSnapshot.count : batch.enrolledSeats + (batch.waitlistedSeats ?? 0)
-  const isArchived = batch.status === "Archived"
   const courseExists = courses.some((c) => c.id === batch.courseId)
 
   return (
@@ -341,10 +328,6 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
                     <BookOpen className="h-4 w-4" aria-hidden="true" /> Open course
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onSelect={() => void handleToggleArchive()} disabled={busy}>
-                  {isArchived ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}
-                  {isArchived ? "Restore batch" : "Archive batch"}
-                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem destructive onSelect={askDelete} disabled={busy}>
                   <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete batch
@@ -702,20 +685,6 @@ function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) 
             <Detail icon={MonitorPlay} label="Replays" value={batch.deliveryMode === "Self-Paced" ? "Self-paced" : `${batch.replayDelayHours}h after class`} />
             <Detail icon={Hourglass} label="Access" value={`${batch.accessExpiryMonths} months`} />
           </dl>
-          <div className="mt-4 flex flex-wrap gap-1.5 border-t border-border pt-4">
-            {(
-              [
-                ["liveChat", "Live chat"],
-                ["doubtClearing", "Doubt clearing"],
-                ["aiTutor", "AI tutor"],
-                ["certificate", "Certificate"],
-              ] as const
-            ).map(([key, label]) => (
-              <Badge key={key} tone={batch.features?.[key] ? "primary" : "neutral"} size="sm" className={cn(!batch.features?.[key] && "line-through opacity-70")}>
-                {label}
-              </Badge>
-            ))}
-          </div>
           <Button size="sm" variant="ghost" className="mt-3 -ml-2" onClick={() => onGo("settings")}>
             Edit settings
           </Button>
