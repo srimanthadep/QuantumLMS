@@ -8,7 +8,6 @@ import {
   Presentation,
   ChevronsUpDown,
   FileText,
-  FlaskConical,
   Layers,
   MoreHorizontal,
   Pencil,
@@ -26,7 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatMinutes } from "@/lib/utils"
 import LessonPlayer from "@/pages/student/course/LessonPlayer"
 import type { ConfirmRequest } from "../shared/ConfirmDialog"
 import { PanelHeader, WorkspaceEmpty } from "./WorkspaceParts"
@@ -55,7 +54,6 @@ interface CourseCurriculumPanelProps {
 const TYPE_STYLE: Record<LessonType, { icon: typeof Video; tone: string; label: string }> = {
   video: { icon: Video, tone: "bg-primary-soft text-primary-text", label: "Video" },
   reading: { icon: FileText, tone: "bg-info-soft text-info", label: "Reading" },
-  lab: { icon: FlaskConical, tone: "bg-warning-soft text-warning", label: "Lab" },
   slides: { icon: Presentation, tone: "bg-secondary-soft text-secondary", label: "Slides" },
   notes: { icon: BookOpenText, tone: "bg-success-soft text-success", label: "Notes" },
   code: { icon: Code2, tone: "bg-primary-soft text-primary-text", label: "Coding exercise" },
@@ -312,7 +310,7 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
                                   <span className="min-w-0 flex-1">
                                     <span className="block truncate text-sm font-medium text-foreground group-hover:text-primary-text">{l.title}</span>
                                     <span className="block text-caption text-muted-foreground">
-                                      {[style.label, l.duration || (l.type === "video" ? "waiting for its video" : null)].filter(Boolean).join(" · ")}
+                                      {[style.label, formatMinutes(l.minutes) || (l.type === "video" ? "waiting for its video" : null)].filter(Boolean).join(" · ")}
                                     </span>
                                   </span>
                                   {CONTENT_TYPES.includes(l.type) && (
@@ -464,7 +462,7 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
                   <div className="border-b border-border bg-surface-2/60 px-5 py-3.5 pr-12">
                     <DialogTitle className="truncate text-base">{lesson.title}</DialogTitle>
                     <DialogDescription className="truncate text-caption">
-                      {moduleTitle} · {lesson.duration || `${lesson.minutes}m`}
+                      {[moduleTitle, formatMinutes(lesson.minutes)].filter(Boolean).join(" · ")}
                     </DialogDescription>
                   </div>
                   <div className="bg-black p-3 sm:p-4">
@@ -484,7 +482,7 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
                         lesson={{
                           id: lesson.id,
                           title: lesson.title,
-                          duration: lesson.duration || `${lesson.minutes || 10}m`,
+                          duration: formatMinutes(lesson.minutes),
                           minutes: lesson.minutes,
                           type: lesson.type,
                           status: "In Progress",

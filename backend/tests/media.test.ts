@@ -108,7 +108,6 @@ test("an upload remembers its lesson, and a finished video fills that lesson onl
   const attached = await attachAssetToLesson(h.ctx.db, first.id, target, first.owner_id, { onlyIfEmpty: true })
   assert.equal(attached?.media_asset_id, first.id)
   assert.equal(attached?.minutes, 3)
-  assert.equal(attached?.duration, "2 min", "the lesson shows the video's own length, not what was typed")
   // A second upload for the same lesson waits for an author instead of replacing the video on its own.
   const second = await ready(target)
   assert.equal(await attachAssetToLesson(h.ctx.db, second.id, target, second.owner_id, { onlyIfEmpty: true }), null)

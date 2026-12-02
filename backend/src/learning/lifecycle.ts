@@ -30,7 +30,7 @@ export async function transitionBatch(tx: Tx, actor: AuthUser, batchId: string, 
     if (next === "Running" && batch.starts_at && Date.now() < batch.starts_at.getTime() - (batch.join_before_minutes ?? 0) * 60_000) throw conflict("The batch start date has not arrived")
   }
   if (next === "Completed" && (!batch.ends_at || new Date() < batch.ends_at)) throw conflict("A batch cannot complete before its configured end")
-  const [row] = await tx.update(cohort_batches).set({ lifecycle: next, status: next === "Running" ? "Active" : next === "Completed" ? "Completed" : next === "Cancelled" ? "Archived" : "Upcoming", updated_at: new Date() }).where(eq(cohort_batches.id, batch.id)).returning()
+  const [row] = await tx.update(cohort_batches).set({ lifecycle: next, updated_at: new Date() }).where(eq(cohort_batches.id, batch.id)).returning()
   await tx.insert(audit_events).values({ id: randomUUID(), actor_id: actor.id, actor_role: actor.role, action: `batch.${next.toLowerCase()}`, target: batch.id, outcome: "success" })
   // Only batches that still carry an older course link have course completions to evaluate.
   if (next === "Completed" && batch.course_id) await enqueueCourseCompletions(tx, batch.course_id)

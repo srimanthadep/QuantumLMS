@@ -21,8 +21,6 @@ export interface CourseItem {
   totalModules: number
   completedModules: number
   nextMilestone: string
-  rating: string
-  reviews: string
   duration: string
   level: "Beginner" | "Intermediate" | "Advanced"
   credits: number
@@ -36,7 +34,7 @@ export interface LessonItem {
   title: string
   duration: string
   minutes?: number
-  type: "video" | "reading" | "lab" | "slides" | "notes" | "code"
+  type: "video" | "reading" | "slides" | "notes" | "code"
   status: "Completed" | "In Progress" | "Locked"
   summary: string
   videoUrl?: string

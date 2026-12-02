@@ -98,8 +98,6 @@ export const courses = lms.table("courses", {
   level: text().notNull(),
   credits: integer().default(0).notNull(),
   duration: text().default("").notNull(),
-  rating: text().default("").notNull(),
-  reviews: text().default("").notNull(),
   progress_color: text().default("").notNull(),
   certificate_title: text(),
   certificate_skills: text().array().default(sql`'{}'::text[]`).notNull(),
@@ -142,7 +140,6 @@ export const lessons = lms.table("lessons", {
   course_id: text().notNull(),
   position: integer().notNull(),
   title: text().notNull(),
-  duration: text().default("").notNull(),
   minutes: integer().default(0).notNull(),
   type: text().notNull(),
   summary: text().default("").notNull(),
@@ -168,7 +165,7 @@ export const lessons = lms.table("lessons", {
     }).onDelete("cascade"),
   unique("lessons_course_id_position_key").on(table.course_id, table.position),
   check("lessons_minutes_check", sql`minutes >= 0`),
-  check("lessons_type_check", sql`type = ANY (ARRAY['video'::text, 'reading'::text, 'lab'::text, 'slides'::text, 'notes'::text, 'code'::text])`),
+  check("lessons_type_check", sql`type = ANY (ARRAY['video'::text, 'reading'::text, 'slides'::text, 'notes'::text, 'code'::text])`),
 ]);
 
 export const course_materials = lms.table("course_materials", {
@@ -1223,8 +1220,6 @@ export const cohort_batches = lms.table("cohort_batches", {
   join_before_minutes: integer().notNull().default(15), join_after_minutes: integer().notNull().default(30),
   instructor: text().notNull(),
   instructor_avatar: text().default("").notNull(),
-  start_date: text().notNull(),
-  end_date: text().notNull(),
   schedule: text().default("Mon, Wed, Fri · 7:30 PM - 9:30 PM").notNull(),
   timezone: text().default("Asia/Kolkata").notNull(),
   max_seats: integer().default(100).notNull(),
@@ -1233,8 +1228,6 @@ export const cohort_batches = lms.table("cohort_batches", {
   replay_delay_hours: integer().default(2).notNull(),
   access_expiry_months: integer().default(12).notNull(),
   meeting_url: text(),
-  features: jsonb().default({ liveChat: true, doubtClearing: true, aiTutor: true, certificate: true }).notNull(),
-  status: text().default("Active").notNull(),
   notes: text().default("").notNull(),
   position: integer().default(0).notNull(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -1256,8 +1249,6 @@ export const cohort_batches = lms.table("cohort_batches", {
   check("cohort_batches_replay_delay_check", sql`replay_delay_hours >= 0`),
   check("cohort_batches_access_expiry_check", sql`access_expiry_months >= 0`),
   check("cohort_batches_meeting_url_check", sql`(meeting_url IS NULL) OR (meeting_url ~ '^https?://'::text)`),
-  check("cohort_batches_features_check", sql`jsonb_typeof(features) = 'object'::text`),
-  check("cohort_batches_status_check", sql`status = ANY (ARRAY['Active'::text, 'Upcoming'::text, 'Completed'::text, 'Archived'::text])`),
 ]);
 
 /** Students enrolled inside each cohort batch. */

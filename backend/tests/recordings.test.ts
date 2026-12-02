@@ -16,7 +16,7 @@ before(async()=>{
   h=await createHarness();admin=await h.user({groups:["admins"]});teacher=await h.user({groups:["teachers"]});outsider=await h.user({groups:["teachers"]});student=await h.user();other=await h.user()
   teacherId=(await teacher.call("GET","/api/me")).body.id;studentId=(await student.call("GET","/api/me")).body.id;const otherId=(await other.call("GET","/api/me")).body.id
   await h.ctx.db.insert(courses).values({id:course,code:"REPLAY",title:"Replay course",category:"AI",instructor:"Teacher",level:"Beginner"})
-  for(const id of [batch,otherBatch])await h.ctx.db.insert(cohort_batches).values({id,course_id:course,name:id,instructor:"Teacher",start_date:"2026-01-01",end_date:"2030-01-01",starts_at:new Date(Date.now()-86400000),ends_at:new Date(Date.now()+86400000),max_seats:250})
+  for(const id of [batch,otherBatch])await h.ctx.db.insert(cohort_batches).values({id,course_id:course,name:id,instructor:"Teacher",starts_at:new Date(Date.now()-86400000),ends_at:new Date(Date.now()+86400000),max_seats:250})
   await h.ctx.db.insert(batch_teachers).values({batch_id:batch,teacher_id:teacherId})
   await h.ctx.db.transaction(tx=>admit(tx,{batchId:batch,student:studentId}));await h.ctx.db.transaction(tx=>admit(tx,{batchId:otherBatch,student:otherId}))
   await h.ctx.db.insert(live_sessions).values({id:session,batch_id:batch,teacher_id:teacherId,occurrence_key:`recording:${session}`,title:"Gen AI session",status:"Ended",starts_at:new Date(Date.now()-5*3600000),ends_at:new Date(Date.now()-3*3600000),actual_start:new Date(Date.now()-5*3600000),actual_end:new Date(Date.now()-3*3600000)})

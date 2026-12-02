@@ -19,7 +19,6 @@ interface BatchCardProps {
   /** Admin actions. Without them (a teacher's view) the card has no actions menu. */
   onEdit?: () => void
   onDuplicate?: () => void
-  onToggleArchive?: () => void
   onDelete?: () => void
   /** Shows the price on the cover; teachers don't see pricing. */
   showPrice?: boolean
@@ -52,7 +51,7 @@ function DateTile({ iso }: { iso: string }) {
 }
 
 /** Batch tile in the learner card style. The whole tile opens the batch page. */
-export default function BatchCard({ batch, theme, onOpen, onEdit, onDuplicate, onToggleArchive, onDelete, showPrice = true, cta, selecting = false, selected = false, onToggleSelect, className, ref }: BatchCardProps) {
+export default function BatchCard({ batch, theme, onOpen, onEdit, onDuplicate, onDelete, showPrice = true, cta, selecting = false, selected = false, onToggleSelect, className, ref }: BatchCardProps) {
   const pct = seatUtilization(batch.enrolledSeats, batch.maxSeats)
   const available = Math.max(0, batch.maxSeats - batch.enrolledSeats)
   const accepting = batch.status === "Active" || batch.status === "Upcoming"
@@ -97,8 +96,8 @@ export default function BatchCard({ batch, theme, onOpen, onEdit, onDuplicate, o
               <Checkbox checked={selected} onCheckedChange={() => {}} tabIndex={-1} aria-hidden="true" className="pointer-events-none" />
             </span>
           ) : (
-            onEdit && onDuplicate && onToggleArchive && onDelete && (
-              <BatchActionsMenu batch={batch} onCover onOpenWorkspace={onOpen} onEdit={onEdit} onDuplicate={onDuplicate} onToggleArchive={onToggleArchive} onDelete={onDelete} />
+            onEdit && onDuplicate && onDelete && (
+              <BatchActionsMenu batch={batch} onCover onOpenWorkspace={onOpen} onEdit={onEdit} onDuplicate={onDuplicate} onDelete={onDelete} />
             )
           )}
         </div>

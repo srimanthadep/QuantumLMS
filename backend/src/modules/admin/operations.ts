@@ -223,7 +223,7 @@ export async function student360(db: AppContext["db"], tz: string, id: string, s
       from lms.enrollments e join lms.courses c on c.id = e.course_id
       where e.student_id = ${id}::uuid ${scope ? sql`and e.course_id in (select jsonb_array_elements_text(${JSON.stringify(scope.courseIds)}::jsonb))` : sql``} order by e.enrolled_at desc`),
     db.execute(sql`
-      select b.id, b.name, b.instructor, b.lifecycle, bs.status, bs.enrolled_at, b.start_date, b.end_date,
+      select b.id, b.name, b.instructor, b.lifecycle, bs.status, bs.enrolled_at, to_char(b.starts_at at time zone b.timezone, 'YYYY-MM-DD') as start_date, to_char((b.ends_at - interval '1 millisecond') at time zone b.timezone, 'YYYY-MM-DD') as end_date,
         (select count(*)::int from lms.live_sessions ls where ls.batch_id = b.id and ls.status = 'Ended' and ls.starts_at >= bs.enrolled_at) as sessions_held,
         (select count(*)::int from lms.live_sessions ls join lms.session_attendance sa on sa.session_id = ls.id and sa.student_id = bs.student_id where ls.batch_id = b.id and ls.status = 'Ended' and ls.starts_at >= bs.enrolled_at) as sessions_attended
       from lms.batch_students bs join lms.cohort_batches b on b.id = bs.batch_id

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { Award, Bot, CalendarDays, Layers, MessageSquare, MonitorPlay, RotateCcw, Save, Sparkles, Trash2, UserRound, Users, type LucideIcon } from "lucide-react"
+import { CalendarDays, Layers, MonitorPlay, RotateCcw, Save, StickyNote, Trash2, UserRound, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DatePicker } from "@/components/ui/date-picker"
 import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import type { AdminBatch, AdminCourse } from "@/data/adminStore"
 import { cn } from "@/lib/utils"
@@ -34,16 +33,10 @@ const SECTIONS: { id: SectionId; label: string; icon: LucideIcon; fields: (keyof
   { id: "details", label: "Basics", icon: Layers, fields: ["name", "price", "courseId", "instructor"] },
   { id: "schedule", label: "Dates & seats", icon: CalendarDays, fields: ["startDate", "endDate", "schedule", "timezone", "maxSeats"] },
   { id: "delivery", label: "Delivery & access", icon: MonitorPlay, fields: ["deliveryMode", "replayDelayHours", "accessExpiryMonths", "meetingUrl"] },
-  { id: "experience", label: "Learner perks", icon: Sparkles, fields: ["liveChat", "doubtClearing", "aiTutor", "certificate", "notes"] },
+  { id: "experience", label: "Notes", icon: StickyNote, fields: ["notes"] },
   { id: "danger", label: "Delete batch", icon: Trash2, fields: [] },
 ]
 
-const PERKS: { key: "liveChat" | "doubtClearing" | "aiTutor" | "certificate"; label: string; description: string; icon: LucideIcon }[] = [
-  { key: "liveChat", label: "Live chat", description: "Learners chat during classes.", icon: MessageSquare },
-  { key: "doubtClearing", label: "Doubt support", description: "Access to doubt-clearing help.", icon: Users },
-  { key: "aiTutor", label: "AI tutor", description: "On-demand guidance from Clover.", icon: Bot },
-  { key: "certificate", label: "Certificate", description: "Issued on eligible completion.", icon: Award },
-]
 
 const DELIVERY_HINT: Record<AdminBatch["deliveryMode"], string> = {
   "Live + Replay": "Live classes, with recordings afterwards",
@@ -161,7 +154,7 @@ export default function BatchSettingsPanel({
                 lockedReason={priceLocked ? "The price is locked once a batch is running. Learners have already paid it." : undefined}
               />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Topic (optional)" error={errFor("courseId")} id={fid("courseId")} hint="A label only. Learners buy courses separately.">
+                <Field label="Course (optional)" error={errFor("courseId")} id={fid("courseId")} hint="Assessments, teacher access and certificates come from this course.">
                   <CustomSelect
                     value={values.courseId}
                     onChange={(courseId) => onChange({ courseId })}
@@ -260,22 +253,8 @@ export default function BatchSettingsPanel({
             </div>
           </SectionCard>
 
-          <SectionCard id="settings-experience" icon={Sparkles} title="Learner perks" description="Support and extras included with this batch.">
+          <SectionCard id="settings-experience" icon={StickyNote} title="Notes" description="For your team.">
             <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {PERKS.map(({ key, label, description, icon: Icon }) => (
-                  <label key={key} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors", values[key] ? "border-primary-border bg-primary-soft/50" : "border-border hover:bg-surface-2")}>
-                    <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-md", values[key] ? "bg-primary-soft text-primary-text" : "bg-surface-2 text-muted-foreground")}>
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-foreground">{label}</span>
-                      <span className="block text-caption text-muted-foreground">{description}</span>
-                    </span>
-                    <Switch aria-label={label} checked={values[key]} onCheckedChange={(checked) => onChange({ [key]: checked })} />
-                  </label>
-                ))}
-              </div>
               <Field label="Internal notes" hint={`${values.notes.length} / 1,000 · only admins see these`} error={errFor("notes")} id={fid("notes")}>
                 <Textarea rows={4} maxLength={1000} placeholder="Kickoff reminders, prep work, capstone dates…" value={values.notes} onChange={(e) => onChange({ notes: e.target.value })} />
               </Field>

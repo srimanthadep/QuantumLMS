@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { BookOpenText, CheckCircle2, Code2, FileText, FileUp, FlaskConical, Loader2, Presentation, Video, X } from "lucide-react"
+import { BookOpenText, CheckCircle2, Code2, FileText, FileUp, Loader2, Presentation, Video, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import Field from "@/components/ui/field"
@@ -16,7 +16,6 @@ const TYPES: { type: LessonType; label: string; hint: string; icon: typeof Video
   { type: "notes", label: "Interactive notes", hint: "An HTML page", icon: BookOpenText },
   { type: "code", label: "Coding exercise", hint: "Python, run in the browser", icon: Code2 },
   { type: "reading", label: "Reading", hint: "Text in the summary", icon: FileText },
-  { type: "lab", label: "Hands-on lab", hint: "Instructions in the summary", icon: FlaskConical },
 ]
 
 const ACCEPT: Partial<Record<LessonType, string>> = {
@@ -263,7 +262,7 @@ export default function LessonDialog({ courseId, target, moduleTitle, onClose, m
               </div>
             ))}
 
-          <Field label="Summary" hint={type === "reading" || type === "lab" ? "Learners read this as the lesson." : undefined}>
+          <Field label="Summary" hint={type === "reading" ? "Learners read this as the lesson." : undefined}>
             <Textarea rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="What learners will cover in this lesson" disabled={busy} />
           </Field>
 

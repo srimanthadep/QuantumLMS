@@ -109,7 +109,7 @@ test("a batch-only teacher cannot read another cohort's learners on the same cou
   const other = await h.user()
   const otherId = (await other.call("GET", "/api/student/profile")).body.id
   await h.ctx.db.delete(course_teachers).where(eq(course_teachers.teacher_id, teacherId))
-  for (const id of ["scope-a", "scope-b"]) await h.ctx.db.insert(cohort_batches).values({ id, name: id, course_id: "private-course", instructor: "Display name is not authorization", start_date: "2026-11-01", end_date: "2027-04-30" })
+  for (const id of ["scope-a", "scope-b"]) await h.ctx.db.insert(cohort_batches).values({ id, name: id, course_id: "private-course", instructor: "Display name is not authorization" })
   await h.ctx.db.insert(batch_teachers).values({ batch_id: "scope-a", teacher_id: teacherId })
   await h.ctx.db.insert(batch_students).values([{ batch_id: "scope-a", student_id: studentId }, { batch_id: "scope-b", student_id: otherId }])
   await h.ctx.db.insert(enrollments).values({ course_id: "private-course", student_id: otherId })

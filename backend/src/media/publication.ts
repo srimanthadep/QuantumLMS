@@ -14,6 +14,6 @@ export async function assertPublishable(db: Tx, courseId: string) {
       const [asset] = await db.select().from(media_assets).where(eq(media_assets.id, lesson.media_asset_id))
       const variants = await db.select().from(media_variants).where(eq(media_variants.asset_id, lesson.media_asset_id))
       if (asset?.state !== "ready" || asset.course_id !== courseId || !variants.length) throw badRequest("Video processing must finish successfully before publishing")
-    } else if (!lesson.summary.trim()) throw badRequest("Reading and lab lessons need content before publishing")
+    } else if (!lesson.summary.trim()) throw badRequest("Reading lessons need content before publishing")
   }
 }

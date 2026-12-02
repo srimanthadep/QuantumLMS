@@ -118,7 +118,7 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
 
   // The course catalog sells one self-paced offer per course: free (price 0) to gain learners, or paid to convert them.
   // Live batches are a separate product and are listed by /api/catalog/batches.
-  app.get("/api/catalog/courses", async () => ({ courses: (await ctx.db.execute(sql`select c.id,c.code,c.title,c.category,c.image,c.description,c.instructor,c.instructor_role,c.level,c.credits,c.duration,c.rating,c.reviews,c.progress_color,
+  app.get("/api/catalog/courses", async () => ({ courses: (await ctx.db.execute(sql`select c.id,c.code,c.title,c.category,c.image,c.description,c.instructor,c.instructor_role,c.level,c.credits,c.duration,c.progress_color,
     o.id as offer_id,o.price,o.currency,(o.price=0) as is_free,
     (select count(*)::int from lms.course_modules m where m.course_id=c.id and m.archived_at is null) as modules_count,
     (select count(*)::int from lms.lessons l where l.course_id=c.id and l.archived_at is null) as lessons_count

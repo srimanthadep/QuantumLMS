@@ -234,8 +234,6 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
         level: input.level,
         credits: input.credits,
         duration: input.duration,
-        rating: "",
-        reviews: "0",
         progress_color: "#6d4aff",
         certificate_title: input.certificate_title || `${input.title} Specialist`,
         certificate_skills: input.certificate_skills || [input.category, "AI Systems", "Hands-on Labs"],
@@ -400,8 +398,7 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
   const lessonSchema = z.object({
     moduleId: z.string().min(1),
     title: z.string().trim().min(2).max(200),
-    type: z.enum(["video", "reading", "lab", "slides", "notes", "code"]).default("video"),
-    duration: z.string().trim().max(50).optional(),
+    type: z.enum(["video", "reading", "slides", "notes", "code"]).default("video"),
     minutes: z.number().int().min(0).optional(),
     summary: z.string().default(""),
     videoUrl: z.string().optional(),
@@ -421,8 +418,7 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
       const [row] = await tx.insert(lessons).values({ id: randomUUID(), course_id: module.course_id, module_id: module.id, position: pos.max + 1,
         title: input.title, type: input.type, summary: input.summary,
         // Video, slides and notes get their real length when their file arrives.
-        duration: input.duration ?? (input.type === "code" ? "30 min" : input.type === "reading" || input.type === "lab" ? "15 min" : ""),
-        minutes: input.minutes ?? (input.type === "code" ? 30 : input.type === "reading" || input.type === "lab" ? 15 : 0) }).returning()
+        minutes: input.minutes ?? (input.type === "code" ? 30 : input.type === "reading" ? 15 : 0) }).returning()
       // Editing structure requires review and an explicit publish action.
       await contentChanged(tx, courseId, me(req).id, "lesson.created")
       return row
@@ -444,7 +440,6 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
     const updateData: any = {}
     if (input.moduleId !== undefined) updateData.module_id = input.moduleId
     if (input.title !== undefined) updateData.title = input.title
-    if (input.duration !== undefined) updateData.duration = input.duration
     if (input.minutes !== undefined) updateData.minutes = input.minutes
     if (input.type !== undefined) updateData.type = input.type
     if (input.summary !== undefined) updateData.summary = input.summary

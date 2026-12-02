@@ -1,7 +1,7 @@
 import { api } from "@/lib/api"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { Captions, Check, FileText, FlaskConical, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX } from "lucide-react"
+import { Captions, Check, FileText, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX } from "lucide-react"
 import { cn } from "@/lib/utils"
 import LessonContentStage from "@/components/lesson/LessonContentStage"
 import { spring, transition } from "@/lib/motion"
@@ -374,7 +374,6 @@ export default function LessonPlayer({ lesson, moduleTitle, poster, completed, o
   }
 
   if (lesson.type !== "video") {
-    const Icon = lesson.type === "lab" ? FlaskConical : FileText
     return (
       <div className="relative isolate flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-border bg-ink-950 p-6 text-center">
         <img src={poster} alt="" aria-hidden="true" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-25 blur-sm" />
@@ -386,10 +385,10 @@ export default function LessonPlayer({ lesson, moduleTitle, poster, completed, o
           transition={spring.soft}
           className="flex h-14 w-14 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white"
         >
-          <Icon className="h-6 w-6" aria-hidden="true" />
+          <FileText className="h-6 w-6" aria-hidden="true" />
         </motion.span>
         <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-white/80">
-          {moduleTitle} · {lesson.type === "lab" ? "Lab" : "Reading"} · {lesson.duration}
+          {[moduleTitle, "Reading", lesson.duration].filter(Boolean).join(" · ")}
         </p>
         <h2 className="mt-1 max-w-lg text-lg font-semibold text-white sm:text-xl">{lesson.title}</h2>
         <p className="mt-1 max-w-md text-sm text-white/80">{lesson.summary}</p>
@@ -400,7 +399,7 @@ export default function LessonPlayer({ lesson, moduleTitle, poster, completed, o
             </span>
           ) : (
             <Button variant="glass" onClick={onComplete} leftIcon={<Check aria-hidden="true" />}>
-              {lesson.type === "lab" ? "I've finished the lab" : "Mark as read"}
+              Mark as read
             </Button>
           )}
         </div>

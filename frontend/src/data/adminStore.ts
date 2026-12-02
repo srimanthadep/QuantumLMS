@@ -14,7 +14,6 @@ export interface AdminCourse {
   /** Course price in rupees. 0 means the course is free to enroll. */
   price: number
   revenue: number
-  rating: number
   completionRate: number
   status: "Published" | "Draft" | "Archived"
   /** Chapter and lesson counts from GET /admin/courses (0 when the API omits them). */
@@ -50,12 +49,6 @@ export interface AdminBatch {
   replayDelayHours: number
   accessExpiryMonths: number
   meetingUrl?: string | null
-  features: {
-    liveChat: boolean
-    doubtClearing: boolean
-    aiTutor: boolean
-    certificate: boolean
-  }
   status: "Active" | "Upcoming" | "Completed" | "Archived"
   lifecycle?: string
   notes?: string
@@ -96,7 +89,6 @@ export interface AdminTeacher {
   assignedCourses: string[]
   activeBatches: string[]
   studentCount: number
-  rating: number
   status: "Live Now" | "Available" | "In Review" | "Off-Duty"
   avatar: string
   attendanceRate: number
@@ -268,7 +260,6 @@ function mapApiCourse(c: any): AdminCourse {
     capacity: c.capacity === null || c.capacity === undefined ? null : Number(c.capacity),
     price,
     revenue: Number(c.revenue ?? 0),
-    rating: Number(c.rating) || 0,
     completionRate: Number(c.completion_rate ?? 0),
     status: (c.status as AdminCourse["status"]) || "Draft",
     modulesCount: Number(c.modules_count ?? 0),
@@ -279,7 +270,6 @@ function mapApiCourse(c: any): AdminCourse {
 }
 
 function mapApiBatch(b: any): AdminBatch {
-  const rawFeatures = (b.features && typeof b.features === "object" ? b.features : {}) as Partial<AdminBatch["features"]>
   return {
     id: String(b.id),
     name: String(b.name),
@@ -300,13 +290,8 @@ function mapApiBatch(b: any): AdminBatch {
     replayDelayHours: Number(b.replay_delay_hours ?? 2),
     accessExpiryMonths: Number(b.access_expiry_months ?? 12),
     meetingUrl: b.meeting_url ? String(b.meeting_url) : null,
-    features: {
-      liveChat: rawFeatures.liveChat ?? true,
-      doubtClearing: rawFeatures.doubtClearing ?? true,
-      aiTutor: rawFeatures.aiTutor ?? true,
-      certificate: rawFeatures.certificate ?? true,
-    },
-    status: b.lifecycle ? (b.lifecycle === "Running" ? "Active" : b.lifecycle === "Completed" ? "Completed" : b.lifecycle === "Cancelled" ? "Archived" : "Upcoming") : (b.status as AdminBatch["status"]) || "Upcoming",
+    // Grouping for lists, from the batch lifecycle.
+    status: b.lifecycle === "Running" ? "Active" : b.lifecycle === "Completed" ? "Completed" : b.lifecycle === "Cancelled" ? "Archived" : "Upcoming",
     lifecycle: b.lifecycle,
     notes: String(b.notes ?? ""),
   }
@@ -373,7 +358,6 @@ export function useAdminStore() {
           assignedCourses: t.assigned_courses ?? [],
           activeBatches: t.active_batches ?? [],
           studentCount: Number(t.student_count ?? 0),
-          rating: 0,
           status: t.disabled_at ? "Off-Duty" : t.provisioning_state !== "active" ? "In Review" : "Available",
           avatar: t.avatar || "",
           attendanceRate: 0,
@@ -420,7 +404,7 @@ export function useAdminStore() {
     async (
       newCourse: Omit<
         AdminCourse,
-        "id" | "enrolledStudents" | "revenue" | "rating" | "completionRate" | "updatedAt"
+        "id" | "enrolledStudents" | "revenue" | "completionRate" | "updatedAt"
       >,
     ) => {
       const res = await api.post<{ ok: boolean; course: any }>("/admin/courses", {
@@ -514,8 +498,6 @@ export function useAdminStore() {
         replay_delay_hours: batchData.replayDelayHours,
         access_expiry_months: batchData.accessExpiryMonths,
         meeting_url: batchData.meetingUrl || null,
-        features: batchData.features,
-        status: batchData.status,
         notes: batchData.notes || "",
       })
       if (res?.batch) {
@@ -555,8 +537,6 @@ export function useAdminStore() {
     if (patch.replayDelayHours !== undefined) apiPayload.replay_delay_hours = patch.replayDelayHours
     if (patch.accessExpiryMonths !== undefined) apiPayload.access_expiry_months = patch.accessExpiryMonths
     if (patch.meetingUrl !== undefined) apiPayload.meeting_url = patch.meetingUrl || null
-    if (patch.features !== undefined) apiPayload.features = patch.features
-    if (patch.status !== undefined) apiPayload.status = patch.status
     if (patch.notes !== undefined) apiPayload.notes = patch.notes
 
     const res = await api.patch<{ ok: boolean; batch: any }>(`/admin/batches/${batchId}`, apiPayload)
@@ -679,7 +659,7 @@ export function useAdminStore() {
     [refreshCourses, refreshOperations],
   )
 
-  const addTeacher = useCallback(async (teacherData: Omit<AdminTeacher, "id" | "studentCount" | "rating" | "attendanceRate">) => {
+  const addTeacher = useCallback(async (teacherData: Omit<AdminTeacher, "id" | "studentCount" | "attendanceRate">) => {
     const response = await api.post<{ teacher: { id: string } }>("/admin/teachers", { name: teacherData.name, email: teacherData.email,
       role: teacherData.role, course_ids: teacherData.assignedCourses })
     await refreshOperations()

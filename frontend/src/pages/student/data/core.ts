@@ -1,4 +1,5 @@
 import { api, type StudentProfile, type Tables } from "@/lib/api"
+import { formatMinutes } from "@/lib/utils"
 import type { AssessmentAttempt, AssignmentData, CourseItem, LessonItem, ModuleItem, QuizData } from "../studentTypes"
 import { fmtDate, fmtDateTime, relTime, stamp } from "../studentUtils"
 
@@ -12,9 +13,9 @@ export type AttemptRow = Pick<
   Tables<"quiz_attempts">,
   "id" | "quiz_id" | "attempt_number" | "started_at" | "deadline_at" | "submitted_at" | "time_taken_seconds" | "score" | "max_score" | "pct" | "passed" | "feedback" | "answers"
 >
-type LessonRow = Pick<Tables<"lessons">, "id" | "module_id" | "course_id" | "position" | "title" | "duration" | "minutes" | "type" | "summary" | "video_url" | "video_qualities">
+type LessonRow = Pick<Tables<"lessons">, "id" | "module_id" | "course_id" | "position" | "title" | "minutes" | "type" | "summary" | "video_url" | "video_qualities">
 
-type CatalogCourse = Pick<Tables<"courses">, "id" | "code" | "title" | "category" | "image" | "instructor" | "instructor_role" | "description" | "level" | "credits" | "duration" | "rating" | "reviews" | "progress_color"> & { modules_count: number; lessons_count: number; price?: number; is_free?: boolean; offer_id?: string }
+type CatalogCourse = Pick<Tables<"courses">, "id" | "code" | "title" | "category" | "image" | "instructor" | "instructor_role" | "description" | "level" | "credits" | "duration" | "progress_color"> & { modules_count: number; lessons_count: number; price?: number; is_free?: boolean; offer_id?: string }
 export interface CoreRaw {
   catalog?: CatalogCourse[]
   uid: string
@@ -241,7 +242,7 @@ export function deriveCore(raw: CoreRaw, now = Date.now()): CoreView {
       const lessons: LessonItem[] = (lessonsByModule.get(m.id) ?? []).map((l) => ({
         id: l.id,
         title: l.title,
-        duration: l.duration,
+        duration: formatMinutes(l.minutes),
         minutes: l.minutes,
         type: l.type as LessonItem["type"],
         summary: l.summary,
@@ -290,8 +291,6 @@ export function deriveCore(raw: CoreRaw, now = Date.now()): CoreView {
       level: c.level as CourseItem["level"],
       credits: c.credits,
       duration: c.duration,
-      rating: c.rating,
-      reviews: c.reviews,
       progressColor: c.progress_color,
       price: Number(c.price ?? 0),
       totalModules: "modules_count" in c ? c.modules_count : mods.length,

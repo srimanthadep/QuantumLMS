@@ -1,4 +1,4 @@
-import { Archive, ArrowUpRight, Copy, MoreHorizontal, Pencil, RotateCcw, Trash2 } from "lucide-react"
+import { ArrowUpRight, Copy, MoreHorizontal, Settings2, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { AdminBatch } from "@/data/adminStore"
@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils"
 interface BatchActionsMenuProps {
   batch: AdminBatch
   onOpenWorkspace?: () => void
+  /** Opens the batch page on its Settings tab. */
   onEdit: () => void
   onDuplicate: () => void
-  onToggleArchive: () => void
   onDelete: () => void
   /** Sits on dark cover art. */
   onCover?: boolean
@@ -20,8 +20,7 @@ interface BatchActionsMenuProps {
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
 /** Overflow menu on batch cards, rows and the batch page, matching CourseActionsMenu. */
-export default function BatchActionsMenu({ batch, onOpenWorkspace, onEdit, onDuplicate, onToggleArchive, onDelete, onCover, outlined }: BatchActionsMenuProps) {
-  const isArchived = batch.status === "Archived"
+export default function BatchActionsMenu({ batch, onOpenWorkspace, onEdit, onDuplicate, onDelete, onCover, outlined }: BatchActionsMenuProps) {
   return (
     <div onClick={stop} onPointerDown={stop} onKeyDown={stop}>
       <DropdownMenu>
@@ -47,16 +46,12 @@ export default function BatchActionsMenu({ batch, onOpenWorkspace, onEdit, onDup
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={onEdit}>
-            <Pencil className="h-4 w-4" aria-hidden="true" />
-            Quick edit details
+            <Settings2 className="h-4 w-4" aria-hidden="true" />
+            Edit settings
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={onDuplicate}>
             <Copy className="h-4 w-4" aria-hidden="true" />
             Duplicate batch
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onToggleArchive}>
-            {isArchived ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}
-            {isArchived ? "Restore batch" : "Archive batch"}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem destructive onSelect={onDelete}>

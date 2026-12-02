@@ -8,7 +8,7 @@ export interface CourseModuleItem {
   duration: string
 }
 
-export type LessonType = "video" | "reading" | "lab" | "slides" | "notes" | "code"
+export type LessonType = "video" | "reading" | "slides" | "notes" | "code"
 
 export interface LessonRowItem {
   id: string
@@ -16,7 +16,6 @@ export interface LessonRowItem {
   module_id: string
   position: number
   title: string
-  duration: string
   minutes: number
   type: LessonType
   summary: string

@@ -16,7 +16,6 @@ interface BatchRowProps {
   onOpen: () => void
   onEdit: () => void
   onDuplicate: () => void
-  onToggleArchive: () => void
   onDelete: () => void
   /** Select mode: a leading checkbox cell, and a click ticks the row instead of opening it. */
   selecting?: boolean
@@ -25,7 +24,7 @@ interface BatchRowProps {
 }
 
 /** Dense table row for the batches list view. The whole row opens the batch page. */
-export default function BatchRow({ batch, theme, onOpen, onEdit, onDuplicate, onToggleArchive, onDelete, selecting = false, selected = false, onToggleSelect }: BatchRowProps) {
+export default function BatchRow({ batch, theme, onOpen, onEdit, onDuplicate, onDelete, selecting = false, selected = false, onToggleSelect }: BatchRowProps) {
   const pct = seatUtilization(batch.enrolledSeats, batch.maxSeats)
   const meetingHref = safeHref(batch.meetingUrl)
   const timeline = batchTimeline(batch)
@@ -107,7 +106,7 @@ export default function BatchRow({ batch, theme, onOpen, onEdit, onDuplicate, on
         </Badge>
       </td>
       <td className="py-3 pl-2 pr-4 text-right" onClick={(e) => e.stopPropagation()}>
-        {!selecting && <BatchActionsMenu batch={batch} onOpenWorkspace={onOpen} onEdit={onEdit} onDuplicate={onDuplicate} onToggleArchive={onToggleArchive} onDelete={onDelete} />}
+        {!selecting && <BatchActionsMenu batch={batch} onOpenWorkspace={onOpen} onEdit={onEdit} onDuplicate={onDuplicate} onDelete={onDelete} />}
       </td>
     </tr>
   )

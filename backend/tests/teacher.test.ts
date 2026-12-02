@@ -14,7 +14,7 @@ before(async () => {
   teacher = await h.user({ name: "Teacher Shanmuk", groups: ["teachers"] })
   const profile = await teacher.call("GET", "/api/me")
   await h.ctx.db.insert(course_teachers).values({ course_id: "c-1", teacher_id: profile.body.id })
-  await h.ctx.db.insert(cohort_batches).values({ id: "teacher-dated-batch", course_id: "c-1", name: "Dated batch", instructor: "Teacher", max_seats: 10, start_date: "2030-01-01", end_date: "2030-06-30", starts_at: new Date("2030-01-01T00:00:00Z"), ends_at: new Date("2030-07-01T00:00:00Z") })
+  await h.ctx.db.insert(cohort_batches).values({ id: "teacher-dated-batch", course_id: "c-1", name: "Dated batch", instructor: "Teacher", max_seats: 10, starts_at: new Date("2030-01-01T00:00:00Z"), ends_at: new Date("2030-07-01T00:00:00Z") })
   await h.ctx.db.insert(batch_teachers).values({ batch_id: "teacher-dated-batch", teacher_id: profile.body.id })
 })
 
@@ -25,7 +25,7 @@ after(async () => {
 
 describe("teacher batches", () => {
   test("a teacher sees only the batches assigned to them, with roster size and teachers", async () => {
-    await h.ctx.db.insert(cohort_batches).values({ id: "teacher-other-batch", course_id: "c-1", name: "Someone else's batch", instructor: "Other", max_seats: 10, start_date: "2030-01-01", end_date: "2030-06-30" })
+    await h.ctx.db.insert(cohort_batches).values({ id: "teacher-other-batch", course_id: "c-1", name: "Someone else's batch", instructor: "Other", max_seats: 10 })
     try {
       const res = await teacher.call("GET", "/api/teacher/batches")
       assert.equal(res.status, 200)
@@ -48,7 +48,7 @@ describe("teacher batches", () => {
     const outsiderId = (await outsider.call("GET", "/api/me")).body.id as string
     // New students join the starter course this teacher teaches; this one must share nothing with the teacher.
     await h.ctx.db.delete(enrollments).where(eq(enrollments.student_id, outsiderId))
-    await h.ctx.db.insert(cohort_batches).values({ id: "teacher-other-batch", course_id: "c-1", name: "Someone else's batch", instructor: "Other", max_seats: 10, start_date: "2030-01-01", end_date: "2030-06-30" })
+    await h.ctx.db.insert(cohort_batches).values({ id: "teacher-other-batch", course_id: "c-1", name: "Someone else's batch", instructor: "Other", max_seats: 10 })
     await h.ctx.db.insert(batch_students).values({ batch_id: "teacher-dated-batch", student_id: maya })
     try {
       const res = await teacher.call("GET", "/api/teacher/batches/teacher-dated-batch")
