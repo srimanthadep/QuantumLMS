@@ -1,5 +1,5 @@
 faster-whisper==1.1.1
 ctranslate2==4.5.0
 huggingface-hub==0.29.3
-# faster-whisper 1.1.1 passes metadata_errors to av.open(), which PyAV 15 removed; pin the last compatible line.
-av==14.4.0
+# faster-whisper 1.1.1 passes metadata_errors to av.open(), which newer PyAV releases removed; pin a release with a Linux wheel (14.3 and 14.4 have none, so pip tries to compile and fails).
+av==14.2.0
