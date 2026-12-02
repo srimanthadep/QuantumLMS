@@ -1,0 +1,23 @@
+# Auto-deploy: every push to main deploys that commit to the EC2 host over SSH (deploy/scripts/deploy.sh).
+# Setup (one time): deploy/AUTO_DEPLOY.md. Needs these CI/CD variables (Settings > CI/CD > Variables, both masked/protected):
+#   EC2_HOST     the Elastic IP or lms.quantumschool.ai
+#   SSH_KEY      type "File": the private key of the deploy key pair (add a trailing newline)
+#   EC2_HOST_KEY the server's host key line: ssh-keyscan -t ed25519 <EC2_HOST>
+
+stages: [deploy]
+
+deploy_production:
+  stage: deploy
+  image: alpine:3.20
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  resource_group: production   # one deploy at a time; a newer push waits
+  timeout: 40m
+  before_script:
+    - apk add --no-cache openssh-client
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - echo "$EC2_HOST $EC2_HOST_KEY" > ~/.ssh/known_hosts
+    - chmod 600 "$SSH_KEY"
+  script:
+    # The server's authorized_keys pins this key to deploy.sh, so the command below is only a label.
+    - ssh -i "$SSH_KEY" -o ServerAliveInterval=30 ubuntu@"$EC2_HOST" deploy
