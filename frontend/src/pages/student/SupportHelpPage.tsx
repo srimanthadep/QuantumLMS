@@ -123,6 +123,8 @@ export default function SupportHelpPage({ onToast, onOpenAiModal, onNavigate }: 
   const [creating, setCreating] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const votes = res.data?.votes ?? {}
+  const chatInfo = res.data?.chat
+  const contactEmail = chatInfo?.contactEmail ?? "support@quantumschool.ai"
   const tickets = useMemo(() => res.data?.tickets ?? [], [res.data])
   const { mutate } = res
 
@@ -213,13 +215,19 @@ export default function SupportHelpPage({ onToast, onOpenAiModal, onNavigate }: 
           tile="bg-success-soft text-success ring-success/20"
           title="Live chat"
           meta={
-            <Badge tone="success" dot>
-              Online · ~2 min
-            </Badge>
+            !chatInfo?.enabled ? (
+              <Badge tone="neutral">Unavailable</Badge>
+            ) : chatInfo.open ? (
+              <Badge tone="success" dot>
+                Online
+              </Badge>
+            ) : (
+              <Badge tone="warning">Offline · we'll reply later</Badge>
+            )
           }
-          description="Talk to the learner success team now."
+          description={chatInfo?.enabled ? `Talk to the support team. Hours: ${chatInfo.hours}.` : "Live chat is off right now. Raise a ticket instead."}
           action={
-            <Button variant="secondary" size="sm" rightIcon={<ArrowRight aria-hidden="true" />} onClick={() => setChatOpen(true)}>
+            <Button variant="secondary" size="sm" rightIcon={<ArrowRight aria-hidden="true" />} onClick={() => setChatOpen(true)} disabled={!chatInfo?.enabled}>
               Start chat
             </Button>
           }
@@ -229,8 +237,8 @@ export default function SupportHelpPage({ onToast, onOpenAiModal, onNavigate }: 
           tile="bg-info-soft text-info ring-info/20"
           title="Email"
           meta={<Badge tone="neutral">Replies within 24 h</Badge>}
-          description="support@quantumschool.ai"
-          action={<CopyButton text="support@quantumschool.ai" label="Copy address" variant="secondary" onCopied={() => onToast("Email address copied")} />}
+          description={contactEmail}
+          action={<CopyButton text={contactEmail} label="Copy address" variant="secondary" onCopied={() => onToast("Email address copied")} />}
         />
         <ChannelCard
           icon={Sparkles}
@@ -755,7 +763,7 @@ const toMessage = (r: ChatRow): ChatMessage => ({ id: String(r.id), from: r.send
 function LiveChat({ open, onClose, userName, userAvatar }: { open: boolean; onClose: () => void; userName: string; userAvatar?: string }) {
   const { uid } = useStudentData()
   const chat = useStudentResource<ChatRow[]>(open ? "chat" : null, loadChat, 30_000)
-  const greeting: ChatMessage = { id: "greeting", from: "agent", text: `Hi ${userName.split(" ")[0]}! I'm Neha from Learner Success. What can I help you with today?` }
+  const greeting: ChatMessage = { id: "greeting", from: "agent", text: `Hi ${userName.split(" ")[0]}! Send us a message and someone from the support team will reply here.` }
   const [pending, setPending] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState("")
   const [typing, setTyping] = useState(false)

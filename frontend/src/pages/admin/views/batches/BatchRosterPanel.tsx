@@ -21,7 +21,7 @@ import { Progress } from "@/components/ui/progress"
 import { CustomSelect } from "@/components/ui/select"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { AdminBatch, BatchAvailableStudent, BatchRosterStatus, BatchRosterStudent, useAdminStore } from "@/data/adminStore"
-import { cn } from "@/lib/utils"
+import { cn, csvCell } from "@/lib/utils"
 import ConfirmDialog, { type ConfirmRequest } from "../shared/ConfirmDialog"
 import BatchEnrollmentPanel from "./BatchEnrollmentPanel"
 import { seatTone, seatUtilization } from "./batchTheme"
@@ -40,7 +40,6 @@ const STATUSES: BatchRosterStatus[] = ["Active", "Waitlisted", "At Risk", "Pause
 const STATUS_TONE: Record<BatchRosterStatus, BadgeTone> = { Active: "success", Waitlisted: "warning", Completed: "info", Paused: "neutral", "At Risk": "danger" }
 type Filter = "All" | BatchRosterStatus
 
-const csvCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`
 const formatDate = (iso: string) => {
   if (!iso) return "—"
   const d = new Date(`${iso}T00:00:00`)

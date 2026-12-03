@@ -562,6 +562,8 @@ export const support_chat_messages = lms.table("support_chat_messages", {
   student_id: uuid().notNull(),
   sender: text().notNull(),
   body: text().notNull(),
+  /** The support agent who wrote an agent message; null for the automatic acknowledgement. */
+  agent_id: uuid().references(() => users.id, { onDelete: "set null" }),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
 }, (table) => [
   index("support_chat_student_idx").using("btree", table.student_id, table.created_at),
@@ -863,6 +865,20 @@ export const lesson_progress = lms.table("lesson_progress", {
     }).onDelete("cascade"),
   primaryKey({ columns: [table.student_id, table.lesson_id], name: "lesson_progress_pkey"}),
 ]);
+
+/** One live-chat conversation per learner: an agent can resolve it; the learner's next message reopens it. */
+export const support_chats = lms.table("support_chats", {
+  student_id: uuid().primaryKey().references(() => profiles.id, { onDelete: "cascade" }),
+  resolved_at: timestamp({ withTimezone: true }),
+  updated_at: timestamp({ withTimezone: true }).defaultNow().notNull(),
+});
+
+/** When a learner first opened a lesson. A lesson can only be marked complete after it was opened. */
+export const lesson_opens = lms.table("lesson_opens", {
+  student_id: uuid().notNull().references(() => profiles.id, { onDelete: "cascade" }),
+  lesson_id: text().notNull().references(() => lessons.id, { onDelete: "cascade" }),
+  opened_at: timestamp({ withTimezone: true }).defaultNow().notNull(),
+}, (table) => [primaryKey({ columns: [table.student_id, table.lesson_id] })]);
 
 export const study_activity = lms.table("study_activity", {
   student_id: uuid().notNull(),

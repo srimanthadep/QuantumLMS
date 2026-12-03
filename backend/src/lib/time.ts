@@ -60,12 +60,6 @@ export function addDays(isoDay: string, n: number): string {
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`
 }
 
-/** ISO weekday of a calendar date, 1 = Monday. */
-export function isoDow(isoDay: string): number {
-  const [y, m, d] = isoDay.split("-").map(Number)
-  return ((new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7) + 1
-}
-
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 /** "Oct 22, 9:00 AM" in campus time, for messages. */
@@ -75,4 +69,3 @@ export function fmtLocal(at: Date, tz: string): string {
   return `${MONTHS[p.m - 1]} ${p.d}, ${h12}:${pad(p.mm)} ${p.hh < 12 ? "AM" : "PM"}`
 }
 
-export const hhmm = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`

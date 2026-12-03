@@ -54,7 +54,7 @@ export async function recordingModule(app: FastifyInstance, ctx: AppContext) {
     scope.post<{ Params: { id: string } }>("/recordings/:id/replace",async req => { const b=parse(z.object({ asset_id:z.string(),expected_version:z.number().int().positive() }),req.body); return { recording:await replaceRecording(ctx,me(req),req.params.id,b.asset_id,b.expected_version) } })
     scope.post("/recordings/attach",async req => { const b=parse(z.object({ session_id:z.string(),asset_id:z.string(),provider_event_id:z.string().optional() }),req.body); if(b.provider_event_id && !isAdmin(me(req))) throw forbidden("Only an administrator can reconcile a provider notice"); return { recording:await attachRecording(ctx,me(req),b.session_id,b.asset_id,b.provider_event_id) } })
     // Uploads are scoped to a batch: either to one of its ended classes (a replay) or to the batch itself (a video outside any class).
-    scope.post("/recordings/uploads",async req => {
+    scope.post("/recordings/uploads",{ config: { rateLimit: { max: 30, timeWindow: "1 hour" } } }, async req => {
       const b=parse(z.object({ session_id:z.string().optional(),batch_id:z.string().optional(),filename:z.string().min(1).max(200),content_type:z.enum(["video/mp4","video/webm","video/quicktime"]),bytes:z.number().int().positive().max(ctx.config.MEDIA_MAX_UPLOAD_BYTES) }).refine(v=>Boolean(v.session_id)!==Boolean(v.batch_id),"Choose either a class or a batch"),req.body)
       let sessionId:string|null=null,batchId:string
       if(b.session_id){

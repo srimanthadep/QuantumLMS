@@ -218,7 +218,6 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
   }, [enrolled])
   const activityRows = useMemo(() => activity.data ?? [], [activity.data])
   const chart = useMemo(() => studyAnalytics(activityRows, range, data.now), [activityRows, range, data.now])
-  const week = useMemo(() => studyAnalytics(activityRows, "Week", data.now), [activityRows, data.now])
   const streak = useMemo(() => studyStreak(activityRows, data.now), [activityRows, data.now])
   const studyWindow = useMemo(() => bestStudyWindow(Object.values(data.raw.progress)), [data.raw.progress])
   const currentLessonId = activeCourseId ? data.view.curriculum[activeCourseId]?.flatMap((m) => m.lessons).find((l) => l.status === "In Progress")?.id : undefined

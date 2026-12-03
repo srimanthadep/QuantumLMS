@@ -13,6 +13,7 @@ import { assertPublishable } from "../media/publication.js"
 import { admit, availableSeats, cancelRegistration, lockBatch } from "./admission.js"
 import { transitionBatch } from "./lifecycle.js"
 import { setBatchPrice } from "./batch-offer.js"
+import { timezoneSchema } from "../live/calendar.js"
 
 const policy = z.object({ requiredLessonsPercent: z.number().min(0).max(100).default(100), requiredAssessments: z.boolean().default(true),
   passMark: z.number().min(0).max(100).default(40), batchEnded: z.boolean().default(true), attendancePercent: z.number().min(0).max(100).default(0) })
@@ -78,7 +79,7 @@ export async function learningAdminRoutes(app: FastifyInstance, ctx: AppContext)
       starts_at: z.string().datetime({ offset: true }).optional(), ends_at: z.string().datetime({ offset: true }).optional(), registration_deadline: z.string().datetime({ offset: true }).optional(),
       allow_late_join: z.boolean().optional(), underfilled_action: z.enum(["admin_decides", "extend", "merge", "refund", "cancel"]).optional(),
       live_provider: z.enum(["zoom_link", "meet_link"]).optional(), join_before_minutes: z.number().int().min(0).max(1440).optional(), join_after_minutes: z.number().int().min(0).max(1440).optional(),
-      teacher_ids: z.array(z.string().uuid()).max(20).optional(), timezone: z.string().refine(v => { try { new Intl.DateTimeFormat("en", { timeZone: v }); return true } catch { return false } }, "Choose an IANA timezone").optional() }), req.body)
+      teacher_ids: z.array(z.string().uuid()).max(20).optional(), timezone: timezoneSchema.optional() }), req.body)
     return db.transaction(async tx => {
       const batch = await lockBatch(tx, req.params.id)
       if (["Completed", "Cancelled"].includes(batch.lifecycle)) throw conflict("This batch is closed")

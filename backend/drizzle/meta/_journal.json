@@ -211,6 +211,20 @@
       "when": 1796212926321,
       "tag": "0029_simplify_courses_batches_lessons",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796295118860,
+      "tag": "0030_lesson_opens",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796295376032,
+      "tag": "0031_support_chat",
+      "breakpoints": true
     }
   ]
 }

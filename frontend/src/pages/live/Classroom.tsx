@@ -121,6 +121,13 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
     },
     [],
   )
+  // The recording lives in memory: closing or reloading the tab mid-recording would lose it.
+  useEffect(() => {
+    if (recordingSince === null) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [recordingSince])
   const stopRecording = async () => {
     const r = recorder.current
     if (!r) return
@@ -146,7 +153,8 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
   }
 
   const myHand = Boolean(localParticipant.attributes?.hand)
-  const toggleHand = () => void localParticipant.setAttributes({ hand: myHand ? "" : String(Date.now()) }).catch(() => toast.error("Couldn't raise your hand. Try again."))
+  // Through the API: learners can't change their own attributes (or name) in the room.
+  const toggleHand = () => void api.post(`/sessions/${pass.session.id}/live-room/hand`, { raised: !myHand }).catch(() => toast.error("Couldn't raise your hand. Try again."))
 
   const endForAll = async () => {
     if (!window.confirm("End the class for everyone? Everyone will be disconnected.")) return

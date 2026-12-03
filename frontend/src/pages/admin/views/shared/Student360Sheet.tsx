@@ -46,8 +46,8 @@ interface Student360SheetProps {
   preview?: { name: string; email: string; avatar_url?: string | null; roll_number?: string }
   /** Highlights this course when the sheet is opened from its Learners tab. */
   focusCourseId?: string
-  /** A teacher sees their own courses and batches for this learner, and nothing about payments. */
-  audience?: "admin" | "teacher"
+  /** A teacher sees their own courses and batches for this learner, and nothing about payments. Support sees what admins see. */
+  audience?: "admin" | "teacher" | "support"
   onClose: () => void
 }
 
@@ -109,13 +109,13 @@ export default function Student360Sheet({ studentId, preview, focusCourseId, aud
     setLoading(true)
     setError(null)
     try {
-      setData(await api.get<Student360Data>(`/${teacher ? "teacher" : "admin"}/students/${encodeURIComponent(id)}/360`, { bypassCache: true }))
+      setData(await api.get<Student360Data>(`/${audience}/students/${encodeURIComponent(id)}/360`, { bypassCache: true }))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't load this learner.")
     } finally {
       setLoading(false)
     }
-  }, [teacher])
+  }, [audience])
 
   useEffect(() => {
     if (!studentId) return

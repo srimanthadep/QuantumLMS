@@ -35,4 +35,3 @@ export const resolveReevaluation = (id: string, body: { decision: "revise" | "up
   api.post<ReevaluationItem>(`/evaluator/reevaluations/${id}/resolve`, { scores: {}, ...body }, "The decision couldn't be saved.")
 
 export const updateProfile = (patch: ProfilePatch) => api.patch<EvaluatorProfile>("/evaluator/profile", patch, "Your settings couldn't be saved.")
-export const resetEvaluatorDemo = () => api.post("/evaluator/demo/reset", {}, "The demo data couldn't be reset.")

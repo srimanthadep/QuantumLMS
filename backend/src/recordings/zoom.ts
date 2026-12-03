@@ -12,7 +12,7 @@ export async function zoomRecordingWebhook(app: FastifyInstance, ctx: AppContext
   await app.register(async scope => {
     scope.removeContentTypeParser("application/json")
     scope.addContentTypeParser("application/json",{ parseAs:"buffer" },(_req,body,done)=>done(null,body))
-    scope.post("/api/webhooks/zoom/recordings",{ bodyLimit:256*1024 },async req => {
+    scope.post("/api/webhooks/zoom/recordings",{ bodyLimit:256*1024, config:{ rateLimit:false } },async req => {
       const secret=ctx.config.ZOOM_RECORDING_WEBHOOK_SECRET, stamp=req.headers["x-zm-request-timestamp"], signature=req.headers["x-zm-signature"]
       if (!secret || typeof stamp!=="string" || !/^\d{10}$/.test(stamp) || Math.abs(Date.now()/1000-Number(stamp))>300 || typeof signature!=="string" || !/^v0=[a-f0-9]{64}$/.test(signature) || !Buffer.isBuffer(req.body)) throw unauthorized("Invalid webhook signature")
       const expected=`v0=${createHmac("sha256",secret).update(`v0:${stamp}:`).update(req.body).digest("hex")}`

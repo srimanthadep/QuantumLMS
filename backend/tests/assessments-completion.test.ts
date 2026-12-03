@@ -55,6 +55,7 @@ test("cross-batch quiz denial and failed required assessment block a lesson-comp
   // One of two attempts is left, so the answer key must stay on the server.
   assert.equal(failed.answers_released,false);assert.ok(failed.questions.every((q:Record<string,unknown>)=>!("correct_index" in q)&&!("explanation" in q)))
   const hidden=await student.call("GET",`/api/student/quiz-attempts/${failed.attempt.id}/review`);assert.equal(hidden.status,200);assert.equal(hidden.body.answers_released,false);assert.equal("correct_index" in hidden.body.questions[0],false)
+  await student.call("POST", `/api/student/lessons/${lesson}/open`)
   const progress=await student.call("POST",`/api/student/lessons/${lesson}/complete`,{done:true});assert.equal(progress.status,200);assert.equal(progress.body.certificate,null)
   const result=(await check()).find(r=>r.context.batch_id===batch);assert.equal(result.credential,null);assert.ok(result.evidence.reasons.some((s:string)=>s.includes("Pass Required quiz")));assert.ok(result.evidence.reasons.some((s:string)=>s.includes("batch")))
 })

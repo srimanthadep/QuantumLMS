@@ -22,6 +22,12 @@ export function formatINR(rupees: number): string {
   return inrFormatter.format(rupees)
 }
 
+/** One quoted CSV cell. Text starting with = + - @ is defused with a ' so spreadsheet apps don't run it as a formula. */
+export function csvCell(value: string | number | null | undefined): string {
+  const s = value == null ? "" : String(value)
+  return `"${(typeof value === "string" && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`
+}
+
 /** "2026-11-04" for the device's local day (the format of SQL dates and <input type="date">). */
 export function isoDay(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`

@@ -7,6 +7,8 @@ import PageTransition from "@/components/motion/PageTransition"
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
 import type { CurrentUser } from "@/types"
 import { getAllTickets, subscribeToTickets, type SupportTicket } from "@/services/ticketService"
+import { api } from "@/lib/api"
+import { useChannel } from "@/lib/ws"
 
 // Lazy-loaded support portal subpages
 const SupportDashboard = lazy(() => import("./SupportDashboard"))
@@ -118,6 +120,12 @@ export default function SupportPortal({ currentUser, onOpenAiModal, onToast }: S
     })
   }, [])
 
+  // Learners waiting on a chat reply; refreshed whenever the desk changes.
+  const [waitingChats, setWaitingChats] = useState(0)
+  const loadWaiting = () => void api.get<{ waitingChats: number }>("/support/stats", { bypassCache: true }).then((s) => setWaitingChats(s.waitingChats)).catch(() => {})
+  useEffect(loadWaiting, [])
+  useChannel("support", loadWaiting)
+
   const notifications = useSupportNotifications(tickets)
   const activeNav = navIdFor(location.pathname)
 
@@ -125,9 +133,9 @@ export default function SupportPortal({ currentUser, onOpenAiModal, onToast }: S
   const badges: Record<string, number | string> = useMemo(() => {
     const map: Record<string, number | string> = {}
     if (openTicketsCount > 0) map.inbox = openTicketsCount
-    map["live-chat"] = 3
+    if (waitingChats > 0) map["live-chat"] = waitingChats
     return map
-  }, [openTicketsCount])
+  }, [openTicketsCount, waitingChats])
 
   return (
     <AppShell

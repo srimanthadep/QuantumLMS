@@ -1,3 +1,4 @@
+import { z } from "zod"
 import { badRequest } from "../errors.js"
 
 export interface RuleInput { timezone: string; weekdays: number[]; local_start: string; duration_minutes: number; start_date: string; end_date: string }
@@ -5,6 +6,10 @@ export function validTimezone(zone: string) {
   try { new Intl.DateTimeFormat("en", { timeZone: zone }).format(0) } catch { throw badRequest("Choose a valid IANA timezone") }
   return zone
 }
+/** A full IANA name ("Asia/Kolkata", "UTC"). Abbreviations such as "IST" mean different places to Node and to Postgres. */
+export const timezoneSchema = z.string().trim().max(60).refine((v) => {
+  try { return (v === "UTC" || v.includes("/")) && validTimezone(v) === v } catch { return false }
+}, "Choose a timezone such as Asia/Kolkata")
 function localParts(instant: number, timezone: string) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant)
   const get = (key: string) => Number(parts.find(p => p.type === key)?.value)

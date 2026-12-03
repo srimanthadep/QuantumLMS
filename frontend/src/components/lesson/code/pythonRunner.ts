@@ -15,6 +15,8 @@ export interface RunResult {
 }
 
 const TIME_LIMIT_MS = 60_000
+/** Downloading Python and its packages on a slow connection; past this the run gives up instead of spinning forever. */
+const LOAD_LIMIT_MS = 180_000
 
 let worker: Worker | null = null
 let nextId = 0
@@ -35,12 +37,13 @@ export function runPython(code: string, opts: { project: boolean; onStatus?: (te
       w.removeEventListener("message", onMessage)
       w.removeEventListener("error", onError)
     }
-    const onError = () => {
+    const fail = (message: string) => {
       done()
       worker = null
       w.terminate()
-      reject(new Error("Python couldn't start. Check your internet connection and try again."))
+      reject(new Error(message))
     }
+    const onError = () => fail("Python couldn't start. Check your internet connection and try again.")
     const onMessage = (e: MessageEvent) => {
       const m = e.data as { id: number; type: string; text?: string; message?: string; result?: Omit<RunResult, "ms"> }
       if (m.id !== id) return
@@ -48,12 +51,8 @@ export function runPython(code: string, opts: { project: boolean; onStatus?: (te
       else if (m.type === "started") {
         started = performance.now()
         opts.onStatus?.("Running…")
-        timer = window.setTimeout(() => {
-          done()
-          worker = null
-          w.terminate()
-          reject(new Error(`Time limit exceeded: your code ran for more than ${TIME_LIMIT_MS / 1000} seconds. Look for an infinite loop or very large loops.`))
-        }, TIME_LIMIT_MS)
+        window.clearTimeout(timer)
+        timer = window.setTimeout(() => fail(`Time limit exceeded: your code ran for more than ${TIME_LIMIT_MS / 1000} seconds. Look for an infinite loop or very large loops.`), TIME_LIMIT_MS)
       } else if (m.type === "result" && m.result) {
         done()
         resolve({ ...m.result, ms: Math.round(performance.now() - started) })
@@ -64,6 +63,7 @@ export function runPython(code: string, opts: { project: boolean; onStatus?: (te
     }
     w.addEventListener("message", onMessage)
     w.addEventListener("error", onError)
+    timer = window.setTimeout(() => fail("Python took too long to load. Check your internet connection and try again."), LOAD_LIMIT_MS)
     w.postMessage({ id, code, project: opts.project })
   })
 }

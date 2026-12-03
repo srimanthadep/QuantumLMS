@@ -69,8 +69,8 @@ export async function notifyCohort(tx:Tx,batch:string,title:string,message:strin
 /** Polling also covers learners admitted after a release. Deterministic keys make repeated/overlapping sweeps harmless. */
 export async function enqueueReminders(ctx:AppContext) {
   await ctx.db.transaction(async tx=>{
-    const sessions=await tx.execute(sql`select id,batch_id,title,starts_at from lms.live_sessions where status='Scheduled' and starts_at>now() and starts_at<=now()+${ctx.config.SESSION_REMINDER_MINUTES}*interval '1 minute'`)
-    for(const s of sessions.rows){const starts=new Date(s.starts_at as string).toISOString();await notifyCohort(tx,String(s.batch_id),"Class starting soon",`${s.title} starts at ${fmtLocal(new Date(starts),ctx.config.CAMPUS_TZ)}. Open your schedule to join.`,{key:`session-reminder:${s.id}:${starts}`,guard:{session:s.id,starts}})}
+    const sessions=await tx.execute(sql`select id,batch_id,title,starts_at,timezone from lms.live_sessions where status='Scheduled' and starts_at>now() and starts_at<=now()+${ctx.config.SESSION_REMINDER_MINUTES}*interval '1 minute'`)
+    for(const s of sessions.rows){const starts=new Date(s.starts_at as string).toISOString();await notifyCohort(tx,String(s.batch_id),"Class starting soon",`${s.title} starts at ${fmtLocal(new Date(starts),String(s.timezone||ctx.config.CAMPUS_TZ))} (${String(s.timezone||ctx.config.CAMPUS_TZ)}). Open your schedule to join.`,{key:`session-reminder:${s.id}:${starts}`,guard:{session:s.id,starts}})}
     // Only pairs still owed a notice: the release not yet enqueued, or a due date inside the reminder window.
     const rows=await tx.execute(sql`select * from (select distinct ao.id,ao.title,ao.quiz_id,g.student_id,
       case when ao.days_after_enrollment is null then ao.due_at else least(ao.due_at,(select min(starts_at) from lms.entitlement_grants where student_id=g.student_id and offer_id=ao.offer_id and batch_id is null)+ao.days_after_enrollment*interval '1 day') end as due

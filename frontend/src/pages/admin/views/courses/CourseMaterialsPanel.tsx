@@ -138,7 +138,7 @@ export default function CourseMaterialsPanel({ courseId, materials, onMaterialsC
                   </div>
                   {m.description && <p className="line-clamp-2 text-caption text-muted-foreground">{m.description}</p>}
                   <div className="mt-auto flex items-center justify-between border-t border-border pt-3">
-                    {m.url ? (
+                    {m.url && /^(https?:\/\/|\/api\/)/i.test(m.url) ? (
                       <a href={m.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-caption font-medium text-primary-text hover:underline">
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         Open file

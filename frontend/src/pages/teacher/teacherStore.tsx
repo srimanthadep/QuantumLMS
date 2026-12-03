@@ -265,7 +265,7 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
             email: s.email,
             completion: 0,
             average: 0,
-            attendance: s.attendance_rate || 100,
+            attendance: s.attendance_rate ?? 100, // 100 until they have missed a class
             status: "On Track",
             tone: "purple",
             subjects: { english: 0, math: 0, science: 0, art: 0 },

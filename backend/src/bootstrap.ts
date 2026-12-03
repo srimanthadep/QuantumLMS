@@ -43,7 +43,9 @@ export function createStorage(config: Config): { storage: Storage; localStorage?
 
 /** Wires the real dependencies. Tests pass overrides for Clerk, token verification and storage. */
 export function createContext(config: Config, overrides: { payments?: PaymentProvider; auth?: AuthGateway; verifyToken?: VerifyToken; storage?: Storage } = {}): AppContext {
-  const pool = createPool(config)
+  // A runaway query fails after 30 s instead of holding one of the few pooled connections (migrations use their own pool).
+  // Sent at connect, so Supabase's session pooler in development ignores them; a direct Postgres applies them.
+  const pool = createPool(config, { statement_timeout: 30_000, idle_in_transaction_session_timeout: 60_000 })
   const db = createDb(pool)
   // The API can't check anyone's sign-in without Clerk; scripts and the media worker don't build a context.
   if (!overrides.verifyToken && !config.CLERK_SECRET_KEY) throw new Error("CLERK_SECRET_KEY is required (Clerk Dashboard > API keys)")

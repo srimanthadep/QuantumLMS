@@ -27,7 +27,7 @@ Full-stack Learning Management System monorepo segregated into `frontend/` and `
 
 ## Backend
 
-- The Student and Evaluator portals use the API in `backend/`. The teacher, support and admin portals still run on demo data in the browser.
+- Every portal uses the API in `backend/`. Some teacher-portal screens (course workspace, grading sheet, analytics) still keep their edits in the browser only.
 - Stack: Fastify 5 + TypeScript, Drizzle ORM on node-postgres, zod for input, Clerk for sign-in (roles live in each Clerk user's public metadata, set only by the API), S3 for uploads. Everything is meant to run on AWS.
 - The database is plain PostgreSQL. Supabase hosts it in development, used **only** as Postgres: tables, constraints and indexes in the `lms` schema. Don't use Supabase Auth, Storage, the REST/Data API, row-level security, SQL functions, triggers or pg_cron; every rule lives in the API.
 - Settings live in `backend/.env` (`backend/.env.example` lists them) and `frontend/.env.local` (`frontend/.env.example`). Both are git-ignored. Never commit tokens, passwords or secret keys.

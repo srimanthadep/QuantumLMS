@@ -18,7 +18,7 @@ import {
 } from "../../db/schema.js"
 import { badRequest, conflict, notFound } from "../../errors.js"
 import { parse } from "../../http.js"
-import { localInstant } from "../../live/calendar.js"
+import { localInstant, timezoneSchema } from "../../live/calendar.js"
 import { localDay } from "../../lib/time.js"
 
 const BATCHES_INITIALIZED_KEY = "batches_initialized"
@@ -48,10 +48,12 @@ function liveWindow(startDate: string, endDate: string, timezone: string): { sta
   const midnight = (day: string) => {
     try {
       return localInstant(day, "00:00", timezone).instant
-    } catch {
+    } catch (e) {
+      if (!/clock change/.test((e as Error).message)) throw e // an impossible date such as 2026-13-01
       return new Date(`${day}T00:00:00Z`) // a clock change at midnight; the offset is irrelevant at this precision
     }
   }
+  midnight(endDate) // rejects an impossible end date before the arithmetic below
   const dayAfterEnd = new Date(Date.parse(`${endDate}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
   return { starts_at: midnight(startDate), ends_at: midnight(dayAfterEnd) }
 }
@@ -269,7 +271,6 @@ interface AddStudentsTxInput {
   studentIds: string[]
   status: RosterStatus
   notes?: string
-  allowOverCapacity?: boolean
   autoWaitlistWhenFull?: boolean
 }
 
@@ -423,7 +424,7 @@ const createBatchSchema = z.object({
   start_date: dateField.optional(),
   end_date: dateField.optional(),
   schedule: z.string().trim().min(2).max(150).default("Mon, Wed, Fri · 7:30 PM - 9:30 PM"),
-  timezone: z.string().trim().min(2).max(60).default("Asia/Kolkata"),
+  timezone: timezoneSchema.default("Asia/Kolkata"),
   max_seats: z.number().int().min(1, "Max seats must be at least 1.").max(5000).default(100),
   delivery_mode: z.enum(DELIVERY_MODES).default("Live + Replay"),
   replay_delay_hours: z.number().int().min(0).max(168).default(2),
@@ -442,7 +443,7 @@ const patchBatchSchema = z.object({
   start_date: dateField.optional(),
   end_date: dateField.optional(),
   schedule: z.string().trim().min(2).max(150).optional(),
-  timezone: z.string().trim().min(2).max(60).optional(),
+  timezone: timezoneSchema.optional(),
   max_seats: z.number().int().min(1).max(5000).optional(),
   delivery_mode: z.enum(DELIVERY_MODES).optional(),
   replay_delay_hours: z.number().int().min(0).max(168).optional(),
@@ -612,6 +613,7 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
     const nextStart = b.start_date ?? currentStart
     const nextEnd = b.end_date ?? currentEnd
     assertDateOrder(nextStart, nextEnd)
+    if ((b.start_date || b.end_date) && (!nextStart || !nextEnd)) throw badRequest("Set both a start and an end date.")
 
     await db.transaction(async (tx) => {
       const locked = await lockBatch(tx, existing.id)
@@ -753,7 +755,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         program: z.string().trim().max(150).optional(),
         status: z.enum(ROSTER_STATUSES).default("Active"),
         notes: z.string().trim().max(500).default(""),
-        allow_over_capacity: z.boolean().default(false),
         auto_waitlist_when_full: z.boolean().default(false),
       }),
       req.body,
@@ -783,7 +784,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         studentIds: targetIds,
         status: b.status,
         notes: b.notes,
-        allowOverCapacity: b.allow_over_capacity,
         autoWaitlistWhenFull: b.auto_waitlist_when_full,
       })
     })
@@ -806,7 +806,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         status: z.enum(ROSTER_STATUSES).optional(),
         notes: z.string().trim().max(500).optional(),
         target_batch_id: z.string().trim().min(1).optional(),
-        allow_over_capacity: z.boolean().default(false),
       }),
       req.body,
     )

@@ -5,10 +5,10 @@ import type { Tx } from "../db/client.js"
 import { batch_registrations, batch_teachers, cohort_batches, live_sessions } from "../db/schema.js"
 import { forbidden, notFound } from "../errors.js"
 
-export async function assertBatchAuthor(db: Tx, user: AuthUser, batch: string, sessionTeacher?: string | null) {
+// batch_teachers is the only source of truth: a teacher removed from the batch loses its classes, even ones still listing them.
+export async function assertBatchAuthor(db: Tx, user: AuthUser, batch: string) {
   if (isAdmin(user)) return
   if (user.role !== "Teacher") throw forbidden("Only an assigned teacher or administrator can manage this class")
-  if (sessionTeacher === user.id) return
   const [assignment] = await db.select().from(batch_teachers).where(and(eq(batch_teachers.batch_id, batch), eq(batch_teachers.teacher_id, user.id)))
   if (!assignment) throw forbidden("You are not assigned to this batch or session")
 }
@@ -20,7 +20,7 @@ export async function sessionFor(db: Tx, user: AuthUser, id: string, author = fa
   if (user.role === "Student" && !author) {
     const [registration] = await db.select().from(batch_registrations).where(and(eq(batch_registrations.batch_id, batch.id), eq(batch_registrations.student_id, user.id), eq(batch_registrations.state, "confirmed")))
     if (!registration) throw forbidden("You need a confirmed place in this exact batch")
-  } else await assertBatchAuthor(db, user, batch.id, session.teacher_id)
+  } else await assertBatchAuthor(db, user, batch.id)
   return { session, batch }
 }
 /** Batch-level access for content that is not tied to a class (batch-only videos). Same rule as a session: exact confirmed place, or an assigned author. */
@@ -36,7 +36,7 @@ export async function batchFor(db: Tx, user: AuthUser, id: string, author = fals
 /** Uses the s/b aliases of session queries. Never broaden session access to course-only membership. */
 export function sessionScope(user: AuthUser) {
   if (isAdmin(user)) return sql`true`
-  if (user.role === "Teacher") return sql`(s.teacher_id=${user.id}::uuid or exists(select 1 from lms.batch_teachers bt where bt.batch_id=b.id and bt.teacher_id=${user.id}::uuid))`
+  if (user.role === "Teacher") return sql`exists(select 1 from lms.batch_teachers bt where bt.batch_id=b.id and bt.teacher_id=${user.id}::uuid)`
   // A confirmed registration in this exact batch is the entire entitlement. Course enrollment never grants a live class.
   if (user.role === "Student") return sql`exists(select 1 from lms.batch_registrations br where br.batch_id=b.id and br.student_id=${user.id}::uuid and br.state='confirmed')`
   throw forbidden("Your role does not have access to live sessions")

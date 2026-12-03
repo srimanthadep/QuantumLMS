@@ -64,7 +64,7 @@ export async function studentModule(app: FastifyInstance, ctx: AppContext) {
     await supportRoutes(scope, ctx)
 
     // Upload targets: the browser PUTs the file to the returned URL, then sends the key with the form.
-    scope.post("/api/student/uploads", async (req) => {
+    scope.post("/api/student/uploads", { config: { rateLimit: { max: 30, timeWindow: "1 hour" } } }, async (req) => {
       const s = me(req)
       const b = parse(
         z.object({
@@ -79,6 +79,10 @@ export async function studentModule(app: FastifyInstance, ctx: AppContext) {
       const rule = BUCKETS[b.bucket]
       if (b.size > rule.maxBytes) throw badRequest(`Files here can be up to ${Math.round(rule.maxBytes / 1024 / 1024)} MB.`, "too_large")
       if (!allowedContentType(b.bucket, b.content_type)) throw badRequest(`This file type is not allowed. Upload ${rule.label}.`, "file_type")
+      // Unfinished uploads still take disk space, so a learner can only have a few open at once.
+      const [{ open }] = await ctx.db.select({ open: sql<number>`count(*)::int` }).from(upload_intents)
+        .where(and(eq(upload_intents.owner_id, s.id), eq(upload_intents.state, "pending"), sql`${upload_intents.expires_at} > now()`))
+      if (open >= 10) throw badRequest("Finish your other uploads first, or try again in a few minutes.", "too_many_uploads")
       return beginUpload(ctx, s.id, { key: objectKey(b.bucket, s.id, b.folder, b.filename), bucket: b.bucket, type: b.content_type, size: b.size })
     })
 

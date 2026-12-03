@@ -28,7 +28,7 @@ import {
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import CourseCover from "@/components/shared/CourseCover"
 import StudentDrawer from "@/components/teacher/StudentDrawer"
-import { cn } from "@/lib/utils"
+import { cn, csvCell } from "@/lib/utils"
 import { spring } from "@/lib/motion"
 import type { CourseItem, StudentItem } from "@/types"
 import { coverCategory, downloadTextFile } from "@/pages/student/studentUtils"
@@ -83,7 +83,7 @@ function CourseStudentsDialog({
       ...visible.map((s) => [s.name, s.rollNumber, course.name, `${s.completion}%`, `${s.average}%`, `${s.attendance}%`, s.status, s.email || ""]),
     ]
     downloadTextFile(
-      rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n"),
+      rows.map((r) => r.map(csvCell).join(",")).join("\n"),
       `${course.code}-students.csv`,
       "text/csv;charset=utf-8",
     )

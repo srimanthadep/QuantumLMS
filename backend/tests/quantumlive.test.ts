@@ -54,6 +54,7 @@ test("joining a QuantumLive class opens the in-app room; learners get a camera-a
   assert.equal(lc.name, "Ravi Learner")
   assert.equal(lc.video.room, `qlive-${id}`)
   assert.equal(lc.video.roomAdmin, undefined, "learners are not hosts")
+  assert.equal(lc.video.canUpdateOwnMetadata, false, "learners keep their account name and can't pose as the host")
   assert.ok(!JSON.stringify(lc.video.canPublishSources).includes("screen"), "learners can't share their screen unless the host allows it")
   const [attendance] = await h.ctx.db.select().from(session_attendance).where(eq(session_attendance.session_id, id))
   assert.ok(attendance?.joined_at, "entering the room counts as joining")

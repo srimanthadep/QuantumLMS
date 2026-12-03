@@ -52,12 +52,12 @@ export function startJobs(ctx: AppContext, log: FastifyBaseLogger): () => void {
   }
   if(ctx.config.COMPLETION_SWEEP_SECONDS) {
     let running=false
-    const timer=setInterval(async()=>{if(running)return;running=true;try{await completionSweep(ctx.db);await placementSweep(ctx.db)}catch{log.error("Completion check failed; will retry")}finally{running=false}},ctx.config.COMPLETION_SWEEP_SECONDS*1000)
+    const timer=setInterval(async()=>{if(running)return;running=true;try{await completionSweep(ctx.db)}catch{log.error("Completion check failed; will retry")}try{await placementSweep(ctx.db)}catch{log.error("Placement check failed; will retry")}finally{running=false}},ctx.config.COMPLETION_SWEEP_SECONDS*1000)
     timer.unref();stops.push(()=>clearInterval(timer))
   }
   if(ctx.config.NOTIFICATION_SWEEP_SECONDS) {
     let running=false
-    const timer=setInterval(async()=>{if(running)return;running=true;try{await enqueueReminders(ctx);await outboxSweep(ctx)}catch{log.error("Notification delivery failed; will retry")}finally{running=false}},ctx.config.NOTIFICATION_SWEEP_SECONDS*1000)
+    const timer=setInterval(async()=>{if(running)return;running=true;try{await enqueueReminders(ctx)}catch{log.error("Reminder scheduling failed; will retry")}try{await outboxSweep(ctx)}catch{log.error("Notification delivery failed; will retry")}finally{running=false}},ctx.config.NOTIFICATION_SWEEP_SECONDS*1000)
     timer.unref();stops.push(()=>clearInterval(timer))
   }
   return () => stops.forEach((stop) => stop())

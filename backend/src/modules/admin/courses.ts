@@ -481,7 +481,8 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
     title: z.string().trim().min(2).max(200),
     type: z.enum(["PDF", "Code Notebook", "Dataset", "Slides"]).default("PDF"),
     description: z.string().trim().max(1000).default(""),
-    url: z.string().optional(),
+    // A web link or an uploaded file; never javascript: or data: links, which would run when a learner opens them.
+    url: z.string().max(2000).refine((u) => /^(https?:\/\/|\/api\/files\/)/i.test(u), "Use an https link or upload the file").optional(),
     fileName: z.string().optional(),
     size: z.string().default("1.5 MB"),
   })

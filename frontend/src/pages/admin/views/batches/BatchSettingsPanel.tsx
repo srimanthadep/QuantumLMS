@@ -255,7 +255,7 @@ export default function BatchSettingsPanel({
 
           <SectionCard id="settings-experience" icon={StickyNote} title="Notes" description="For your team.">
             <div className="space-y-4">
-              <Field label="Internal notes" hint={`${values.notes.length} / 1,000 · only admins see these`} error={errFor("notes")} id={fid("notes")}>
+              <Field label="Internal notes" hint={`${values.notes.length} / 1,000 · admins and this batch's teachers see these`} error={errFor("notes")} id={fid("notes")}>
                 <Textarea rows={4} maxLength={1000} placeholder="Kickoff reminders, prep work, capstone dates…" value={values.notes} onChange={(e) => onChange({ notes: e.target.value })} />
               </Field>
             </div>

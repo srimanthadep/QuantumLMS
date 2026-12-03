@@ -1,5 +1,6 @@
 import { createClerkClient } from "@clerk/backend"
 import type { Role } from "../db/schema.js"
+import { badRequest } from "../errors.js"
 import { isRole } from "./tokens.js"
 
 export interface AuthProfile {
@@ -51,6 +52,9 @@ export function createClerkGateway(secretKey: string | undefined, redirectUrl?: 
     async invite(email, _name, role) {
       const existing = (await api().users.getUserList({ emailAddress: [email], limit: 1 })).data[0]
       if (existing) {
+        // Only a new account or an instructor's own can be (re)assigned here; never demote an admin or take over a learner.
+        const current = (existing.publicMetadata as { role?: unknown })?.role
+        if (current && current !== "Teacher" && current !== "Evaluator") throw badRequest("This email already belongs to another account role")
         await api().users.updateUserMetadata(existing.id, { publicMetadata: { role } })
         return { userId: existing.id }
       }

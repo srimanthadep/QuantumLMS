@@ -5,11 +5,6 @@ import { Icon } from "../Icon"
 import AnimatedNumber from "../motion/AnimatedNumber"
 import Sparkline from "../charts/Sparkline"
 
-/** @deprecated kept for older imports; renders nothing. */
-export function FolderTabBackground(_props?: { width?: number; height?: number; label?: string }) {
-  return null
-}
-
 type LegacyTone = "lavender" | "pink" | "yellow" | "lime"
 export type StatTone = "primary" | "danger" | "warning" | "success" | "info" | "neutral"
 

@@ -1,4 +1,4 @@
-import { api, ApiError, fileUrl, uploadFile as upload, type Json, type Tables, type UploadBucket } from "@/lib/api"
+import { api, ApiError, uploadFile as upload, type Json, type Tables } from "@/lib/api"
 import type { AssessmentAttempt, AssessmentQuestion } from "../studentTypes"
 import { toAttempt, type AttemptRow, type Profile } from "./core"
 
@@ -16,6 +16,11 @@ export interface LessonResult {
   certificate: Tables<"certificates"> | null
 }
 
+/** Records that the learner opened a lesson; the server only lets opened lessons be completed. */
+export async function openLesson(lessonId: string): Promise<void> {
+  await api.post(`/student/lessons/${encodeURIComponent(lessonId)}/open`, {})
+}
+
 export async function setLessonComplete(lessonId: string, done: boolean): Promise<LessonResult> {
   return api.post<LessonResult>(`/student/lessons/${encodeURIComponent(lessonId)}/complete`, { done }, "Your progress couldn't be saved.")
 }
@@ -28,11 +33,6 @@ export function fileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-/** Uploads to the student's own folder and returns the storage key. */
-export async function uploadFile(bucket: UploadBucket, _uid: string, folder: string, file: File): Promise<string> {
-  return upload(bucket, folder, file)
 }
 
 export interface SubmissionInput {
@@ -58,11 +58,6 @@ export async function submitAssignment(_uid: string, assignmentId: string, input
     },
     "Your submission couldn't be saved.",
   )
-}
-
-/** A short-lived link to a submitted file. */
-export async function submissionFileUrl(path: string): Promise<string> {
-  return fileUrl(path)
 }
 
 /* --------------------------------- Quizzes -------------------------------- */

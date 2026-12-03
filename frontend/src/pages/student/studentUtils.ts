@@ -78,9 +78,6 @@ export function stamp(d: Date | string = new Date()): string {
   return `${date} · ${time}`
 }
 
-/** The campus time zone (backend setting app_private.settings.timezone). Timetable times are campus times. */
-export const CAMPUS_TZ = "Asia/Kolkata"
-
 
 /** Local midnight of the day. */
 export function startOfDay(d: Date = new Date()): Date {

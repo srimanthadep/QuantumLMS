@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { AlertCircle, CheckCircle2, ChevronDown, Film, Loader2, X } from "lucide-react"
 import { Progress } from "@/components/ui/progress"
-import { api } from "@/lib/api"
+import { api, ApiError } from "@/lib/api"
 import { cn, formatDateTime, formatDuration, timeAgo } from "@/lib/utils"
 import { uploadTracker, useUploads, type UploadItem } from "@/lib/uploadTracker"
 
@@ -32,6 +32,7 @@ export default function UploadTray() {
   useEffect(() => {
     if (!waiting) return
     const poll = async () => {
+      if (document.hidden) return
       for (const pair of waiting.split(",")) {
         const [id, assetId] = pair.split(":")
         try {
@@ -48,8 +49,9 @@ export default function UploadTray() {
             startedAt: job?.started_at ?? undefined,
             completedAt: job?.completed_at ?? undefined,
           })
-        } catch {
-          // A missed check is fine; the next one tries again.
+        } catch (e) {
+          // The video was deleted: stop following it. Any other missed check is fine; the next one tries again.
+          if (e instanceof ApiError && e.status === 404) uploadTracker.update(id!, { phase: "failed", error: "This video was removed." })
         }
       }
     }
@@ -87,7 +89,7 @@ export default function UploadTray() {
                 {u.phase === "ready" && <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />}
                 {u.phase === "failed" && <AlertCircle className="h-4 w-4 shrink-0 text-danger" aria-hidden="true" />}
                 {(u.phase === "queued" || u.phase === "processing") && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden="true" />}
-                {(u.phase === "ready" || u.phase === "failed") && (
+                {u.phase !== "uploading" && (
                   <button type="button" onClick={() => uploadTracker.remove(u.id)} aria-label={`Dismiss ${u.name}`} className="rounded p-0.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground">
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>

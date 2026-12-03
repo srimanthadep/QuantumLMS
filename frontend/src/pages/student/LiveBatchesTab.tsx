@@ -31,7 +31,6 @@ type OpenBatch = {
   price: number
   topic: string | null
   seats_left: number
-  description: string | null
 }
 
 type BatchTarget = Extract<EnrollmentTarget, { kind: "batch" }>
@@ -160,7 +159,6 @@ export default function LiveBatchesTab({ query, refreshKey, onJoin, onNavigate, 
                     </h3>
                     <p className="truncate text-caption text-muted-foreground">{b.instructor}{b.topic ? ` · ${b.topic}` : ""}</p>
                   </div>
-                  {b.description && <p className="line-clamp-2 text-caption text-muted-foreground">{b.description}</p>}
                   <div className="space-y-1.5 text-caption text-muted-foreground">
                     <p className="flex items-center gap-2">
                       <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden, notFound } from "../errors.js"
 import { authenticate, me, parse } from "../http.js"
 import { lockBatch } from "../learning/admission.js"
 import { assertBatchAuthor, listSessions, sessionFor } from "./access.js"
-import { occurrences } from "./calendar.js"
+import { occurrences, timezoneSchema } from "./calendar.js"
 import { validatedLinks } from "./providers.js"
 import { saveRule } from "./schedules.js"
 import { changeSession, createSession, joinSession } from "./sessions.js"
@@ -16,9 +16,9 @@ import { quantumLiveRoutes, quantumLiveWebhook } from "./quantumlive.js"
 
 const links = z.object({ provider: z.enum(["zoom_link","meet_link","own_stream"]), join_url: z.string().max(4096).nullable().optional(), host_url: z.string().max(4096).nullable().optional(), passcode: z.string().max(100).nullable().optional() })
 export const sessionInput = links.partial().extend({ id: z.string().uuid().optional(), batch_id: z.string().min(1), title: z.string().trim().min(3).max(200), teacher_id: z.string().uuid().nullable().optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), local_start: z.string().regex(/^\d{2}:\d{2}$/), timezone: z.string().min(1), duration_minutes: z.number().int().min(1).max(720) })
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), local_start: z.string().regex(/^\d{2}:\d{2}$/), timezone: timezoneSchema, duration_minutes: z.number().int().min(1).max(720) })
 const recurrence = links.extend({ batch_id: z.string().min(1), title: z.string().trim().min(3).max(200), teacher_id: z.string().uuid().nullable().optional(),
-  timezone: z.string().min(1), weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7), local_start: z.string().regex(/^\d{2}:\d{2}$/),
+  timezone: timezoneSchema, weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7), local_start: z.string().regex(/^\d{2}:\d{2}$/),
   duration_minutes: z.number().int().min(1).max(720), start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
 
 export async function liveModule(app: FastifyInstance, ctx: AppContext) {

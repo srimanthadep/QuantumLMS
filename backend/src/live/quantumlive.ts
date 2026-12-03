@@ -52,8 +52,10 @@ export async function roomPass(ctx: AppContext, u: AuthUser, sessionId: string) 
     ttl,
     metadata: JSON.stringify({ role: host ? "host" : "learner", avatar: u.avatar_url ?? null, appRole: u.role }),
   })
+  // Learners can't change their own name, metadata or attributes: they show under their account name, can't pose as the
+  // host or fake the REC badge, and raise their hand through the API. Hosts set the recording badge themselves.
   token.addGrant({
-    room: roomName(session.id), roomJoin: true, canSubscribe: true, canPublishData: true, canUpdateOwnMetadata: true,
+    room: roomName(session.id), roomJoin: true, canSubscribe: true, canPublishData: true, canUpdateOwnMetadata: host,
     canPublish: true, canPublishSources: host ? HOST_SOURCES : LEARNER_SOURCES, ...(host ? { roomAdmin: true } : {}),
   })
   await ctx.db.insert(audit_events).values({ actor_id: u.id, actor_role: u.role, action: "quantumlive.room-pass", target: session.id, outcome: host ? "host" : "learner" })
@@ -83,7 +85,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export async function quantumLiveWebhook(app: FastifyInstance, ctx: AppContext) {
   await app.register(async (scope) => {
     scope.addContentTypeParser(["application/webhook+json", "application/json"], { parseAs: "string" }, (_req, body, done) => done(null, body))
-    scope.post("/api/quantumlive/webhook", { bodyLimit: 64 * 1024 }, async (req) => {
+    scope.post("/api/quantumlive/webhook", { bodyLimit: 64 * 1024, config: { rateLimit: false } }, async (req) => {
       const { LIVEKIT_API_KEY: key, LIVEKIT_API_SECRET: secret } = ctx.config
       if (!key || !secret) throw notConfigured()
       let event
@@ -117,6 +119,20 @@ export async function quantumLiveRoutes(scope: FastifyInstance, ctx: AppContext)
 
   scope.post<{ Params: { id: string } }>("/sessions/:id/live-room", async (req) => roomPass(ctx, me(req), req.params.id))
 
+  // Raising or lowering your own hand (learners can't set their own attributes).
+  scope.post<{ Params: { id: string } }>("/sessions/:id/live-room/hand", async (req) => {
+    const u = me(req)
+    const { raised } = parse(z.object({ raised: z.boolean() }), req.body)
+    const { session } = await sessionFor(ctx.db, u, req.params.id, u.role !== "Student")
+    if (session.provider !== "own_stream") throw badRequest("This class isn't a QuantumLive class")
+    try {
+      await livekit(ctx).rooms.updateParticipant(roomName(session.id), u.id, { attributes: { hand: raised ? String(Date.now()) : "" } })
+    } catch {
+      throw badRequest("Join the class first.")
+    }
+    return { ok: true }
+  })
+
   scope.post<{ Params: { id: string } }>("/sessions/:id/live-room/moderate", async (req) => {
     const u = me(req)
     const input = parse(moderation, req.body)
@@ -130,7 +146,7 @@ export async function quantumLiveRoutes(scope: FastifyInstance, ctx: AppContext)
     else if (input.action === "lower_hand") await quiet(lk.rooms.updateParticipant(room, input.identity, { attributes: { hand: "" } }))
     else if (input.action === "present") {
       await quiet(lk.rooms.updateParticipant(room, input.identity, { permission: {
-        canSubscribe: true, canPublish: true, canPublishData: true, canUpdateMetadata: true,
+        canSubscribe: true, canPublish: true, canPublishData: true, canUpdateMetadata: false,
         canPublishSources: input.allow ? HOST_SOURCES : LEARNER_SOURCES,
       } }))
     } else {

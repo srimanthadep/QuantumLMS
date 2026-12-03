@@ -1,21 +1,10 @@
-import { useState } from "react"
-import {
-  BookOpen,
-  Check,
-  CheckCircle2,
-  Clock,
-  Copy,
-  Plus,
-  Search,
-} from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { BookOpen, Check, Copy, Pencil, Plus, Search, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react"
 import {
   Badge,
   Button,
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -26,303 +15,174 @@ import {
   Field,
   Input,
   PageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Textarea,
 } from "@/components/ui"
+import { CustomSelect } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { createArticle, deleteArticle, loadArticles, updateArticle, type HelpArticle, type HelpArticleInput } from "./deskApi"
 
 interface KnowledgeBasePageProps {
   onToast?: (msg: string) => void
 }
 
-interface KbArticle {
-  id: string
-  title: string
-  category: string
-  summary: string
-  readTime: string
-  updatedAt: string
-  views: number
-  macroSnippet: string
-  checklist: string[]
-  content: string[]
-}
+/** The categories learners filter by on their Help page. */
+const CATEGORIES = ["Getting Started", "Courses & Labs", "Submissions & Quizzes", "Attendance & Leaves", "Technical"] as const
+const EMPTY: HelpArticleInput = { category: "Getting Started", question: "", answer: "" }
 
-const ARTICLES: KbArticle[] = [
-  {
-    id: "kb-1",
-    title: "SOP-101: Cohort Shift & Batch Transfer Policy",
-    category: "Batch Transfers",
-    summary:
-      "Criteria, milestone preservation rules, and Admin verification requirements when transferring students between weekday and weekend cohorts.",
-    readTime: "3 min read",
-    updatedAt: "Oct 2026",
-    views: 428,
-    macroSnippet:
-      "Hello! We reviewed your attendance and verified your transfer eligibility. A cohort shift proposal has been routed for roster synchronization. Your lecture replay milestones and quiz history remain 100% intact.",
-    checklist: [
-      "Check learner live attendance (>65% required for synchronous transfer)",
-      "Verify seat capacity in the target cohort before proposing",
-      "Do not edit roster directly — trigger the 'Propose Batch Move' action",
-      "Inform student that live timetable updates take up to 2 hours",
-    ],
-    content: [
-      "Students requesting a shift between evening and weekend batches must have completed at least 2 modules in their current cohort.",
-      "All assignments submitted and graded under previous modules retain their rubrics and marks without modification.",
-      "Support staff should use the Propose Cohort Transfer action from the student ticket workspace.",
-    ],
-  },
-  {
-    id: "kb-2",
-    title: "SOP-104: Assessment & Milestone Extension Protocol",
-    category: "Course Extensions",
-    summary:
-      "Standard grace period policy for project submissions, rubric appeal deadlines, and medical leave accommodations.",
-    readTime: "2 min read",
-    updatedAt: "Nov 2026",
-    views: 312,
-    macroSnippet:
-      "Greetings! In accordance with the academic extension policy, a 3-day grace period has been granted for your assignment. Please ensure your submission is uploaded to GitHub before the new deadline.",
-    checklist: [
-      "Confirm that student has not exceeded 2 extension requests in the current term",
-      "Maximum permitted extension without faculty head signoff is 5 days",
-      "Ensure the evaluation queue reflects the adjusted due date",
-    ],
-    content: [
-      "Extensions may be approved directly by Tier 1 support specialists for up to 3 days when accompanied by prior notice.",
-      "Requests exceeding 5 days require escalations lead sign-off in coordination with the lead instructor.",
-    ],
-  },
-  {
-    id: "kb-3",
-    title: "SOP-202: AI Rubric Evaluation Appeals",
-    category: "AI Appeals",
-    summary:
-      "Step-by-step triage protocol when a student disputes an automated rubric score or evaluator grading decision.",
-    readTime: "4 min read",
-    updatedAt: "Nov 2026",
-    views: 580,
-    macroSnippet:
-      "Hello! Your grading review request has been logged and assigned to a senior technical evaluator. We will re-evaluate your code submission against the standard rubric benchmarks within 48 hours.",
-    checklist: [
-      "Inspect submitted code against the public benchmark test suite",
-      "Verify the original evaluator's inline notes and rubric points",
-      "Tag the ticket under 'AI Evaluation Appeals' category",
-    ],
-    content: [
-      "Learners are entitled to request re-evaluation once per graded assignment with written rationale.",
-      "Re-evaluations are performed by independent second evaluators who review the entire criteria breakdown.",
-    ],
-  },
-  {
-    id: "kb-4",
-    title: "SOP-301: Cloud IDE & Docker Environment Troubleshooting",
-    category: "Technical Setup",
-    summary:
-      "Standard troubleshooting steps for student local workstation setup, port collisions, Docker daemon permissions, and GPU drivers.",
-    readTime: "5 min read",
-    updatedAt: "Nov 2026",
-    views: 740,
-    macroSnippet:
-      "Hello! If your Docker container fails with port binding errors, ensure no zombie processes hold port 8000/8080. Run `docker ps` and `docker stop $(docker ps -q)` to clean up orphaned containers.",
-    checklist: [
-      "Confirm student OS (Windows WSL2, macOS Apple Silicon, or Ubuntu Linux)",
-      "Check that virtualization is enabled in BIOS for Windows users",
-      "Verify minimum RAM allocation in Docker Desktop settings (>4GB recommended)",
-    ],
-    content: [
-      "Most local environment issues stem from Docker Desktop memory limits or port conflicts with existing local web servers.",
-      "Direct students to the pre-configured Dev Container workspace when local configuration cannot be quickly resolved.",
-    ],
-  },
-]
-
+/**
+ * The help articles learners read (and rate) on their Help page. Agents keep them up to date here, and can copy an
+ * answer straight into a ticket or chat reply.
+ */
 export default function KnowledgeBasePage({ onToast }: KnowledgeBasePageProps) {
-  const [articles, setArticles] = useState<KbArticle[]>(ARTICLES)
-  const [searchQuery, setSearchQuery] = useState("")
-  const [selectedCategory, setSelectedCategory] = useState("all")
-  const [activeArticle, setActiveArticle] = useState<KbArticle | null>(null)
+  const [articles, setArticles] = useState<HelpArticle[] | null>(null)
+  const [query, setQuery] = useState("")
+  const [category, setCategory] = useState("all")
+  const [editing, setEditing] = useState<HelpArticle | "new" | null>(null)
+  const [form, setForm] = useState<HelpArticleInput>(EMPTY)
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
-  // New Article Dialog
-  const [isNewOpen, setIsNewOpen] = useState(false)
-  const [newTitle, setNewTitle] = useState("")
-  const [newCategory, setNewCategory] = useState("Technical Setup")
-  const [newSummary, setNewSummary] = useState("")
-  const [newMacro, setNewMacro] = useState("")
+  useEffect(() => {
+    loadArticles()
+      .then(setArticles)
+      .catch((e: Error) => {
+        setArticles([])
+        onToast?.(e.message)
+      })
+  }, [onToast])
 
-  const handleCopyMacro = (text: string, id: string) => {
-    navigator.clipboard.writeText(text)
-    setCopiedId(id)
-    onToast?.("Macro response copied to clipboard!")
-    setTimeout(() => setCopiedId(null), 2500)
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return (articles ?? []).filter(
+      (a) => (category === "all" || a.category === category) && (!q || a.question.toLowerCase().includes(q) || a.answer.toLowerCase().includes(q)),
+    )
+  }, [articles, query, category])
+
+  const open = (target: HelpArticle | "new") => {
+    setEditing(target)
+    setFormError(null)
+    setForm(target === "new" ? EMPTY : { category: target.category, question: target.question, answer: target.answer })
   }
 
-  const handleCreateArticle = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newTitle.trim()) return
-
-    const article: KbArticle = {
-      id: `kb-${Date.now()}`,
-      title: newTitle.trim(),
-      category: newCategory,
-      summary: newSummary.trim() || "Standard operating procedure for support staff.",
-      readTime: "3 min read",
-      updatedAt: "Just now",
-      views: 1,
-      macroSnippet: newMacro.trim() || "Thank you for reaching out. We have logged your request.",
-      checklist: ["Verify student information", "Follow standard escalation guidelines"],
-      content: [newSummary.trim()],
+    if (!editing || saving) return
+    if (form.question.trim().length < 5 || form.answer.trim().length < 5) return setFormError("Write a question and an answer of at least 5 characters.")
+    setSaving(true)
+    setFormError(null)
+    try {
+      if (editing === "new") {
+        const created = await createArticle(form)
+        setArticles((list) => [...(list ?? []), created])
+        onToast?.("Article published. Learners see it on their Help page.")
+      } else {
+        const updated = await updateArticle(editing.id, form)
+        setArticles((list) => (list ?? []).map((a) => (a.id === editing.id ? { ...a, ...updated } : a)))
+        onToast?.("Article updated.")
+      }
+      setEditing(null)
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "The article couldn't be saved.")
+    } finally {
+      setSaving(false)
     }
-
-    setArticles([article, ...articles])
-    setIsNewOpen(false)
-    setNewTitle("")
-    setNewSummary("")
-    setNewMacro("")
-    onToast?.("SOP article published to knowledge base.")
   }
 
-  const categories = ["all", "Batch Transfers", "Course Extensions", "AI Appeals", "Technical Setup"]
-
-  const filteredArticles = articles.filter((art) => {
-    if (selectedCategory !== "all" && art.category !== selectedCategory) return false
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim()
-      return (
-        art.title.toLowerCase().includes(q) ||
-        art.summary.toLowerCase().includes(q) ||
-        art.category.toLowerCase().includes(q)
-      )
+  const remove = async (a: HelpArticle) => {
+    if (!window.confirm(`Delete "${a.question}"? Learners will no longer see it.`)) return
+    try {
+      await deleteArticle(a.id)
+      setArticles((list) => (list ?? []).filter((x) => x.id !== a.id))
+      onToast?.("Article deleted.")
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : "The article couldn't be deleted.")
     }
-    return true
-  })
+  }
+
+  const copy = async (a: HelpArticle) => {
+    try {
+      await navigator.clipboard.writeText(a.answer)
+      setCopiedId(a.id)
+      setTimeout(() => setCopiedId((id) => (id === a.id ? null : id)), 2000)
+    } catch {
+      onToast?.("Couldn't copy. Select the text instead.")
+    }
+  }
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <PageHeader
-        title="Knowledge Base & SOPs"
-        description="Standard operating procedures, macro responses, and cohort policies for academic support specialists."
-        breadcrumb={[{ label: "Support", href: "/support" }, { label: "Knowledge Base" }]}
+        title="Knowledge base"
+        description="The help articles learners read on their Help page. Keep them current and reuse answers in replies."
+        breadcrumb={[{ label: "Support", href: "/support" }, { label: "Knowledge base" }]}
         actions={
-          <Button size="sm" onClick={() => setIsNewOpen(true)}>
-            <Plus className="mr-1.5 h-4 w-4" />
-            New SOP Article
+          <Button size="sm" leftIcon={<Plus aria-hidden="true" />} onClick={() => open("new")}>
+            New article
           </Button>
         }
       />
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search policies, SOP codes, or keywords..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-9 text-xs sm:text-sm"
-          />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative max-w-sm flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input placeholder="Search articles" aria-label="Search articles" value={query} onChange={(e) => setQuery(e.target.value)} className="h-9 pl-8 text-sm" />
         </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {categories.map((cat) => (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Category">
+          {["all", ...CATEGORIES].map((c) => (
             <button
-              key={cat}
+              key={c}
               type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-medium transition-all cursor-pointer capitalize",
-                selectedCategory === cat
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "bg-surface border border-border text-muted-foreground hover:text-foreground",
-              )}
+              aria-pressed={category === c}
+              onClick={() => setCategory(c)}
+              className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-colors", category === c ? "border-primary-border bg-primary-soft text-primary-text" : "border-border text-muted-foreground hover:text-foreground")}
             >
-              {cat === "all" ? "All SOPs" : cat}
+              {c === "all" ? "All" : c}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Articles Grid */}
-      {filteredArticles.length === 0 ? (
+      {!articles ? (
+        <p className="text-sm text-muted-foreground">Loading articles…</p>
+      ) : visible.length === 0 ? (
         <EmptyState
           icon={<BookOpen className="h-5 w-5" />}
-          title="No SOP articles found"
-          description="Try broadening your search term or selecting All SOPs."
-          action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSearchQuery("")
-                setSelectedCategory("all")
-              }}
-            >
-              Reset Filters
-            </Button>
-          }
+          title={articles.length ? "No articles match" : "No articles yet"}
+          description={articles.length ? "Try another search or category." : "Write the first answer learners will see on their Help page."}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredArticles.map((art) => (
-            <Card key={art.id} className="flex flex-col justify-between hover:border-border-strong transition-colors">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <Badge tone="primary">{art.category}</Badge>
-                  <span className="text-muted-foreground flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    {art.readTime} · {art.views} views
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {visible.map((a) => (
+            <Card key={a.id}>
+              <CardContent className="flex h-full flex-col gap-3 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="text-sm font-semibold text-foreground">{a.question}</h3>
+                  <Badge tone="neutral" className="shrink-0">
+                    {a.category}
+                  </Badge>
+                </div>
+                <p className="line-clamp-4 whitespace-pre-wrap text-sm text-muted-foreground">{a.answer}</p>
+                <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
+                  <span className="flex items-center gap-3 text-xs tabular-nums text-muted-foreground" title="How learners rated this answer">
+                    <span className="inline-flex items-center gap-1">
+                      <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" /> {a.helpful}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" /> {a.not_helpful}
+                    </span>
                   </span>
-                </div>
-                <CardTitle className="text-base font-semibold text-foreground line-clamp-1">
-                  {art.title}
-                </CardTitle>
-                <CardDescription className="text-xs line-clamp-2 mt-1">
-                  {art.summary}
-                </CardDescription>
-              </CardHeader>
-
-              <CardContent className="pt-0 space-y-3">
-                {/* Macro Preview Box */}
-                <div className="rounded-md border border-border bg-surface-2 p-2.5 text-xs">
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-                    <span className="font-semibold uppercase tracking-wider">Canned Macro Snippet</span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyMacro(art.macroSnippet, art.id)}
-                      className="text-primary-text hover:underline inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      {copiedId === art.id ? (
-                        <>
-                          <Check className="h-3 w-3 text-success" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          <span>Copy Macro</span>
-                        </>
-                      )}
-                    </button>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => copy(a)} leftIcon={copiedId === a.id ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}>
+                      {copiedId === a.id ? "Copied" : "Copy answer"}
+                    </Button>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Edit "${a.question}"`} onClick={() => open(a)}>
+                      <Pencil aria-hidden="true" />
+                    </Button>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Delete "${a.question}"`} onClick={() => remove(a)}>
+                      <Trash2 aria-hidden="true" />
+                    </Button>
                   </div>
-                  <p className="text-foreground line-clamp-2 italic">{art.macroSnippet}</p>
-                </div>
-
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <span className="text-muted-foreground">Updated {art.updatedAt}</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs"
-                    onClick={() => setActiveArticle(art)}
-                  >
-                    Read Full SOP →
-                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -330,134 +190,34 @@ export default function KnowledgeBasePage({ onToast }: KnowledgeBasePageProps) {
         </div>
       )}
 
-      {/* Article Reader Dialog */}
-      <Dialog open={!!activeArticle} onOpenChange={(open) => !open && setActiveArticle(null)}>
-        {activeArticle && (
-          <DialogContent className="max-w-xl">
-            <DialogHeader>
-              <div className="flex items-center gap-2 mb-1">
-                <Badge tone="primary">{activeArticle.category}</Badge>
-                <span className="text-xs text-muted-foreground">{activeArticle.readTime}</span>
-              </div>
-              <DialogTitle className="text-lg">{activeArticle.title}</DialogTitle>
-              <DialogDescription>{activeArticle.summary}</DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4 py-2 text-xs sm:text-sm">
-              {/* Checklist */}
-              <div className="rounded-md border border-border bg-surface-2 p-3 space-y-2">
-                <h5 className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
-                  <CheckCircle2 className="h-4 w-4 text-primary-text" />
-                  Staff Compliance Checklist
-                </h5>
-                <ul className="space-y-1 text-xs text-muted-foreground">
-                  {activeArticle.checklist.map((item, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <span className="text-primary-text font-bold">✓</span>
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Policy Body */}
-              <div className="space-y-2">
-                <h5 className="font-semibold text-foreground text-xs uppercase tracking-wider text-muted-foreground">
-                  Policy Directive
-                </h5>
-                {activeArticle.content.map((p, i) => (
-                  <p key={i} className="text-foreground leading-relaxed text-xs sm:text-sm">
-                    {p}
-                  </p>
-                ))}
-              </div>
-
-              {/* Canned Macro */}
-              <div className="rounded-md border border-border bg-surface-2 p-3 space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-foreground">Standard Student Reply</span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    onClick={() => handleCopyMacro(activeArticle.macroSnippet, activeArticle.id)}
-                  >
-                    <Copy className="mr-1.5 h-3 w-3" />
-                    Copy Reply
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground italic bg-surface p-2 rounded border border-border">
-                  {activeArticle.macroSnippet}
-                </p>
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button onClick={() => setActiveArticle(null)}>Close</Button>
-            </DialogFooter>
-          </DialogContent>
-        )}
-      </Dialog>
-
-      {/* New Article Dialog */}
-      <Dialog open={isNewOpen} onOpenChange={setIsNewOpen}>
+      <Dialog open={editing !== null} onOpenChange={(o) => !o && !saving && setEditing(null)}>
         <DialogContent className="max-w-lg">
-          <form onSubmit={handleCreateArticle} className="space-y-4">
+          <form onSubmit={save} className="space-y-4">
             <DialogHeader>
-              <DialogTitle>Add Standard Operating Procedure</DialogTitle>
-              <DialogDescription>
-                Document a new policy or reusable macro response for the support staff.
-              </DialogDescription>
+              <DialogTitle>{editing === "new" ? "New article" : "Edit article"}</DialogTitle>
+              <DialogDescription>Learners see it on their Help page, under its category.</DialogDescription>
             </DialogHeader>
-
-            <div className="space-y-3">
-              <Field label="SOP Title">
-                <Input
-                  required
-                  placeholder="e.g. SOP-402: Cloud GPU Quota Escalation"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                />
-              </Field>
-
-              <Field label="Category">
-                <Select value={newCategory} onValueChange={setNewCategory}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Batch Transfers">Batch Transfers</SelectItem>
-                    <SelectItem value="Course Extensions">Course Extensions</SelectItem>
-                    <SelectItem value="AI Appeals">AI Appeals</SelectItem>
-                    <SelectItem value="Technical Setup">Technical Setup</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
-
-              <Field label="Summary & Purpose">
-                <Textarea
-                  rows={3}
-                  placeholder="Summarize when and why this SOP is applied..."
-                  value={newSummary}
-                  onChange={(e) => setNewSummary(e.target.value)}
-                />
-              </Field>
-
-              <Field label="Canned Macro Snippet">
-                <Textarea
-                  rows={3}
-                  placeholder="The standard template message to send to the student..."
-                  value={newMacro}
-                  onChange={(e) => setNewMacro(e.target.value)}
-                />
-              </Field>
-            </div>
-
+            {formError && (
+              <div role="alert" className="rounded-lg border border-danger/25 bg-danger-soft px-3 py-2 text-xs text-danger">
+                {formError}
+              </div>
+            )}
+            <Field label="Category" id="kb-category">
+              <CustomSelect aria-label="Category" value={form.category} options={CATEGORIES.map((c) => ({ value: c, label: c }))} onChange={(category) => setForm((f) => ({ ...f, category }))} />
+            </Field>
+            <Field label="Question" id="kb-question">
+              <Input autoFocus maxLength={300} placeholder="e.g. How do I reset my quiz attempt?" value={form.question} onChange={(e) => setForm((f) => ({ ...f, question: e.target.value }))} />
+            </Field>
+            <Field label="Answer" id="kb-answer">
+              <Textarea rows={6} maxLength={5000} value={form.answer} onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))} />
+            </Field>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsNewOpen(false)}>
+              <Button type="button" variant="ghost" disabled={saving} onClick={() => setEditing(null)}>
                 Cancel
               </Button>
-              <Button type="submit">Publish SOP</Button>
+              <Button type="submit" loading={saving}>
+                {editing === "new" ? "Publish" : "Save"}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

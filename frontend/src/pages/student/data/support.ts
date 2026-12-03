@@ -7,6 +7,8 @@ export interface SupportData {
   faqs: FaqItem[]
   votes: Record<string, "up" | "down">
   tickets: SupportTicket[]
+  /** The support desk's live chat, as its settings set it. */
+  chat: { enabled: boolean; open: boolean; deskName: string; hours: string; contactEmail: string }
 }
 
 type TicketRow = Tables<"support_tickets">
@@ -45,7 +47,13 @@ export function toTicket(t: TicketRow, replies: ReplyRow[], now = Date.now()): S
 }
 
 export async function loadSupport(): Promise<SupportData> {
-  const { faqs, votes, tickets, replies: replyRows } = await api.get<{ faqs: Tables<"faqs">[]; votes: { faq_id: string; vote: string }[]; tickets: TicketRow[]; replies: ReplyRow[] }>("/student/support")
+  const { faqs, votes, tickets, replies: replyRows, chat } = await api.get<{
+    faqs: Tables<"faqs">[]
+    votes: { faq_id: string; vote: string }[]
+    tickets: TicketRow[]
+    replies: ReplyRow[]
+    chat: { enabled: boolean; open: boolean; desk_name: string; hours: string; contact_email: string }
+  }>("/student/support")
   return {
     faqs: faqs.map((f) => ({
       id: f.id,
@@ -57,6 +65,7 @@ export async function loadSupport(): Promise<SupportData> {
     })),
     votes: Object.fromEntries(votes.map((v) => [v.faq_id, v.vote as "up" | "down"])),
     tickets: tickets.map((t) => toTicket(t, replyRows)),
+    chat: { enabled: chat.enabled, open: chat.open, deskName: chat.desk_name, hours: chat.hours, contactEmail: chat.contact_email },
   }
 }
 

@@ -1,3 +1,4 @@
+import { isoDay } from "@/lib/utils"
 import { useState, useEffect, useCallback } from "react"
 import { api } from "@/lib/api"
 
@@ -265,7 +266,7 @@ function mapApiCourse(c: any): AdminCourse {
     modulesCount: Number(c.modules_count ?? 0),
     lessonsCount: Number(c.lessons_count ?? 0),
     image: c.image ? String(c.image) : "",
-    updatedAt: c.updated_at ? new Date(c.updated_at).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
+    updatedAt: isoDay(c.updated_at ? new Date(c.updated_at) : new Date()),
   }
 }
 
@@ -438,7 +439,7 @@ export function useAdminStore() {
 
       await api.patch(`/admin/courses/${courseId}`, { status: nextStatus })
 
-      const today = new Date().toISOString().split("T")[0]
+      const today = isoDay()
       setCourses((prev) =>
         prev.map((c) => (c.id === courseId ? { ...c, status: nextStatus, updatedAt: today } : c)),
       )
@@ -459,7 +460,7 @@ export function useAdminStore() {
       await api.patch(`/admin/courses/${courseId}`, apiPayload)
     }
 
-    const today = new Date().toISOString().split("T")[0]
+    const today = isoDay()
     setCourses((prev) =>
       prev.map((c) => {
         if (c.id !== courseId) return c
@@ -574,7 +575,7 @@ export function useAdminStore() {
         program: String(s.program ?? "Artificial Intelligence"),
         status: (s.status as BatchRosterStatus) || "Active",
         notes: String(s.notes ?? ""),
-        enrolledAt: s.enrolled_at ? new Date(s.enrolled_at).toISOString().split("T")[0] : "",
+        enrolledAt: s.enrolled_at ? isoDay(new Date(s.enrolled_at)) : "",
         attendanceRate: s.attendance_rate == null ? null : Number(s.attendance_rate),
         courseProgress: Number(s.course_progress ?? 0),
       })),
@@ -599,7 +600,6 @@ export function useAdminStore() {
         program?: string
         status?: BatchRosterStatus
         notes?: string
-        allowOverCapacity?: boolean
         autoWaitlistWhenFull?: boolean
       },
     ) => {
@@ -616,7 +616,6 @@ export function useAdminStore() {
         ...(payload.program ? { program: payload.program } : {}),
         status: payload.status ?? "Active",
         notes: payload.notes ?? "",
-        allow_over_capacity: payload.allowOverCapacity ?? false,
         auto_waitlist_when_full: payload.autoWaitlistWhenFull ?? false,
       })
       if (res?.batch) {
@@ -633,7 +632,7 @@ export function useAdminStore() {
     async (
       batchId: string,
       studentId: string,
-      patch: { status?: BatchRosterStatus; notes?: string; targetBatchId?: string; allowOverCapacity?: boolean },
+      patch: { status?: BatchRosterStatus; notes?: string; targetBatchId?: string },
     ) => {
       const res = await api.patch<{ ok: boolean; transferred: boolean; batch: any; target_batch?: any }>(
         `/admin/batches/${batchId}/students/${studentId}`,
@@ -641,7 +640,6 @@ export function useAdminStore() {
           ...(patch.status !== undefined ? { status: patch.status } : {}),
           ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
           ...(patch.targetBatchId !== undefined ? { target_batch_id: patch.targetBatchId } : {}),
-          ...(patch.allowOverCapacity !== undefined ? { allow_over_capacity: patch.allowOverCapacity } : {}),
         },
       )
       await Promise.allSettled([refreshCourses(), refreshOperations()])

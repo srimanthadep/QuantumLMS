@@ -176,15 +176,14 @@ export async function campusRoutes(app: FastifyInstance, ctx: AppContext) {
 
 /** Public: anyone with a shared credential link sees what was earned and by whom, nothing else. */
 export async function publicCertificateRoutes(app: FastifyInstance, ctx: AppContext) {
-  app.get<{ Params: { credentialId: string } }>("/api/public/certificates/:credentialId", async (req) => findCredential(ctx, req.params.credentialId))
+  app.get<{ Params: { credentialId: string } }>("/api/public/certificates/:credentialId", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req) => findCredential(ctx, req.params.credentialId))
 
   // The link people post on LinkedIn, X or Facebook: a tiny page whose meta tags give the post its title, description and
   // image, which then sends visitors on to the certificate's public page.
-  app.get<{ Params: { credentialId: string } }>("/api/public/certificates/:credentialId/share", async (req, reply) => {
+  app.get<{ Params: { credentialId: string } }>("/api/public/certificates/:credentialId/share", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req, reply) => {
     const c = await findCredential(ctx, req.params.credentialId) as { credential_id: string; title: string; course_title: string; issued_at: Date | string; recipient: string }
-    const proto = String(req.headers["x-forwarded-proto"] ?? req.protocol).split(",")[0]
-    const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(",")[0]
-    const origin = `${proto}://${host}`
+    // The site's own address from config, never from request headers (a forged X-Forwarded-Host would redirect elsewhere).
+    const origin = ctx.config.corsOrigins[0]
     const page = `${origin}/verify/${encodeURIComponent(c.credential_id)}`
     const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!)
     const title = esc(`${c.recipient} earned "${c.title}" · Quantum School of AI`)

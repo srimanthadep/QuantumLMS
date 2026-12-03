@@ -9,7 +9,9 @@ import { forbidden } from "./errors.js"
 import type { AppContext } from "./context.js"
 
 export interface WsMessagePayload {
-  action: "subscribe" | "unsubscribe" | "publish" | "ping"
+  action: "subscribe" | "unsubscribe" | "publish" | "ping" | "auth"
+  /** "auth": the client's fresh session token, so the socket outlives the minute-long token it opened with. */
+  token?: string
   channel?: string
   event?: string
   payload?: any
@@ -27,6 +29,7 @@ export async function canSubscribe(ctx: AppContext, user: AuthUser, channel: str
   if (channel === `user:${user.id}` || channel === `chat:${user.id}`) return true
   if (channel === "evaluators") return user.role === "Evaluator"
   if (channel === "notifications") return ["Admin", "Super Admin"].includes(user.role)
+  if (channel === "support") return ["Support", "Admin", "Super Admin"].includes(user.role)
   if (channel.startsWith("chat:") && channel.length <= 150) {
     if (["Support", "Admin", "Super Admin"].includes(user.role)) return true
     const id = channel.slice(5)
@@ -161,8 +164,14 @@ function getWsStats() {
       if (++messages > 60 || raw.toString().length > 8192) { socket.close(1008, "Rate limit"); clean(); return }
       queue = queue.then(async () => {
         if (closed) return
-        await validate()
         const msg = JSON.parse(raw.toString()) as WsMessagePayload
+        if (msg.action === "auth" && typeof msg.token === "string") {
+          const next = await ctx.resolveUser(await ctx.verifyToken(msg.token))
+          if (next.id !== user.id) { socket.close(1008, "Session changed"); clean(); return }
+          user = next
+        }
+        await validate()
+        if (msg.action === "auth") return
         const channel = typeof msg.channel === "string" ? msg.channel : ""
         if (msg.action === "ping") { socket.send(JSON.stringify({ action: "pong" })); return }
         if (msg.action === "unsubscribe") { unsubscribeFromChannel(socket, channel); return }
@@ -180,7 +189,7 @@ function getWsStats() {
     socket.on("error", clean)
     socket.send(JSON.stringify({ action: "connected" }))
   }
-  app.get("/ws", { websocket: true, preValidation: guard }, handleConnection)
-  app.get("/api/ws", { websocket: true, preValidation: guard }, handleConnection)
+  app.get("/ws", { websocket: true, preValidation: guard, config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, handleConnection)
+  app.get("/api/ws", { websocket: true, preValidation: guard, config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, handleConnection)
   app.get("/api/ws/stats", { preHandler: authenticate(ctx, ["Super Admin"]) }, async () => getWsStats())
 }

@@ -125,6 +125,10 @@ function parseInitialTab(): StudentNavPage {
     const target = (pageParam || hash || "").toLowerCase().trim()
 
     if (["placements","jobs","jobs & applications","jobs-and-applications"].includes(target)) return "Jobs & Applications"
+    // Sub-pages navigateTo writes into the URL: they reopen on their own tab, not their section's first one.
+    if (target === "quizzes") return "Quizzes"
+    if (target === "certificates") return "Certificates"
+    if (target === "mock-interview") return "Mock Interview"
     if (
       target === "live-class" ||
       target === "live-classes" ||

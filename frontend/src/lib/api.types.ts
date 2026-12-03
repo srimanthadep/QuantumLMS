@@ -518,6 +518,11 @@ export interface Rows {
     status: string
     created_at: string
   }
+  lesson_opens: {
+    student_id: string
+    lesson_id: string
+    opened_at: string
+  }
   lesson_progress: {
     student_id: string
     lesson_id: string
@@ -1067,7 +1072,13 @@ export interface Rows {
     student_id: string
     sender: string
     body: string
+    agent_id: string | null
     created_at: string
+  }
+  support_chats: {
+    student_id: string
+    resolved_at: string | null
+    updated_at: string
   }
   support_tickets: {
     id: string

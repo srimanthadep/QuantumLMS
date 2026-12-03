@@ -22,8 +22,9 @@ const QuantumLiveRoom = lazy(() => import("@/pages/live/QuantumLiveRoom"))
 
 /** QuantumLive classrooms are shared by learners, teachers and admins; the API decides who may enter which class. */
 function LiveRoute() {
-  const { isAuthenticated, role } = useSession()
-  if (!isAuthenticated) return <Navigate to={`/auth?redirect=${encodeURIComponent(window.location.pathname)}`} replace />
+  const { isLoading, isAuthenticated, role } = useSession()
+  if (isLoading) return <RouteFallback variant="page" />
+  if (!isAuthenticated) return <Navigate to={`/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`} replace />
   if (!["Student", "Teacher", "Admin", "Super Admin"].includes(role)) return <Navigate to={ROLE_HOME[role]} replace />
   return (
     <Suspense fallback={<RouteFallback variant="page" />}>
@@ -125,8 +126,10 @@ function AdminRoute({ role }: { role: "Admin" | "Super Admin" }) {
 
 /** The whole route table. Every page is lazy-loaded into its own chunk. */
 export default function AppRoutes() {
+  const { user } = useSession()
   return (
-    <AiAssistantProvider>
+    // Keyed by account so one person's assistant chat never carries over to the next person on the device.
+    <AiAssistantProvider key={user.id}>
     <Routes>
       {/* Phase 2 replaces this redirect with the marketing landing page. */}
       <Route path="/" element={<HomeRoute />} />

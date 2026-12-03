@@ -183,7 +183,7 @@ export async function request<T>(
   const generation = sessionGeneration()
   const token = await accessToken()
   assertCurrentSession(generation)
-  const identity = path.startsWith("/verify/") || path.startsWith("/catalog/") ? "public" : await verifiedIdentity(token, generation)
+  const identity = /^\/(verify|catalog|public)\//.test(path) ? "public" : await verifiedIdentity(token, generation)
   const key = `${identity}:${path}`
   assertCurrentSession(generation)
 

@@ -217,7 +217,11 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
               coalesce(p.roll_number, '') as roll_number,
               coalesce(p.program, 'Artificial Intelligence') as program,
               count(distinct e.course_id)::int as enrolled_courses,
-              null::int as attendance_rate
+              -- Share of ended classes, in batches they have a confirmed place in, that they joined; null before any class.
+              (select round(100.0 * count(a.joined_at) / nullif(count(*), 0))::int
+                 from lms.live_sessions s join lms.batch_registrations r on r.batch_id = s.batch_id and r.student_id = u.id and r.state = 'confirmed'
+                 left join lms.session_attendance a on a.session_id = s.id and a.student_id = u.id
+                 where s.status = 'Ended') as attendance_rate
             from lms.users u
             left join lms.profiles p on p.id = u.id
             left join lms.enrollments e on e.student_id = u.id and e.course_id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))
@@ -313,7 +317,7 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
                 and ${teacherStudentPredicate(me(req), sql`e.student_id`, sql`e.course_id`)})::int as total_students,
               (select count(*) from c)::int as total_courses,
               (select count(*) from lms.live_sessions s join lms.cohort_batches b on b.id=s.batch_id where b.course_id in (select id from c)
-                and (s.teacher_id=${me(req).id}::uuid or exists(select 1 from lms.batch_teachers bt where bt.batch_id=b.id and bt.teacher_id=${me(req).id}::uuid)))::int as live_sessions_scheduled,
+                and exists(select 1 from lms.batch_teachers bt where bt.batch_id=b.id and bt.teacher_id=${me(req).id}::uuid))::int as live_sessions_scheduled,
               (select count(*) from lms.course_questions q where q.course_id in (select id from c) and q.answer_text is null
                 and ${teacherStudentPredicate(me(req), sql`q.author_id`, sql`q.course_id`)})::int as pending_doubts
           `)

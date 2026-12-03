@@ -16,8 +16,6 @@ type Content =
   | { type: "notes"; file_name?: string | null; html: string | null }
   | { type: "code"; language: "python"; statement: string; starter: string; submissions: CodeSubmission[] }
 
-export const CONTENT_LESSON_TYPES = ["slides", "notes", "code"] as const
-
 interface LessonContentStageProps {
   lesson: { id: string; title: string; type: string; summary?: string }
   moduleTitle: string

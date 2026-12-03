@@ -58,7 +58,7 @@ import DonutChart from "@/components/charts/DonutChart"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import IconTile, { type IconTone } from "@/components/teacher/IconTile"
 import SendReportDialog from "@/components/teacher/SendReportDialog"
-import { cn } from "@/lib/utils"
+import { cn, csvCell } from "@/lib/utils"
 import { ease, transition } from "@/lib/motion"
 import type { ReportItem, StudentItem } from "@/types"
 import { downloadTextFile } from "@/pages/student/studentUtils"
@@ -235,7 +235,7 @@ export default function AnalyticsPage() {
       ["Learner", "Roll", "Course", "Completion", "Average", "Attendance", "GenAI & LLMs", "Deep Learning", "MLOps & Infra", "Agentic Systems", "Status"],
       ...cohort.map((s) => [s.name, s.rollNumber, s.assignedCourse ?? "", s.completion, s.average, s.attendance, s.subjects.math, s.subjects.science, s.subjects.english, s.subjects.art, s.status]),
     ]
-    downloadTextFile(lines.map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n"), `${course?.code ?? "all-courses"}-analytics.csv`, "text/csv;charset=utf-8")
+    downloadTextFile(lines.map((l) => l.map(csvCell).join(",")).join("\n"), `${course?.code ?? "all-courses"}-analytics.csv`, "text/csv;charset=utf-8")
     notify(`Exported analytics for ${cohort.length} learners`)
   }
 

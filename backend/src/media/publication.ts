@@ -14,6 +14,11 @@ export async function assertPublishable(db: Tx, courseId: string) {
       const [asset] = await db.select().from(media_assets).where(eq(media_assets.id, lesson.media_asset_id))
       const variants = await db.select().from(media_variants).where(eq(media_variants.asset_id, lesson.media_asset_id))
       if (asset?.state !== "ready" || asset.course_id !== courseId || !variants.length) throw badRequest("Video processing must finish successfully before publishing")
-    } else if (!lesson.summary.trim()) throw badRequest("Reading lessons need content before publishing")
+    } else if (lesson.type === "slides" || lesson.type === "notes") {
+      if (!lesson.content_key) throw badRequest(`Upload the file for "${lesson.title}" before publishing`)
+    } else if (lesson.type === "code") {
+      const c = lesson.content as { statement?: string; starter?: string }
+      if (!c.statement?.trim() && !c.starter?.trim()) throw badRequest(`Add the exercise for "${lesson.title}" before publishing`)
+    } else if (!lesson.summary.trim()) throw badRequest(`Add text to "${lesson.title}" before publishing`)
   }
 }

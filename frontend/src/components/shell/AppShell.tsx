@@ -97,13 +97,13 @@ export default function AppShell({
     toast.show("You have been signed out.")
   }, [navigate, session, toast])
 
-  // Students and evaluators keep their data in their account; only the shared demo accounts have demo data to restore.
+  // Every portal keeps its data on the server; only the shared demo student and evaluator accounts have demo data to restore.
   const hasAccount = role === "Student" || role === "Evaluator"
-  const canReset = !hasAccount || (role === "Student" ? isDemoStudentEmail(session.user.email) : isDemoEvaluatorEmail(session.user.email))
+  const canReset = role === "Student" ? isDemoStudentEmail(session.user.email) : role === "Evaluator" && isDemoEvaluatorEmail(session.user.email)
   const resetDemo = useCallback(() => {
-    toast.show(hasAccount ? "Restoring the demo account's data…" : "Resetting demo data…")
+    toast.show("Restoring the demo account's data…")
     session.resetDemoData().catch((e: Error) => toast.error(e.message || "The demo data couldn't be reset."))
-  }, [hasAccount, session, toast])
+  }, [session, toast])
   const storageNote = hasAccount
     ? canReset
       ? `Shared demo account · ${role === "Student" ? "progress" : "marking"} is saved online`

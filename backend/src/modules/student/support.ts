@@ -3,8 +3,10 @@ import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
 import type { Tx } from "../../db/client.js"
-import { faq_votes, faqs, support_chat_messages, support_tickets, ticket_number_seq, ticket_replies } from "../../db/schema.js"
-import { badRequest, notFound } from "../../errors.js"
+import { faq_votes, faqs, support_chat_messages, support_chats, support_tickets, ticket_number_seq, ticket_replies } from "../../db/schema.js"
+import { badRequest, conflict, notFound } from "../../errors.js"
+import { refreshDesk } from "../support/desk.js"
+import { deskOpen, supportSettings } from "../support/settings.js"
 import { me, parse } from "../../http.js"
 import { notify } from "./notify.js"
 import { ownObject } from "./shared.js"
@@ -23,13 +25,15 @@ export async function supportRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/student/support", async (req) => {
     const s = me(req)
     const studentTicketIds = db.select({ id: support_tickets.id }).from(support_tickets).where(eq(support_tickets.student_id, s.id))
-    const [faqRows, votes, tickets, replies] = await Promise.all([
+    const [faqRows, votes, tickets, replies, settings] = await Promise.all([
       db.select().from(faqs).orderBy(asc(faqs.position)),
       db.select({ faq_id: faq_votes.faq_id, vote: faq_votes.vote }).from(faq_votes).where(eq(faq_votes.student_id, s.id)),
       db.select().from(support_tickets).where(eq(support_tickets.student_id, s.id)).orderBy(desc(support_tickets.created_at)),
       db.select().from(ticket_replies).where(inArray(ticket_replies.ticket_id, studentTicketIds)).orderBy(asc(ticket_replies.created_at)),
+      supportSettings(db),
     ])
-    return { faqs: faqRows, votes, tickets, replies }
+    const chat = { enabled: settings.live_chat_enabled, open: deskOpen(settings), desk_name: settings.desk_name, hours: `${settings.opens_at}–${settings.closes_at} (${settings.timezone})`, contact_email: settings.contact_email }
+    return { faqs: faqRows, votes, tickets, replies, chat }
   })
 
   app.put<{ Params: { id: string } }>("/api/student/faqs/:id/vote", async (req) => {
@@ -43,7 +47,7 @@ export async function supportRoutes(app: FastifyInstance, ctx: AppContext) {
 
   const attachment = { attachment_key: z.string().max(400).nullish(), attachment_name: z.string().max(400).nullish(), attachment_size: z.string().max(40).nullish() }
 
-  app.post("/api/student/support/tickets", async (req) => {
+  app.post("/api/student/support/tickets", { config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (req) => {
     const s = me(req)
     const b = parse(
       z.object({
@@ -114,17 +118,25 @@ export async function supportRoutes(app: FastifyInstance, ctx: AppContext) {
     db.select().from(support_chat_messages).where(eq(support_chat_messages.student_id, me(req).id)).orderBy(asc(support_chat_messages.created_at), asc(support_chat_messages.id)).limit(200),
   )
 
-  app.post("/api/student/support/chat", async (req) => {
+  app.post("/api/student/support/chat", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => {
     const s = me(req)
     const { body } = parse(z.object({ body: z.string().trim().min(1, "Write a message of up to 2,000 characters.").max(2000, "Write a message of up to 2,000 characters.") }), req.body)
-    return db.transaction(async tx=>{
-    const rows=await tx.insert(support_chat_messages).values([
-      {student_id:s.id,sender:"student",body},
-      {student_id:s.id,sender:"agent",body:"Automated acknowledgement: your message is saved. For a staff response, open a support ticket."},
-    ]).returning()
-    for(const row of rows)await publishRealtime(tx,`chat:${s.id}`,"message",{id:String(row.id),text:row.body,sender:row.sender,senderName:row.sender==="student"?s.full_name:"Automated acknowledgement"})
-
-    return rows
+    const settings = await supportSettings(db)
+    if (!settings.live_chat_enabled) throw conflict("Live chat is off right now. Please open a support ticket instead.")
+    return db.transaction(async (tx) => {
+      // A new conversation (none in the last 30 minutes, or the last one was resolved) gets the desk's automatic welcome or after-hours reply.
+      const [last] = await tx.select({ at: support_chat_messages.created_at }).from(support_chat_messages).where(eq(support_chat_messages.student_id, s.id)).orderBy(desc(support_chat_messages.created_at)).limit(1)
+      const [state] = await tx.select().from(support_chats).where(eq(support_chats.student_id, s.id))
+      const fresh = !last || Date.now() - last.at.getTime() > 30 * 60_000 || Boolean(state?.resolved_at)
+      const auto = (deskOpen(settings) ? settings.welcome_message : settings.away_message).replaceAll("{student_name}", s.full_name.split(" ")[0] || s.full_name).trim()
+      const rows = await tx.insert(support_chat_messages).values([
+        { student_id: s.id, sender: "student", body },
+        ...(fresh && auto ? [{ student_id: s.id, sender: "agent", body: auto }] : []),
+      ]).returning()
+      await tx.insert(support_chats).values({ student_id: s.id }).onConflictDoUpdate({ target: support_chats.student_id, set: { resolved_at: null, updated_at: new Date() } })
+      for (const row of rows) await publishRealtime(tx, `chat:${s.id}`, "message", { id: String(row.id), text: row.body, sender: row.sender, senderName: row.sender === "student" ? s.full_name : settings.desk_name })
+      await refreshDesk(tx)
+      return rows
     })
   })
 }

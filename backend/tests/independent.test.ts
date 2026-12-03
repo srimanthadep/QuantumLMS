@@ -76,6 +76,7 @@ test("a course has no capacity limit by default, and a free course enrolls in on
   assert.equal((await learner.call("POST", "/api/student/lessons/" + c.lesson + "/complete", { done: true })).status, 403, "not enrolled yet")
   for (const s of [learner, other]) assert.equal((await s.call("POST", "/api/student/enrollments", { course_id: c.id })).status, 200)
   assert.equal(await hasEntitlement(h.ctx.db, learnerId, c.id), true); assert.equal(await hasEntitlement(h.ctx.db, otherId, c.id), true)
+  await learner.call("POST", "/api/student/lessons/" + c.lesson + "/open")
   assert.equal((await learner.call("POST", "/api/student/lessons/" + c.lesson + "/complete", { done: true })).status, 200)
   // An admin may still cap a course, and clear the cap again.
   assert.equal((await admin.call("PATCH", `/api/admin/courses/${c.id}`, { capacity: 2 })).status, 200)
@@ -144,6 +145,7 @@ test("a paid batch is sold on its own, with no course, and registration unlocks 
   assert.equal((await h.ctx.db.select().from(entitlement_grants).where(and(eq(entitlement_grants.student_id, learnerId), eq(entitlement_grants.source_type, "batch_registration")))).length, 0)
   assert.equal((await learner.call("POST", `/api/student/lessons/${lessonCourse.lesson}/complete`, { done: true })).status, 403, "a batch place is not a course enrollment")
   assert.equal((await learner.call("POST", "/api/student/enrollments", { course_id: lessonCourse.id })).status, 200)
+  await learner.call("POST", `/api/student/lessons/${lessonCourse.lesson}/open`)
   assert.equal((await learner.call("POST", `/api/student/lessons/${lessonCourse.lesson}/complete`, { done: true })).status, 200, "the free course enrolls separately")
   // The reverse also holds: a course enrollment does not put anyone in a live batch.
   assert.equal((await h.ctx.db.select().from(batch_registrations).where(and(eq(batch_registrations.batch_id, batchId), eq(batch_registrations.student_id, otherId)))).length, 0)
@@ -204,6 +206,7 @@ test("the course learners list shows everyone enrolled, whichever route they too
   const c = await course(0)
   assert.equal((await learner.call("POST", "/api/student/enrollments", { course_id: c.id })).status, 200)
   assert.equal((await admin.call("POST", "/api/admin/students/enrol", { student_id: otherId, course_id: c.id })).status, 200)
+  await learner.call("POST", `/api/student/lessons/${c.lesson}/open`)
   assert.equal((await learner.call("POST", `/api/student/lessons/${c.lesson}/complete`, { done: true })).status, 200)
   const res = await admin.call("GET", `/api/admin/courses/${c.id}/learners`)
   assert.equal(res.status, 200, JSON.stringify(res.body))
@@ -218,6 +221,7 @@ test("the course learners list shows everyone enrolled, whichever route they too
 test("the student 360 view pulls a learner's courses, batches, payments and activity together", async () => {
   const c = await course(0)
   assert.equal((await learner.call("POST", "/api/student/enrollments", { course_id: c.id })).status, 200)
+  await learner.call("POST", `/api/student/lessons/${c.lesson}/open`)
   assert.equal((await learner.call("POST", `/api/student/lessons/${c.lesson}/complete`, { done: true })).status, 200)
   const res = await admin.call("GET", `/api/admin/students/${learnerId}/360`)
   assert.equal(res.status, 200, JSON.stringify(res.body))

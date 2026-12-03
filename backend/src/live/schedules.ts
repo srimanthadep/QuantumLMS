@@ -24,6 +24,8 @@ export async function chooseTeacher(tx: Tx, actor: AuthUser, batch: string, prop
   const [teacher] = await tx.select().from(users).where(eq(users.id, id))
   if (teacher?.role !== "Teacher" || teacher.disabled_at || teacher.provisioning_state !== "active") throw badRequest("Select an active teacher account")
   if (!isAdmin(actor) && id !== actor.id) throw badRequest("Teachers can schedule themselves; an administrator can assign another teacher")
+  const [assigned] = await tx.select().from(batch_teachers).where(and(eq(batch_teachers.batch_id, batch), eq(batch_teachers.teacher_id, id)))
+  if (!assigned) throw badRequest("Add this teacher to the batch before giving them classes")
   return id
 }
 export async function saveRule(ctx: AppContext, actor: AuthUser, input: ScheduleInput) {

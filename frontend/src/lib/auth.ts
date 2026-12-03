@@ -34,13 +34,3 @@ export async function accessToken(): Promise<string | null> {
   }
 }
 
-export async function currentSignIn(): Promise<{ userId: string; email: string } | null> {
-  const c = await ready()
-  const u = c?.user
-  return u ? { userId: u.id, email: (u.primaryEmailAddress?.emailAddress ?? "").toLowerCase() } : null
-}
-
-/** Signs out of Clerk on this device. */
-export async function signOutHere() {
-  await (await ready())?.signOut().catch(() => undefined)
-}

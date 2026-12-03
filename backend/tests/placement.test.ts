@@ -30,6 +30,7 @@ async function createJob(title="AI Engineer"){const r=await mentor.call("POST","
 
 test("placement eligibility comes from a verified completed cohort, with restart-safe idempotent event consumption",async()=>{
   assert.deepEqual((await student.call("GET","/api/placement/memberships")).body.memberships,[])
+  await student.call("POST", `/api/student/lessons/${lesson}/open`)
   assert.equal((await student.call("POST",`/api/student/lessons/${lesson}/complete`,{done:true})).status,200)
   const completion=await student.call("POST","/api/student/completion/check",{course_id:course});assert.equal(completion.status,200,JSON.stringify(completion.body));credentialId=completion.body.results[0].credential.id
   assert.deepEqual((await student.call("GET","/api/placement/memberships")).body.memberships,[])

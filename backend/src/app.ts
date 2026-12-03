@@ -25,34 +25,23 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
     // Trust only the proxies in front of the API (CloudFront + load balancer in AWS, Vite in development), so a
     // client can't pick its own req.ip with a forged X-Forwarded-For.
     trustProxy: (_address: string, hop: number) => hop < ctx.config.TRUST_PROXY_HOPS,
-    bodyLimit: 20 * 1024 * 1024,
+    // JSON bodies; file routes set their own, larger limits.
+    bodyLimit: 2 * 1024 * 1024,
     // Signed local upload links carry their token in the path.
     routerOptions: { maxParamLength: 2048 },
   })
 
   ctx.telemetry={startedAt:Date.now(),latencies:[],requests:0,errors:0}
 
-  // Legacy small material uploads only; video uploads go directly to storage
-  app.addContentTypeParser(
-    [
-      "application/octet-stream",
-      "video/mp4",
-      "video/webm",
-      "video/quicktime",
-      "video/x-matroska",
-      "audio/wav",
-      "audio/webm",
-      "audio/mpeg",
-    ],
-    { parseAs: "buffer", bodyLimit: 20 * 1024 * 1024 },
-    (_req, body, done) => {
-      done(null, body)
-    }
-  )
 
   await app.register(helmet, { contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: "cross-origin" } })
   await app.register(cors, { origin: ctx.config.corsOrigins, methods: ["GET", "POST", "PUT", "PATCH", "DELETE"], maxAge: 600 })
-  await app.register(websocket, { options: { maxPayload: 10 * 1024 * 1024 } })
+  await app.register(websocket, { options: { maxPayload: 64 * 1024 } })
+  // Routes set tighter limits of their own (uploads, payments, public pages); tests run them unthrottled.
+  if (ctx.config.NODE_ENV === "test") app.addHook("onRoute", (route) => {
+    const limit = (route.config as { rateLimit?: { max?: number } | false } | undefined)?.rateLimit
+    if (limit) limit.max = 10_000
+  })
   await app.register(rateLimit, {
     max: ctx.config.NODE_ENV === "test" ? 10_000 : 600,
     timeWindow: "1 minute",
@@ -118,7 +107,7 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
 
   // The course catalog sells one self-paced offer per course: free (price 0) to gain learners, or paid to convert them.
   // Live batches are a separate product and are listed by /api/catalog/batches.
-  app.get("/api/catalog/courses", async () => ({ courses: (await ctx.db.execute(sql`select c.id,c.code,c.title,c.category,c.image,c.description,c.instructor,c.instructor_role,c.level,c.credits,c.duration,c.progress_color,
+  app.get("/api/catalog/courses", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async () => ({ courses: (await ctx.db.execute(sql`select c.id,c.code,c.title,c.category,c.image,c.description,c.instructor,c.instructor_role,c.level,c.credits,c.duration,c.progress_color,
     o.id as offer_id,o.price,o.currency,(o.price=0) as is_free,
     (select count(*)::int from lms.course_modules m where m.course_id=c.id and m.archived_at is null) as modules_count,
     (select count(*)::int from lms.lessons l where l.course_id=c.id and l.archived_at is null) as lessons_count
@@ -132,7 +121,7 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
   })
 
   /** Ends every session of the account, this one included: Clerk revokes the sessions, the API the tokens already issued. */
-  app.post("/api/me/sign-out-everywhere", { preHandler: authenticate(ctx) }, async (req, reply) => {
+  app.post("/api/me/sign-out-everywhere", { preHandler: authenticate(ctx), config: { rateLimit: { max: 3, timeWindow: "1 minute" } } }, async (req, reply) => {
     const u = me(req)
     if (u.is_demo) throw forbidden("The shared demo account can't sign out other people. Create your own account to try this.")
     try {

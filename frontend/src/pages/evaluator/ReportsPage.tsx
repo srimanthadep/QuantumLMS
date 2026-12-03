@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react"
 import { motion, useInView } from "framer-motion"
 import { CheckCircle2, Clock, Download, FileBarChart2, RotateCcw, Send, TrendingDown } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { cn, csvCell } from "@/lib/utils"
 import { ease } from "@/lib/motion"
 import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatCard } from "@/components/ui"
 import { useToast } from "@/components/ui/toast"
@@ -288,10 +288,6 @@ function Bar({ value, tone }: { value: number; tone: keyof typeof BAR_TONE }) {
   )
 }
 
-const csvCell = (v: string | number | null) => {
-  const s = v === null ? "" : String(v)
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
 
 function toCsv(r: Reports): string {
   const rows: (string | number | null)[][] = [["Assessment", "Course", "Submissions", "Finished", "Released", "Waiting", "Average %", "Median %", "Highest %", "Lowest %"]]

@@ -1,3 +1,4 @@
+import { isoDay } from "@/lib/utils"
 import type { BadgeTone } from "@/components/ui/badge"
 import type { AdminBatch, AdminCourse, AdminTeacher } from "@/data/adminStore"
 import { themeFor } from "../courses/courseTheme"
@@ -283,10 +284,7 @@ export type BatchFormValues = Omit<AdminBatch, "id" | "enrolledSeats" | "waitlis
   courseTitle: string
 }
 
-const offsetDate = (days: number) => {
-  const d = new Date(Date.now() + days * 86_400_000)
-  return d.toISOString().slice(0, 10)
-}
+const offsetDate = (days: number) => isoDay(new Date(Date.now() + days * 86_400_000))
 
 export function createBatchFields(
   batch: AdminBatch | null | undefined,

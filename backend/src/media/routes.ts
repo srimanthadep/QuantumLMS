@@ -29,7 +29,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext) {
     await assertCourseAccess(ctx.db, req.user!, input.courseId)
     return { assets: await ctx.db.select().from(media_assets).where(and(eq(media_assets.course_id, input.courseId), sql`${media_assets.session_id} is null`)) }
   })
-  app.post("/media/uploads", async req => {
+  app.post("/media/uploads", { config: { rateLimit: { max: 300, timeWindow: "1 hour" } } }, async req => {
     const input = parse(z.object({ courseId: z.string().min(1), filename: z.string().min(1).max(200),
       contentType: z.enum(["video/mp4", "video/webm", "video/quicktime"]), bytes: z.number().int().positive().max(ctx.config.MEDIA_MAX_UPLOAD_BYTES),
       lessonId: z.string().min(1).optional() }), req.body)

@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { useAdminStore } from "@/data/adminStore"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, csvCell } from "@/lib/utils"
 import Student360Sheet from "../shared/Student360Sheet"
 import { PanelHeader, WorkspaceEmpty } from "./WorkspaceParts"
 
@@ -41,7 +41,6 @@ interface CourseLearnersPanelProps {
   onCount?: (count: number) => void
 }
 
-const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
 const dateLabel = (iso: string | null) => {
   if (!iso) return "—"
   const d = new Date(iso)

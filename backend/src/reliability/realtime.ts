@@ -4,7 +4,7 @@ import type { Db, Tx } from "../db/client.js"
 import { realtime_consumers, realtime_deliveries, realtime_events } from "../db/schema.js"
 
 export async function publishRealtime(tx:Tx,channel:string,event:string,payload:unknown,sender?:unknown) {
-  await tx.insert(realtime_events).values({channel,event,payload:["evaluators","notifications"].includes(channel)?{refresh:true}:payload,sender,
+  await tx.insert(realtime_events).values({channel,event,payload:["evaluators","notifications","support"].includes(channel)?{refresh:true}:payload,sender,
     expires_at:new Date(Date.now()+(event==="typing"?10_000:300_000))})
 }
 /** One consumer per API process, sharing its existing pool. Ack IDs (not a sequence cursor) survive out-of-order commits. */

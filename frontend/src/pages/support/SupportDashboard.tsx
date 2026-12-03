@@ -1,3 +1,4 @@
+import { api } from "@/lib/api"
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import {
@@ -73,10 +74,12 @@ export default function SupportDashboard({ onOpenAiModal }: SupportDashboardProp
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
+  const [deskStats, setDeskStats] = useState<{ firstResponseMinutes: number | null; waitingChats: number; urgentTargetMinutes: number } | null>(null)
   const loadData = useCallback(async () => {
     try {
-      const data = await getAllTickets()
+      const [data, stats] = await Promise.all([getAllTickets(), api.get<{ firstResponseMinutes: number | null; waitingChats: number; urgentTargetMinutes: number }>("/support/stats", { bypassCache: true })])
       setTickets(data)
+      setDeskStats(stats)
     } catch (err) {
       console.error("Failed to load tickets:", err)
     } finally {
@@ -167,8 +170,8 @@ export default function SupportDashboard({ onOpenAiModal }: SupportDashboardProp
     {
       icon: "trend",
       label: "Avg First Response",
-      value: "12m",
-      trend: "Target < 15m (98.4%)",
+      value: deskStats?.firstResponseMinutes == null ? "—" : `${deskStats.firstResponseMinutes}m`,
+      trend: deskStats ? `Last 30 days · urgent target ${deskStats.urgentTargetMinutes}m` : "Last 30 days",
       tone: "yellow",
     },
   ]
@@ -451,7 +454,9 @@ export default function SupportDashboard({ onOpenAiModal }: SupportDashboardProp
                 </div>
                 <div className="flex items-center justify-between py-1">
                   <span className="text-muted-foreground">Live Chat Inquiries</span>
-                  <Badge tone="live" dot>3 Waiting</Badge>
+                  <Badge tone={deskStats?.waitingChats ? "live" : "neutral"} dot={Boolean(deskStats?.waitingChats)}>
+                    {deskStats?.waitingChats ?? 0} Waiting
+                  </Badge>
                 </div>
                 <div className="flex items-center justify-between py-1">
                   <span className="text-muted-foreground">SLA Escalations</span>

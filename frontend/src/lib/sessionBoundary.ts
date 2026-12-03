@@ -8,7 +8,7 @@ export function resetPrivateSession() {
     for (const store of [window.localStorage, window.sessionStorage]) {
       try {
         const keys = Array.from({ length: store.length }, (_, i) => store.key(i)).filter((key): key is string => Boolean(key))
-        for (const key of keys) if (/^(qlms_cache_|quantum_(admin_|superadmin_|teacher_|alumni_network))/.test(key)) store.removeItem(key)
+        for (const key of keys) if (/^(qlms_cache_|qlms\.code-draft\.|quantum_(admin_|superadmin_|teacher_|alumni_network))/.test(key)) store.removeItem(key)
       } catch { /* Storage may be unavailable in private browsing. */ }
     }
   }

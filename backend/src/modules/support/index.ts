@@ -8,6 +8,8 @@ import { notFound } from "../../errors.js"
 import { authenticate, me, parse } from "../../http.js"
 import { notify } from "../student/notify.js"
 import { publishRealtime } from "../../reliability/realtime.js"
+import { deskRoutes } from "./desk.js"
+import { supportSettings } from "./settings.js"
 
 export interface TicketStudentInfo {
   id: string
@@ -85,6 +87,7 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
   await app.register(async (scope) => {
     // Only Support, Admin, and Super Admin can access the support desk endpoints
     scope.addHook("preHandler", authenticate(ctx, ["Support", "Admin", "Super Admin"]))
+    await deskRoutes(scope, ctx)
 
     // Student picker for staff-created tickets: up to 20 students whose name or email contains q.
     scope.get("/api/support/students", async (req) => {
@@ -385,10 +388,20 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
           count(*) filter (where priority = 'High')::int as high,
           count(*) filter (where priority = 'Medium')::int as medium,
           count(*) filter (where priority = 'Low')::int as low,
-          count(*)::int as total
+          count(*)::int as total,
+          -- Minutes from a ticket being opened to its first staff reply, over the last 30 days.
+          (select round(avg(extract(epoch from (f.first_at - t.created_at)) / 60))::int from lms.support_tickets t
+            join lateral (select r.created_at as first_at from lms.ticket_replies r where r.ticket_id = t.id and r.author_role <> 'Student' order by r.created_at limit 1) f on true
+            where t.created_at > now() - interval '30 days') as first_response_minutes,
+          -- Chats where the learner is still waiting on an agent.
+          (select count(*) from (select distinct on (m.student_id) m.student_id, m.sender, m.agent_id from lms.support_chat_messages m
+            left join lms.support_chats c on c.student_id = m.student_id
+            where m.created_at > now() - interval '30 days' and c.resolved_at is null
+            order by m.student_id, m.created_at desc, m.id desc) last where last.sender = 'student' or last.agent_id is null)::int as waiting_chats
         from lms.support_tickets
       `)
       const stats = (statsRes.rows[0] as any) || {}
+      const settings = await supportSettings(db)
 
       return {
         open: stats.open ?? 0,
@@ -400,6 +413,9 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
         medium: stats.medium ?? 0,
         low: stats.low ?? 0,
         total: stats.total ?? 0,
+        firstResponseMinutes: stats.first_response_minutes ?? null,
+        waitingChats: stats.waiting_chats ?? 0,
+        urgentTargetMinutes: settings.urgent_target_minutes,
       }
     })
   })

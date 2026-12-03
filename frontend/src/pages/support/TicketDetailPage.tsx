@@ -39,7 +39,7 @@ import {
   addTicketReply,
   type SupportTicket,
 } from "@/services/ticketService"
-import { Student360Drawer } from "@/components/shared/Student360Drawer"
+import Student360Sheet from "@/pages/admin/views/shared/Student360Sheet"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -667,10 +667,11 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
       </Dialog>
 
       {/* Student 360 Drawer */}
-      <Student360Drawer
-        open={isStudent360Open}
-        onOpenChange={setIsStudent360Open}
-        studentId={ticket.student_id}
+      <Student360Sheet
+        studentId={isStudent360Open ? ticket.student_id : null}
+        preview={{ name: ticket.studentName, email: ticket.studentEmail }}
+        audience="support"
+        onClose={() => setIsStudent360Open(false)}
       />
     </div>
   )

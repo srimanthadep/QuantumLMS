@@ -23,7 +23,7 @@ interface UserMenuProps {
 }
 
 /** Avatar menu: identity, settings, role switcher, reset demo data, sign out. */
-export default function UserMenu({ user, onSwitchRole, onLogout, onResetDemo, storageNote = "Demo workspace · data stays in this browser", onOpenSettings }: UserMenuProps) {
+export default function UserMenu({ user, onSwitchRole, onLogout, onResetDemo, storageNote, onOpenSettings }: UserMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -65,7 +65,7 @@ export default function UserMenu({ user, onSwitchRole, onLogout, onResetDemo, st
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="normal-case tracking-normal">{storageNote}</DropdownMenuLabel>
+        {storageNote && <DropdownMenuLabel className="normal-case tracking-normal">{storageNote}</DropdownMenuLabel>}
         <DropdownMenuItem destructive onSelect={onLogout}>
           <LogOut /> Sign out
         </DropdownMenuItem>

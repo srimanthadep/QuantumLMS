@@ -1,6 +1,6 @@
 import CompletionProgress from "@/components/live/CompletionProgress"
 import RecordingLibrary from "@/components/live/RecordingLibrary"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import {
   AlertTriangle,
@@ -57,14 +57,14 @@ import CourseCover from "@/components/shared/CourseCover"
 import AssignmentSubmitDialog from "@/components/student/AssignmentSubmitDialog"
 import QuizRunner from "@/components/student/QuizRunner"
 import type { AssignmentData, CourseItem, LessonItem, QuizData, ResourceMaterial, StudentNavPage } from "./studentTypes"
-import { downloadCourseMaterialsZip, downloadSingleMaterial } from "./materialUtils"
+import { downloadSingleMaterial } from "./materialUtils"
 import { coverCategory, relTime } from "./studentUtils"
 import { parseMinutes } from "./course/courseData"
 import LessonPlayer from "./course/LessonPlayer"
 import CurriculumList from "./course/CurriculumList"
 import { useStudentData, useStudentResource } from "./data/StudentDataProvider"
 import { askQuestion, deleteQuestion, loadMaterials, loadQandA, setQuestionVote, type QandAData } from "./data/course"
-import type { SubmissionInput } from "./data/actions"
+import { openLesson, type SubmissionInput } from "./data/actions"
 
 interface CourseDetailsPageProps {
   selectedCourseId: string
@@ -202,10 +202,17 @@ function CourseView({
   const enrolled = courses.filter((c) => c.status !== "Catalog")
 
   const { setLessonComplete } = data
+  // The server only lets a lesson be completed after it was opened, so the open is recorded as soon as it shows.
+  const opens = useRef(new Map<string, Promise<void>>())
+  const activeLessonId = active?.lesson.id
+  useEffect(() => {
+    if (activeLessonId && !opens.current.has(activeLessonId)) opens.current.set(activeLessonId, openLesson(activeLessonId).catch(() => void opens.current.delete(activeLessonId)))
+  }, [activeLessonId])
   const completeLesson = useCallback(
     (id: string) => {
       if (completed.has(id)) return
-      setLessonComplete(id, true)
+      ;(opens.current.get(id) ?? openLesson(id))
+        .then(() => setLessonComplete(id, true))
         .then((r) => {
           if (r.certificate) onToast(`Course complete! Your certificate "${r.certificate.title}" is ready.`)
           else onToast(r.completed === r.total ? "Course complete. Nice work!" : "Lesson complete. Nice work!")
@@ -359,7 +366,7 @@ function CourseView({
                   ))}
                 </div>
               ) : (
-                <Materials materials={materialList} courseTitle={course.title} onToast={onToast} />
+                <Materials materials={materialList} onToast={onToast} />
               )}
             </TabsContent>
             <TabsContent value="assessments" className="mt-5">
@@ -494,21 +501,16 @@ const MATERIAL_ICON: Record<ResourceMaterial["type"], { icon: typeof FileText; t
   Slides: { icon: Presentation, tile: "bg-warning-soft text-warning ring-warning/20" },
 }
 
-function Materials({ materials, courseTitle, onToast }: { materials: ResourceMaterial[]; courseTitle: string; onToast: (m: string) => void }) {
+function Materials({ materials, onToast }: { materials: ResourceMaterial[]; onToast: (m: string) => void }) {
   if (materials.length === 0) {
     return <EmptyState size="sm" icon={<FileText aria-hidden="true" />} title="No materials yet" description="Your instructor hasn't shared files for this course." />
   }
   const available = materials.filter((m) => m.isAvailable !== false).length
   return (
     <div className="grid gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-caption text-muted-foreground">
-          {materials.length} files · {available} available
-        </p>
-        <Button variant="outline" size="sm" leftIcon={<Download aria-hidden="true" />} onClick={() => downloadCourseMaterialsZip(materials, courseTitle, onToast)}>
-          Download all (.zip)
-        </Button>
-      </div>
+      <p className="text-caption text-muted-foreground">
+        {materials.length} files · {available} available
+      </p>
       <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
         {materials.map((m, i) => {
           const { icon: Icon, tile } = MATERIAL_ICON[m.type]
@@ -543,7 +545,7 @@ function Materials({ materials, courseTitle, onToast }: { materials: ResourceMat
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Download ${m.title}`}
-                onClick={() => downloadSingleMaterial(m, courseTitle, onToast)}
+                onClick={() => downloadSingleMaterial(m, onToast)}
                 className="transition-transform group-hover:-translate-y-px"
               >
                 <Download aria-hidden="true" />

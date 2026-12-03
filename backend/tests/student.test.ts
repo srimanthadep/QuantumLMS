@@ -85,6 +85,9 @@ describe("access control", () => {
 
 describe("courses", () => {
   test("lesson completion updates progress and today's study time, and can be undone", async () => {
+    const unopened = await a.call("POST", "/api/student/lessons/l-1-1/complete", { done: true })
+    assert.equal(unopened.status, 409, "a lesson must be opened before it can be completed")
+    await a.call("POST", "/api/student/lessons/l-1-1/open")
     const done = await a.call("POST", "/api/student/lessons/l-1-1/complete", { done: true })
     assert.equal(done.status, 200, JSON.stringify(done.body))
     assert.deepEqual([done.body.completed, done.body.total], [1, 29])
@@ -101,7 +104,10 @@ describe("courses", () => {
     assert.equal((await a.call("POST", "/api/student/enrollments", { course_id: "cat-1" })).status, 200)
     const lessons = (await a.call("GET", "/api/student/core")).body.lessons.filter((l: { course_id: string }) => l.course_id === "cat-1")
     let last
-    for (const l of lessons) last = await a.call("POST", `/api/student/lessons/${l.id}/complete`, { done: true })
+    for (const l of lessons) {
+      await a.call("POST", `/api/student/lessons/${l.id}/open`)
+      last = await a.call("POST", `/api/student/lessons/${l.id}/complete`, { done: true })
+    }
     assert.equal(last!.body.completed, lessons.length)
     assert.equal(last!.body.certificate, null)
     const checked=await a.call("POST","/api/student/completion/check",{course_id:"cat-1"})
@@ -212,10 +218,24 @@ describe("support", () => {
     assert.equal((await b.call("POST", `/api/student/support/tickets/${ticket.id}/replies`, { content: "hi" })).status, 404)
   })
 
-  test("chat labels its automated acknowledgement honestly", async () => {
-    const r = await a.call("POST", "/api/student/support/chat", { body: "My GPU quota ran out" })
-    assert.deepEqual(r.body.map((m: { sender: string }) => m.sender), ["student", "agent"])
-    assert.match(r.body[1].body, /Automated acknowledgement/)
+  test("live chat: an automatic welcome once, agent replies reach the learner, resolving and reopening", async () => {
+    const agent = await h.user({ name: "Test Support Agent", groups: ["support"] })
+    const aId = (await a.call("GET", "/api/me")).body.id as string
+    const first = await a.call("POST", "/api/student/support/chat", { body: "My GPU quota ran out" })
+    assert.deepEqual(first.body.map((m: { sender: string }) => m.sender), ["student", "agent"], "a new conversation gets the desk's automatic reply")
+    const second = await a.call("POST", "/api/student/support/chat", { body: "It says 0 hours left" })
+    assert.deepEqual(second.body.map((m: { sender: string }) => m.sender), ["student"], "only once per conversation")
+    const queue = (await agent.call("GET", "/api/support/chats")).body.chats.find((c: { student_id: string }) => c.student_id === aId)
+    assert.equal(queue.status, "waiting")
+    assert.equal((await a.call("GET", "/api/support/chats")).status, 403, "learners can't read the desk")
+    const sent = await agent.call("POST", `/api/support/chats/${aId}`, { body: "Topped it up, try again." })
+    assert.equal(sent.status, 200, JSON.stringify(sent.body))
+    const mine = (await a.call("GET", "/api/student/support/chat")).body as { sender: string; body: string }[]
+    assert.equal(mine.at(-1)?.body, "Topped it up, try again.")
+    assert.equal((await agent.call("POST", `/api/support/chats/${aId}/resolve`)).status, 200)
+    assert.equal((await agent.call("GET", "/api/support/chats")).body.chats.find((c: { student_id: string }) => c.student_id === aId).status, "resolved")
+    const reopened = await a.call("POST", "/api/student/support/chat", { body: "Thanks, one more thing" })
+    assert.equal(reopened.body.length, 2, "a message after resolving starts a new conversation")
   })
 })
 

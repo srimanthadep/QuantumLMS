@@ -10,9 +10,9 @@ import { z } from "zod"
 import type { AppContext } from "../../context.js"
 import type { Db } from "../../db/client.js"
 import { invalidateUserCache } from "../../auth/users.js"
-import { assignment_submissions, assignments, course_materials, course_modules, course_question_votes, course_questions, courses, enrollments, lesson_progress, lessons, profiles, quiz_attempts, quizzes, study_activity, users } from "../../db/schema.js"
+import { assignment_submissions, assignments, course_materials, course_modules, course_question_votes, course_questions, courses, enrollments, lesson_opens, lesson_progress, lessons, profiles, quiz_attempts, quizzes, study_activity, users } from "../../db/schema.js"
 import { openCertificates } from "../../db/seed/index.js"
-import { badRequest, forbidden, notFound } from "../../errors.js"
+import { badRequest, conflict, forbidden, notFound } from "../../errors.js"
 import { me, parse } from "../../http.js"
 import { localDay } from "../../lib/time.js"
 import { notify } from "./notify.js"
@@ -148,7 +148,7 @@ export async function courseRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!own && !/^\/assets\/[\w.-]+$/.test(p.avatar_url)) throw badRequest("Upload the photo again.")
       if (own) await ownObject(ctx, s, "avatars", p.avatar_url.replace(/^\/api\/files\//, ""))
     }
-    if (p.ui_state && JSON.stringify(p.ui_state).length > 8000) throw badRequest("That's too much to save.")
+    if ([p.ui_state, p.notification_prefs].some((v) => v && JSON.stringify(v).length > 8000)) throw badRequest("That's too much to save.")
     return db.transaction(async (tx) => {
       const account: Partial<typeof users.$inferInsert> = {}
       if (p.full_name !== undefined) account.full_name = p.full_name
@@ -176,6 +176,16 @@ export async function courseRoutes(app: FastifyInstance, ctx: AppContext) {
     })
   })
 
+  // The lesson player calls this when a lesson is shown; only an opened lesson can be marked complete.
+  app.post<{ Params: { id: string } }>("/api/student/lessons/:id/open", async (req) => {
+    const s = me(req)
+    const l = await db.query.lessons.findFirst({ where: eq(lessons.id, req.params.id) })
+    if (!l || l.archived_at) throw notFound("Lesson not found.")
+    await requireEntitlement(db, s.id, l.course_id)
+    await db.insert(lesson_opens).values({ student_id: s.id, lesson_id: l.id }).onConflictDoNothing()
+    return { ok: true }
+  })
+
   // Progress is a learning fact. Credential issuance runs separately through the policy service.
   app.post<{ Params: { id: string } }>("/api/student/lessons/:id/complete", async (req) => {
     const s = me(req)
@@ -188,6 +198,8 @@ export async function courseRoutes(app: FastifyInstance, ctx: AppContext) {
       await lockAcademicRecord(tx,s.id,l.course_id)
       const today = localDay(new Date(), tz)
       if (done) {
+        const [opened] = await tx.select().from(lesson_opens).where(and(eq(lesson_opens.student_id, s.id), eq(lesson_opens.lesson_id, l.id)))
+        if (!opened) throw conflict("Open the lesson before marking it complete.")
         const [added] = await tx.insert(lesson_progress).values({ student_id: s.id, lesson_id: l.id, course_id: l.course_id }).onConflictDoNothing().returning()
         if (added) {
           await tx

@@ -47,6 +47,7 @@ test("a purchase grants only its learner playback and independent per-lesson pro
   assert.equal((await outsider.call("POST", `/api/admin/lessons/${second}/playback`, {})).status, 403)
   assert.equal((await outsider.call("POST", `/api/student/lessons/${second}/playback`, {})).status, 403)
   assert.equal((await learner.call("POST", `/api/student/lessons/${second}/playback`, {})).status, 200)
+  await learner.call("POST", `/api/student/lessons/${first}/open`)
   assert.equal((await learner.call("POST", `/api/student/lessons/${first}/complete`, { done: true })).status, 200)
   const progress = await h.ctx.db.select().from(lesson_progress).where(eq(lesson_progress.student_id, studentId)); assert.equal(progress.length, 1); assert.equal(progress[0].lesson_id, first)
 })
@@ -60,6 +61,7 @@ test("reordering uses stable IDs, rejects partial/cross-course orders, and prese
 })
 
 test("ready video replacement is atomic, retains history/progress, and closes enrollment for review", async () => {
+  await learner.call("POST", `/api/student/lessons/${second}/open`)
   const completed = await learner.call("POST", `/api/student/lessons/${second}/complete`, { done: true })
   assert.equal(completed.status, 200); assert.equal(completed.body.certificate, null)
   const checked=await learner.call("POST","/api/student/completion/check",{course_id:course});assert.equal(checked.status,200,JSON.stringify(checked.body));assert.ok(checked.body.results[0].credential?.credential_id,"new content completes through the policy service without seeded credentials")

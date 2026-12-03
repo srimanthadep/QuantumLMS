@@ -12,6 +12,8 @@ class WebSocketClient {
   private status: "connected" | "connecting" | "disconnected" = "disconnected"
   private reconnectTimeout: any = null
   private heartbeatInterval: any = null
+  private tokenInterval: any = null
+  private sentToken: string | null = null
   private retryCount = 0
   private seenEvents = new Set<string>()
 
@@ -66,6 +68,7 @@ class WebSocketClient {
       if (!token || generation !== sessionGeneration() || this.socket) { this.setStatus("disconnected"); return }
       const socket = new WebSocket(this.getUrl(), ["qlms", `bearer.${token}`])
       this.socket = socket
+      this.sentToken = token
 
       this.socket.onopen = () => {
         this.setStatus("connected")
@@ -124,6 +127,14 @@ class WebSocketClient {
         this.sendRaw({ action: "ping" })
       }
     }, 25_000)
+    // Clerk tokens last a minute and the server re-checks the socket's token, so pass each refreshed one along.
+    this.tokenInterval = setInterval(() => {
+      void accessToken().then((token) => {
+        if (!token || token === this.sentToken || this.socket?.readyState !== WebSocket.OPEN) return
+        this.sentToken = token
+        this.sendRaw({ action: "auth", token })
+      })
+    }, 5_000)
   }
 
   private stopHeartbeat() {
@@ -131,6 +142,8 @@ class WebSocketClient {
       clearInterval(this.heartbeatInterval)
       this.heartbeatInterval = null
     }
+    clearInterval(this.tokenInterval)
+    this.tokenInterval = null
   }
 
   private scheduleReconnect() {
