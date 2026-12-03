@@ -26,7 +26,7 @@ interface TopBarProps {
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
 
-/** Sticky top bar: theme and notifications; on mobile also the menu, brand, ⌘K search and user menu. */
+/** Sticky top bar: mobile menu + brand, ⌘K search trigger, theme, notifications and user menu. */
 export default function TopBar({
   role,
   user,
@@ -59,7 +59,7 @@ export default function TopBar({
         onClick={onOpenPalette}
         aria-label="Search and commands"
         aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-        className="group ml-auto flex h-9 items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-sm text-subtle-foreground transition-colors hover:border-border-strong/60 hover:text-muted-foreground sm:ml-0 sm:w-full sm:max-w-sm lg:hidden"
+        className="group ml-auto flex h-9 items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-sm text-subtle-foreground transition-colors hover:border-border-strong/60 hover:text-muted-foreground sm:ml-0 sm:w-full sm:max-w-sm"
       >
         <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="hidden flex-1 truncate text-left sm:inline">Search pages, courses, actions…</span>
@@ -75,10 +75,7 @@ export default function TopBar({
         {/* Visible at every width: on phones this is the only way to change theme and accent. */}
         <ThemeAccentPicker />
         <NotificationsMenu source={notifications} />
-        {/* On desktop the account menu and search live in the sidebar. */}
-        <div className="lg:hidden">
-          <UserMenu user={user} onSwitchRole={onSwitchRole} onLogout={onLogout} onResetDemo={onResetDemo} storageNote={storageNote} onOpenSettings={onOpenSettings} />
-        </div>
+        <UserMenu user={user} onSwitchRole={onSwitchRole} onLogout={onLogout} onResetDemo={onResetDemo} storageNote={storageNote} onOpenSettings={onOpenSettings} />
       </div>
     </header>
   )

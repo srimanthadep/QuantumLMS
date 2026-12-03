@@ -7,7 +7,7 @@ interface MobileNavProps extends Omit<SidebarProps, "collapsed" | "onToggleColla
 }
 
 /** Slide-in navigation drawer for mobile and tablet. Clover remains viewport-fixed outside this drawer. */
-export default function MobileNav({ open, onOpenChange, onNavigate, onOpenSearch, ...props }: MobileNavProps) {
+export default function MobileNav({ open, onOpenChange, onNavigate, ...props }: MobileNavProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="left" className="w-[84%] max-w-[300px] gap-0 p-0">
@@ -20,13 +20,6 @@ export default function MobileNav({ open, onOpenChange, onNavigate, onOpenSearch
             onOpenChange(false)
             onNavigate(id)
           }}
-          onOpenSearch={
-            onOpenSearch &&
-            (() => {
-              onOpenChange(false)
-              onOpenSearch()
-            })
-          }
         />
       </SheetContent>
     </Sheet>
