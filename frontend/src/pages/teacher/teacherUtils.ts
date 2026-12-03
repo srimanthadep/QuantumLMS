@@ -144,15 +144,15 @@ export const SESSION_STATUS_TONE: Record<LiveSessionItem["status"], BadgeTone> =
 export const DOUBT_PRIORITY_TONE: Record<DoubtItem["priority"], BadgeTone> = { High: "danger", Medium: "warning", Low: "neutral" }
 export const DOUBT_STATUS_TONE: Record<DoubtItem["status"], BadgeTone> = { Pending: "warning", "In Progress": "info", Resolved: "success" }
 
-export const EVENT_STYLE: Record<CalendarEventItem["category"], { block: string; dot: string; tone: BadgeTone }> = {
-  Class: { block: "border-l-primary bg-primary-soft", dot: "bg-primary", tone: "primary" },
-  "Office Hours": { block: "border-l-secondary bg-secondary-soft", dot: "bg-secondary", tone: "neutral" },
-  Deadline: { block: "border-l-danger bg-danger-soft", dot: "bg-danger", tone: "danger" },
-  Quiz: { block: "border-l-warning bg-warning-soft", dot: "bg-warning", tone: "warning" },
-  Meeting: { block: "border-l-info bg-info-soft", dot: "bg-info", tone: "info" },
-  Reminder: { block: "border-l-success bg-success-soft", dot: "bg-success", tone: "success" },
+export const EVENT_STYLE: Record<CalendarEventItem["category"], { pill: string; dot: string; tone: BadgeTone }> = {
+  Class: { pill: "bg-primary/12 text-primary-text", dot: "bg-primary", tone: "primary" },
+  "Office Hours": { pill: "bg-secondary/12 text-secondary-text", dot: "bg-secondary", tone: "neutral" },
+  Deadline: { pill: "bg-danger/12 text-danger", dot: "bg-danger", tone: "danger" },
+  Quiz: { pill: "bg-warning/14 text-warning", dot: "bg-warning", tone: "warning" },
+  Meeting: { pill: "bg-info/12 text-info", dot: "bg-info", tone: "info" },
+  Reminder: { pill: "bg-success/12 text-success", dot: "bg-success", tone: "success" },
   /** Campus events on the student calendar. */
-  Event: { block: "border-l-border-strong bg-surface-2", dot: "bg-subtle-foreground", tone: "neutral" },
+  Event: { pill: "bg-foreground/[0.06] text-muted-foreground", dot: "bg-subtle-foreground", tone: "neutral" },
 }
 
 /** Live sessions shown as calendar events. */

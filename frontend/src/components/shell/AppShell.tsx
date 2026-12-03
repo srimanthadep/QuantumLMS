@@ -14,6 +14,7 @@ import CommandPalette from "./CommandPalette"
 import MobileNav from "./MobileNav"
 import Sidebar from "./Sidebar"
 import TopBar from "./TopBar"
+import UserMenu from "./UserMenu"
 import { NAV } from "./navConfig"
 import type { NotificationSource } from "./NotificationsMenu"
 
@@ -112,6 +113,19 @@ export default function AppShell({
 
   const hasSettings = items.some((i) => i.id === "settings")
   const openAi = () => ai.open()
+  const openPalette = () => setPaletteOpen(true)
+  const account = (compact: boolean) => (
+    <UserMenu
+      variant="sidebar"
+      compact={compact}
+      user={session.user}
+      onSwitchRole={switchRole}
+      onLogout={logout}
+      onResetDemo={canReset ? resetDemo : undefined}
+      storageNote={storageNote}
+      onOpenSettings={hasSettings ? () => onNavigate("settings") : undefined}
+    />
+  )
 
   return (
     <TooltipProvider delayDuration={250}>
@@ -122,7 +136,7 @@ export default function AppShell({
 
         <aside
           className={cn(
-            "hidden shrink-0 border-r border-border bg-surface lg:block",
+            "hidden shrink-0 p-3 pr-0 lg:block",
             collapsed ? "w-[var(--shell-rail-w)]" : "w-[var(--shell-sidebar-w)]",
           )}
         >
@@ -133,6 +147,8 @@ export default function AppShell({
             onNavigate={onNavigate}
             collapsed={collapsed}
             onToggleCollapse={toggleCollapsed}
+            onOpenSearch={openPalette}
+            account={account(collapsed)}
             badges={badges}
           />
         </aside>
@@ -142,7 +158,7 @@ export default function AppShell({
             role={role}
             user={session.user}
             onOpenNav={() => setMobileOpen(true)}
-            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenPalette={openPalette}
             onSwitchRole={switchRole}
             onLogout={logout}
             onResetDemo={canReset ? resetDemo : undefined}
@@ -164,6 +180,8 @@ export default function AppShell({
           items={items}
           activeId={activeId}
           onNavigate={onNavigate}
+          onOpenSearch={openPalette}
+          account={account(false)}
           badges={badges}
         />
         <CloverAssistantButton onOpen={openAi} />

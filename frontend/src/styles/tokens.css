@@ -82,8 +82,8 @@
   --gradient-primary: linear-gradient(135deg, var(--primary) 0%, color-mix(in oklab, var(--primary) 55%, var(--secondary)) 100%);
 
   /* Layout */
-  --shell-sidebar-w: 248px;
-  --shell-rail-w: 68px;
+  --shell-sidebar-w: 272px;
+  --shell-rail-w: 78px;
   --shell-topbar-h: 56px;
 }
 
