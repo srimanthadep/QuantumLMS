@@ -59,7 +59,7 @@ function NavButton({
       className={cn(
         "group relative flex h-9 w-full items-center gap-3 rounded-md px-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
         collapsed && "justify-center px-0",
-        active ? "text-foreground font-semibold" : "text-muted-foreground hover:bg-surface-2/70 hover:text-foreground",
+        active ? "text-primary-foreground font-semibold" : "text-muted-foreground hover:bg-surface-2/70 hover:text-foreground",
       )}
     >
       {active && (
@@ -67,10 +67,10 @@ function NavButton({
           layoutId={layoutId}
           transition={{ type: "spring", stiffness: 400, damping: 32 }}
           aria-hidden="true"
-          className="absolute inset-0 z-0 rounded-md border border-border bg-surface-2 shadow-2xs"
+          className="absolute inset-0 z-0 rounded-md bg-primary shadow-2xs"
         />
       )}
-      <Icon className={cn("relative z-10 h-4 w-4 shrink-0 transition-colors", active ? "text-primary-text" : "group-hover:text-foreground")} aria-hidden="true" />
+      <Icon className={cn("relative z-10 h-4 w-4 shrink-0 transition-colors", active ? "text-primary-foreground" : "group-hover:text-foreground")} aria-hidden="true" />
       {!collapsed && <span className="relative z-10 min-w-0 flex-1 truncate text-left">{item.label}</span>}
       {badge !== undefined && badge !== 0 && (
         <span

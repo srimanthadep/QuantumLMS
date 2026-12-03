@@ -17,7 +17,7 @@ const ClassCalendar = lazy(() => import("./live/ClassCalendar"))
 const ALL = "all"
 type View = "agenda" | "calendar"
 
-/** Every class across the teacher's batches: an agenda with every class action, or a week/month calendar. */
+/** Every class across the teacher's batches: an agenda with every class action, or a month calendar. */
 export default function LiveClassesPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()

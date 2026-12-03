@@ -1,9 +1,9 @@
 import { useMemo } from "react"
-import { CalendarClock, Clock, MapPin } from "lucide-react"
-import { Badge, Button, EmptyState, PopoverContent, Skeleton } from "@/components/ui"
-import CalendarBoard, { useCalendarState } from "@/components/calendar/CalendarBoard"
+import { BookOpen, CalendarClock, MapPin } from "lucide-react"
+import { Badge, Button, EmptyState, Skeleton } from "@/components/ui"
+import CalendarBoard, { DetailRow, EventDetails, useCalendarState } from "@/components/calendar/CalendarBoard"
 import type { CalendarEventItem } from "@/types"
-import { dayLabel, EVENT_STYLE, formatTime, formatTimeRange, isoDate } from "@/pages/teacher/teacherUtils"
+import { isoDate } from "@/pages/teacher/teacherUtils"
 import { useStudentData, useStudentResource } from "./data/StudentDataProvider"
 import { loadCampusFeed, loadTimetable, type CampusFeed, type SlotRow } from "./data/schedule"
 import type { StudentNavPage } from "./studentTypes"
@@ -13,10 +13,7 @@ const pad = (n: number) => String(n).padStart(2, "0")
 const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 const PROVIDER: Record<string, string> = { own_stream: "QuantumLive", zoom_link: "Zoom", meet_link: "Google Meet" }
 
-/**
- * A class on this student's own day and clock, like the deadlines, events and the current-time line on the same grid.
- * The batch timezone is in the details.
- */
+/** A class on this student's own day and clock, like the deadlines and events. The batch timezone is in the details. */
 function classEvent(r: SlotRow): CalendarEventItem {
   const start = new Date(r.starts_at)
   const end = new Date(r.ends_at)
@@ -24,14 +21,12 @@ function classEvent(r: SlotRow): CalendarEventItem {
   return {
     id: `class-${r.id}`,
     title: r.title,
-    description: `${r.batch_name} · ${r.teacher_name ?? "Teacher pending"}`,
     startDate,
     startTime: clock(start),
     endTime: isoDate(end) !== startDate ? "23:59" : clock(end),
     category: "Class",
     courseId: r.course_id,
     courseName: r.batch_name,
-    location: `${PROVIDER[r.provider] ?? "Online"} · ${r.timezone}`,
     status: r.status === "Ended" ? "Completed" : "Scheduled",
     isReadOnly: true,
   }
@@ -49,7 +44,7 @@ interface StudentCalendarProps {
   onOpenTab: (tab: "timetable" | "events") => void
 }
 
-/** Classes, assignment and quiz deadlines and campus events in one calendar, by week, month or as an agenda. */
+/** Classes, assignment and quiz deadlines and campus events on one month calendar. */
 export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalendarProps) {
   const { view, now: nowMs } = useStudentData()
   const timetable = useStudentResource<SlotRow[]>("timetable", loadTimetable, 15_000)
@@ -110,71 +105,63 @@ export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalend
   }, [timetable.data, feed.data, view.assignments, view.quizzes, nowMs])
 
   const details = (e: CalendarEventItem) => {
-    const style = EVENT_STYLE[e.category]
     const session = rows.get(e.id)
     const campusEvent = campus.get(e.id)
     const live = session?.status === "Live"
-    const due = e.startTime === e.endTime
     return (
-      <PopoverContent align="start" className="w-80">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={live ? "live" : style.tone} dot>
-            {live ? "Live now" : e.category === "Deadline" ? "Assignment due" : e.category === "Quiz" ? "Quiz closes" : e.category === "Event" ? (campusEvent?.category ?? "Event") : e.category}
-          </Badge>
-          {e.status === "Completed" && <Badge tone="neutral">{e.category === "Class" || e.category === "Event" ? "Done" : "Finished"}</Badge>}
-          {campusEvent?.registered && <Badge tone="success">Registered</Badge>}
-        </div>
-        <p className="mt-2 text-sm font-semibold text-foreground">{e.title}</p>
-        <dl className="mt-3 space-y-1.5 text-caption text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <dd>
-              {dayLabel(e.startDate, now)}, {due ? `due ${formatTime(e.startTime)}` : formatTimeRange(e.startTime, e.endTime)}
-            </dd>
-          </div>
-          {campusEvent && (
-            <div className="flex items-center gap-2">
-              <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <dd className="truncate">{campusEvent.date}</dd>
-            </div>
-          )}
-          {e.location && (
-            <div className="flex items-center gap-2">
-              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <dd className="truncate">{e.location}</dd>
-            </div>
-          )}
-          {e.courseName && e.category !== "Class" && (
-            <div className="flex items-center gap-2">
-              <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <dd className="truncate">{e.courseName}</dd>
-            </div>
-          )}
-        </dl>
-        {e.description && <p className="mt-3 line-clamp-4 text-caption leading-5 text-foreground">{e.description}</p>}
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {e.category === "Class" && (
-            <Button size="sm" variant={live ? "primary" : "secondary"} onClick={() => onOpenTab("timetable")}>
-              {live ? "Join from timetable" : "Open in timetable"}
-            </Button>
-          )}
-          {e.category === "Deadline" && (
-            <Button size="sm" variant="secondary" onClick={() => onNavigate("Assignments")}>
-              Open assignments
-            </Button>
-          )}
-          {e.category === "Quiz" && (
-            <Button size="sm" variant="secondary" onClick={() => onNavigate("Quizzes")}>
-              Open quizzes
-            </Button>
-          )}
-          {e.category === "Event" && (
-            <Button size="sm" variant="secondary" onClick={() => onOpenTab("events")}>
-              {campusEvent?.registered ? "View event" : "View and register"}
-            </Button>
-          )}
-        </div>
-      </PopoverContent>
+      <EventDetails
+        event={e}
+        badges={
+          <>
+            {live && (
+              <Badge tone="live" dot>
+                Live now
+              </Badge>
+            )}
+            {e.status === "Completed" && <Badge tone="neutral">{e.category === "Class" || e.category === "Event" ? "Done" : "Finished"}</Badge>}
+            {campusEvent?.registered && <Badge tone="success">Registered</Badge>}
+          </>
+        }
+        meeting={session && { provider: PROVIDER[session.provider] ?? "Online class", onJoin: live ? () => onOpenTab("timetable") : undefined }}
+        timezone={session?.timezone}
+        participants={session?.teacher_name ? [session.teacher_name] : undefined}
+        rows={
+          <>
+            {campusEvent && <DetailRow icon={<CalendarClock aria-hidden="true" />}>{campusEvent.date}</DetailRow>}
+            {e.location && (
+              <DetailRow icon={<MapPin aria-hidden="true" />}>
+                <span className="truncate">{e.location}</span>
+              </DetailRow>
+            )}
+            {e.courseName && (
+              <DetailRow icon={<BookOpen aria-hidden="true" />}>
+                <span className="truncate">{e.courseName}</span>
+              </DetailRow>
+            )}
+          </>
+        }
+      >
+        {e.category === "Class" && !live && (
+          <Button size="sm" variant="secondary" onClick={() => onOpenTab("timetable")}>
+            Open in timetable
+          </Button>
+        )}
+        {e.category === "Deadline" && (
+          <Button size="sm" variant="secondary" onClick={() => onNavigate("Assignments")}>
+            Open assignments
+          </Button>
+        )}
+        {e.category === "Quiz" && (
+          <Button size="sm" variant="secondary" onClick={() => onNavigate("Quizzes")}>
+            Open quizzes
+          </Button>
+        )}
+        {e.category === "Event" && (
+          <Button size="sm" variant="secondary" onClick={() => onOpenTab("events")}>
+            {campusEvent?.registered ? "View event" : "View and register"}
+          </Button>
+        )}
+      </EventDetails>
     )
   }
 
@@ -218,11 +205,6 @@ export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalend
       categories={STUDENT_CATEGORIES}
       renderDetails={details}
       isLive={(e) => rows.get(e.id)?.status === "Live"}
-      emptyAction={
-        <Button variant="secondary" onClick={() => onOpenTab("timetable")}>
-          Open timetable
-        </Button>
-      }
     />
   )
 }
