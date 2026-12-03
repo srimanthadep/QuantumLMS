@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
 import { media_assets, processing_jobs, lessons, courses } from "../src/db/schema.js"
 import { claimJob, finishJob, failJob } from "../src/media/jobs.js"
@@ -116,4 +116,30 @@ test("an upload remembers its lesson, and a finished video fills that lesson onl
   // A lesson from somewhere else is refused at upload time.
   const bad = await admin.call("POST", "/api/admin/media/uploads", { courseId: course, filename: "x.mp4", contentType: "video/mp4", bytes: 10, lessonId: "not-a-lesson" })
   assert.equal(bad.status, 400)
+})
+test("the cleanup sweep deletes expired unverified uploads and superseded video files, and keeps what is in use", async () => {
+  const { cleanupSweep } = await import("../src/storage/cleanup.js")
+  const { app_state, media_variants, upload_intents } = await import("../src/db/schema.js")
+  const owner = (await admin.call("GET", "/api/me")).body.id as string
+  const at = (ms: number) => new Date(Date.now() + ms)
+  const intent = (name: string, state: string, expires: Date) => ({ key: `submissions/${owner}/cleanup/${name}`, owner_id: owner, bucket: "submissions", content_type: "text/plain", expected_bytes: 1, max_bytes: 10, state, expires_at: expires })
+  const uploads = [intent("expired.txt", "pending", at(-2 * 86_400_000)), intent("quarantined.txt", "quarantined", at(-2 * 86_400_000)), intent("verified.txt", "verified", at(-2 * 86_400_000)), intent("open.txt", "pending", at(60_000))]
+  await h.ctx.db.insert(upload_intents).values(uploads)
+  for (const u of uploads) await h.ctx.storage.put(u.key, Buffer.from("x"), "text/plain")
+
+  const ready = await upload(), busy = await upload()
+  const current = `videos/assets/${ready.id}/new/720p.mp4`, superseded = `videos/assets/${ready.id}/old/720p.mp4`, running = `videos/assets/${busy.id}/lease/720p.mp4`
+  await h.ctx.db.insert(media_variants).values({ asset_id: ready.id, quality: "720p", key: current, bytes: 1, height: 720 })
+  await h.ctx.db.update(processing_jobs).set({ state: "processing" }).where(eq(processing_jobs.asset_id, busy.id))
+  for (const key of [current, superseded, running]) await h.ctx.storage.put(key, Buffer.from("x"), "video/mp4")
+  await h.ctx.db.insert(app_state).values([{ key: "ai:2000-01-01", value: 3, updated_at: new Date(0) }, { key: "ai:cleanup-today", value: 1 }])
+
+  await cleanupSweep(h.ctx)
+  const exists = async (key: string) => Boolean(await h.ctx.storage.head(key))
+  assert.deepEqual(await Promise.all(uploads.map((u) => exists(u.key))), [false, false, true, true])
+  const left = await h.ctx.db.select({ key: upload_intents.key }).from(upload_intents).where(sql`${upload_intents.key} like ${`submissions/${owner}/cleanup/%`}`)
+  assert.deepEqual(left.map((r) => r.key).sort(), [uploads[3].key, uploads[2].key].sort())
+  assert.deepEqual([await exists(current), await exists(superseded), await exists(running)], [true, false, true])
+  const counters = await h.ctx.db.select({ key: app_state.key }).from(app_state).where(sql`${app_state.key} like 'ai:%'`)
+  assert.deepEqual(counters.map((r) => r.key), ["ai:cleanup-today"])
 })

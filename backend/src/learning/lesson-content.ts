@@ -235,10 +235,21 @@ async function viewerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get<{ Params: { id: string } }>("/lessons/:id/file", async (req, reply) => {
     const lesson = await readable(req, me(req))
     if (lesson.type !== "slides" || !lesson.content_key) throw notFound("No slides uploaded yet")
-    const file = await ctx.storage.read(lesson.content_key, MAX_FILE_BYTES)
-    if (!file) throw notFound("The slides file is missing. Ask your instructor to upload it again.")
+    // Each upload gets a new key, so the key names this exact file. Browsers keep it a few minutes, then revalidate.
+    const etag = `"${lesson.content_key.split("/").pop()}"`
+    reply.header("Cache-Control", "private, max-age=300").header("ETag", etag)
+    if (req.headers["if-none-match"] === etag) return reply.code(304).send()
+    const missing = () => notFound("The slides file is missing. Ask your instructor to upload it again.")
     reply.header("Content-Type", "application/pdf")
-    return reply.send(file.data)
+    if (!ctx.storage.stream) {
+      const file = await ctx.storage.read(lesson.content_key, MAX_FILE_BYTES)
+      if (!file) throw missing()
+      return reply.send(file.data)
+    }
+    const file = await ctx.storage.stream(lesson.content_key)
+    if (!file) throw missing()
+    if (file.contentLength !== undefined) reply.header("Content-Length", String(file.contentLength))
+    return reply.send(file.stream)
   })
 
   app.post<{ Params: { id: string } }>("/lessons/:id/submissions", async (req) => {

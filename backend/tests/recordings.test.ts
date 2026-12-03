@@ -50,11 +50,10 @@ test("manual upload is scoped to an ended assigned session and processing is dur
   key=await process(assetId);const d=await detail();assert.equal(d.asset.state,"ready");assert.equal(d.chapters.length,2);assert.equal(d.asset.transcript.length,2)
   assert.equal((await teacher.call("POST","/api/recordings/attach",{session_id:session,asset_id:assetId})).body.recording.id,recordingId)
   assert.equal((await h.ctx.db.select().from(recordings).where(eq(recordings.session_id,session))).length,1)
-  // A teacher assigned only to this session can review its uploads, never the rest of the batch.
+  // A teacher removed from the batch loses its recordings, even for sessions that still list them as the teacher.
   await h.ctx.db.delete(batch_teachers).where(eq(batch_teachers.batch_id,batch))
   assert.equal((await teacher.call("GET",`/api/recordings/batches/${batch}/assets`)).status,403)
-  const scoped=await teacher.call("GET",`/api/recordings/batches/${batch}/assets?session_id=${session}`)
-  assert.equal(scoped.status,200);assert.deepEqual(scoped.body.assets.map((a:{id:string})=>a.id),[assetId])
+  assert.equal((await teacher.call("GET",`/api/recordings/batches/${batch}/assets?session_id=${session}`)).status,403)
   assert.equal((await teacher.call("GET",`/api/recordings/batches/${otherBatch}/assets?session_id=${session}`)).status,403)
   await h.ctx.db.insert(batch_teachers).values({batch_id:batch,teacher_id:teacherId})
 })

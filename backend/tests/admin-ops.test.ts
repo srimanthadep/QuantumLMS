@@ -36,10 +36,29 @@ describe("admin operations workflow", () => {
     assert.ok(Array.isArray(res.body.teachers))
   })
 
-  test("admin can list all enrolled students", async () => {
-    const res = await admin.call("GET", "/api/admin/students")
-    assert.equal(res.status, 200)
-    assert.ok(Array.isArray(res.body.students))
+  test("admin lists students a page at a time, searched and filtered on the server, with counts over everyone", async () => {
+    const zubin = await h.user({ name: "Student Zubin Pagewise", groups: ["students"] })
+    await student.call("GET", "/api/me"); await zubin.call("GET", "/api/me")
+    const page = await admin.call("GET", "/api/admin/students?limit=1")
+    assert.equal(page.status, 200)
+    assert.equal(page.body.students.length, 1)
+    assert.ok(page.body.total >= 2)
+    const found = await admin.call("GET", `/api/admin/students?q=${encodeURIComponent("ZUBIN page")}`)
+    assert.deepEqual(found.body.students.map((s: { email: string }) => s.email), [zubin.email])
+    assert.equal(found.body.total, 1)
+    assert.equal((await admin.call("GET", "/api/admin/students?q=100%25_")).body.total, 0, "LIKE wildcards in a search are literal")
+    assert.equal((await admin.call("GET", "/api/admin/students?q=zubin&status=Disabled")).body.total, 0)
+    const count = async (filter: string) => (await admin.call("GET", `/api/admin/students?q=zubin&enrollment=${filter}`)).body.total as number
+    assert.equal(await count("access") + await count("no-access"), 1, "access filters split the matches")
+    assert.equal(await count("batch") + await count("no-batch"), 1, "batch filters split the matches")
+    assert.equal((await admin.call("GET", "/api/admin/students?limit=201")).status, 400, "pages are capped")
+    const newest = await admin.call("GET", "/api/admin/students?sort=newest&limit=1")
+    assert.equal(newest.body.students[0].email, zubin.email)
+    const { summary } = (await admin.call("GET", "/api/admin/students/summary")).body
+    assert.equal(summary.total, page.body.total)
+    assert.equal(summary.growth.length, 8)
+    assert.equal(summary.growth[7], summary.total)
+    assert.ok(summary.joined_30d >= 2)
   })
 
   test("admin can view orders list", async () => {

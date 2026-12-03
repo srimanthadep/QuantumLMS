@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
 import { courses } from "../src/db/schema.js"
 import { grantAccess } from "../src/learning/entitlements.js"
-import { safeSvg, type Gemini, type GenerateInput } from "../src/ai/gemini.js"
+import { safeSvg, spendDailyBudget, type Gemini, type GenerateInput } from "../src/ai/gemini.js"
 
 // A fake model: records each request and answers with whatever the test queues.
 const calls: GenerateInput[] = []
@@ -66,6 +66,33 @@ test("coding hints see the solution server side; only staff draft feedback; only
   assert.equal(row.image, cover.body.image, "the course now uses the drawn cover")
   const served = await h.app.inject({ method: "GET", url: cover.body.image })
   assert.equal(served.statusCode, 302, "covers are public, like the catalog")
+})
+
+test("daily AI caps hold for each user and for the whole school, counted in the database", async () => {
+  const saved = [h.ctx.config.AI_USER_DAILY_REQUESTS, h.ctx.config.AI_DAILY_REQUESTS]
+  const chat = (u: TestUser) => u.call("POST", "/api/ai/chat", { messages: [{ role: "user", text: "hi" }] })
+  try {
+    const capped = await h.user({ groups: ["students"] })
+    h.ctx.config.AI_USER_DAILY_REQUESTS = 2
+    assert.equal((await chat(capped)).status, 200)
+    assert.equal((await chat(capped)).status, 200)
+    const over = await chat(capped)
+    assert.equal(over.status, 429); assert.equal(over.body.error.code, "ai_daily_limit")
+    // A new process has no memory of these calls; the count it reads is the stored one.
+    const id = (await capped.call("GET", "/api/me")).body.id as string
+    await assert.rejects(spendDailyBudget(h.ctx.db, id, { total: 1_000_000, perUser: 2 }), /today's AI allowance/)
+
+    h.ctx.config.AI_USER_DAILY_REQUESTS = 100
+    const day = new Date().toISOString().slice(0, 10)
+    const used = await h.ctx.db.execute(sql`select (value)::int as n from lms.app_state where key=${`ai:${day}`}`)
+    h.ctx.config.AI_DAILY_REQUESTS = Number(used.rows[0].n) + 1
+    const other = await h.user({ groups: ["students"] })
+    assert.equal((await chat(other)).status, 200)
+    const school = await chat(other)
+    assert.equal(school.status, 429); assert.match(school.body.error.message, /whole school/)
+  } finally {
+    ;[h.ctx.config.AI_USER_DAILY_REQUESTS, h.ctx.config.AI_DAILY_REQUESTS] = saved
+  }
 })
 
 test("cover drawings with scripts, handlers or outside links are refused", () => {

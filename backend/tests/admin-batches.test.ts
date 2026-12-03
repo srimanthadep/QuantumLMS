@@ -181,11 +181,16 @@ describe("admin cohort batches CRUD and student roster management", () => {
   test("adds existing & new learners, enforces capacity/waitlist, transfers, and removes students", async () => {
     const initialRoster = await admin.call("GET", `/api/admin/batches/${primaryBatchId}/students`)
     assert.equal(initialRoster.status, 200)
-    const foundAvailable = (initialRoster.body.available_students as any[]).find(
+    // The picker is searched on the server, one page at a time.
+    const candidates = await admin.call("GET", `/api/admin/batches/${primaryBatchId}/candidates?q=${encodeURIComponent(student.email.toUpperCase())}&limit=5`)
+    assert.equal(candidates.status, 200, JSON.stringify(candidates.body))
+    assert.equal(candidates.body.total, 1)
+    const foundAvailable = (candidates.body.students as any[]).find(
       (s) => s.email.toLowerCase() === student.email.toLowerCase(),
     )
-    assert.ok(foundAvailable, "Harness student should appear in available_students")
+    assert.ok(foundAvailable, "Harness student should be a candidate for the batch")
     existingStudentId = foundAvailable.id
+    assert.equal((await admin.call("GET", `/api/admin/batches/${primaryBatchId}/candidates?limit=500`)).status, 400, "pages are capped")
 
     // Add first student -> fills max_seats=1
     const addFirst = await admin.call("POST", `/api/admin/batches/${primaryBatchId}/students`, {

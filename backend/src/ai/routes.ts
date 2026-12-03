@@ -8,7 +8,7 @@ import { badRequest, forbidden, notFound } from "../errors.js"
 import { authenticate, me, parse } from "../http.js"
 import type { LessonContent } from "../learning/lesson-content.js"
 import { invalidateCatalogCache } from "../modules/student/courses.js"
-import { createGemini, htmlToText, rateLimiter, safeSvg, type Gemini } from "./gemini.js"
+import { createGemini, htmlToText, rateLimiter, safeSvg, spendDailyBudget, type Gemini } from "./gemini.js"
 
 const BRAND = "Quantum School of AI, an online school for AI, machine learning and software engineering"
 
@@ -27,8 +27,11 @@ const STAFF = ["Teacher", "Evaluator", "Admin", "Super Admin"] as const
 export async function aiModule(app: FastifyInstance, ctx: AppContext) {
   const ai: Gemini = ctx.ai ?? createGemini(ctx.config.GEMINI_API_KEY, ctx.config.GEMINI_MODELS)
   const db = ctx.db
-  const budget = rateLimiter(30, 10 * 60_000)
-  const coverBudget = rateLimiter(6, 10 * 60_000)
+  const burst = rateLimiter(30, 10 * 60_000)
+  const coverBurst = rateLimiter(6, 10 * 60_000)
+  const caps = () => ({ total: ctx.config.AI_DAILY_REQUESTS, perUser: ctx.config.AI_USER_DAILY_REQUESTS })
+  const budget = async (user: string) => { burst(user); await spendDailyBudget(db, user, caps()) }
+  const coverBudget = async (user: string) => { coverBurst(user); await spendDailyBudget(db, user, caps()) }
 
   app.register(async (scope) => {
     scope.addHook("preHandler", authenticate(ctx))
@@ -43,7 +46,7 @@ export async function aiModule(app: FastifyInstance, ctx: AppContext) {
         lessonId: z.string().max(80).optional(),
       }), req.body)
       if (b.messages.at(-1)?.role !== "user") throw badRequest("The last message must be yours.")
-      budget(u.id)
+      await budget(u.id)
       let lessonBrief = ""
       if (b.lessonId) {
         const lesson = await readableLesson(b.lessonId, u)
@@ -63,7 +66,7 @@ Answer in clear Markdown. Keep answers focused: short paragraphs, lists for step
       const b = parse(z.object({ code: z.string().max(40_000), results: z.string().max(8000).default("") }), req.body)
       const lesson = await readableLesson(req.params.id, u)
       if (lesson.type !== "code") throw badRequest("Hints are for coding exercises.")
-      budget(u.id)
+      await budget(u.id)
       const c = (lesson.content ?? {}) as LessonContent
       const system = `You are a coding tutor for ${BRAND}. Give ONE hint that moves the learner forward on this Python exercise.
 Rules: never write the full solution or more than two lines of code; never quote the reference solution. Point at the specific bug or the next step, and explain the idea in plain words. Under 120 words, Markdown.`
@@ -85,7 +88,7 @@ Rules: never write the full solution or more than two lines of code; never quote
         comments: z.array(z.string().max(1000)).max(40).default([]),
         current: z.string().max(4000).default(""),
       }), req.body)
-      budget(u.id)
+      await budget(u.id)
       const system = `You write feedback on student work for ${BRAND}. Write as the grader, addressed to the learner by first name.
 Structure: one line on what went well, then 2-3 specific improvements tied to the rubric, then one encouraging next step. Be specific to the work, kind and direct. Plain text, under 140 words, no headings.`
       const prompt = [
@@ -110,7 +113,7 @@ Structure: one line on what went well, then 2-3 specific improvements tied to th
         thread: z.array(z.object({ from: z.enum(["learner", "agent"]), name: z.string().max(120).default(""), text: z.string().max(6000) })).min(1).max(40),
         current: z.string().max(4000).default(""),
       }), req.body)
-      budget(u.id)
+      await budget(u.id)
       const system = `You draft replies for the support team of ${BRAND}. Write the agent's next reply to the learner: warm, clear, specific steps, no promises about refunds, grades or dates the agent hasn't confirmed. Sign off as "${u.full_name || "The support team"}". Plain text, under 160 words.`
       const prompt = `Ticket: ${b.subject}${b.category ? ` (${b.category})` : ""}\n\nThread, oldest first:\n${b.thread.map((m) => `${m.from === "learner" ? "Learner" : "Agent"}${m.name ? ` (${m.name})` : ""}: ${m.text}`).join("\n\n")}${b.current ? `\n\nThe agent's draft so far (improve it, keep its facts):\n${b.current}` : ""}`
       return { reply: await ai.generate({ system, prompt, temperature: 0.5, maxOutputTokens: 500 }) }
@@ -121,7 +124,7 @@ Structure: one line on what went well, then 2-3 specific improvements tied to th
       const u = me(req)
       if (!isAdmin(u)) throw forbidden()
       const b = parse(z.object({ title: z.string().trim().min(2).max(200), category: z.string().max(80).default(""), level: z.string().max(40).default(""), notes: z.string().max(4000).default("") }), req.body)
-      budget(u.id)
+      await budget(u.id)
       const system = `You write course catalog copy for ${BRAND}. Write a 2-3 sentence description (45-70 words): what learners build or can do by the end, who it's for, and the hands-on format. Confident and concrete, no hype words like "unlock" or "journey", no emojis. Plain text only.`
       const prompt = `Title: ${b.title}\nCategory: ${b.category}\nLevel: ${b.level}${b.notes ? `\nNotes from the admin:\n${b.notes}` : ""}`
       return { description: await ai.generate({ system, prompt, temperature: 0.7, maxOutputTokens: 300 }) }
@@ -134,7 +137,7 @@ Structure: one line on what went well, then 2-3 specific improvements tied to th
       const b = parse(z.object({ direction: z.string().trim().max(300).default("") }), req.body ?? {})
       const [course] = await db.select().from(courses).where(eq(courses.id, req.params.id))
       if (!course) throw notFound("Course not found.")
-      coverBudget(u.id)
+      await coverBudget(u.id)
       const system = `You are a senior visual designer. You make cover artwork for online courses as standalone SVG files.`
       const prompt = `Design premium abstract cover artwork for this online course.
 Course: "${course.title}" (category: ${course.category}, level: ${course.level}).

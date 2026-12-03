@@ -55,6 +55,9 @@ test("slides: a PDF is stored and streamed back; a non-PDF is refused", async ()
   assert.equal(file.statusCode, 200)
   assert.equal(file.headers["content-type"], "application/pdf")
   assert.ok(file.rawPayload.equals(pdf))
+  assert.match(String(file.headers["cache-control"]), /private, max-age=/)
+  const again = await h.app.inject({ method: "GET", url: `/api/lessons/${id}/file`, headers: { authorization: `Bearer ${student.token}`, "if-none-match": String(file.headers.etag) } })
+  assert.equal(again.statusCode, 304, "an unchanged file isn't sent again")
 })
 
 test("code: students get the statement and starter but never the solution, and their submissions are scored", async () => {

@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto"
 import { and, desc, eq, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import type { AppContext } from "../context.js"
 import type { Tx } from "../db/client.js"
 import { notification_outbox, notifications, profiles, users } from "../db/schema.js"
 import { authenticate, me } from "../http.js"
-import { notify, type DeliveryOptions } from "../modules/student/notify.js"
+import type { DeliveryOptions } from "../modules/student/notify.js"
 import { offeringScope } from "../assessments/access.js"
 import { publishRealtime } from "./realtime.js"
 import { fmtLocal } from "../lib/time.js"
@@ -62,33 +63,47 @@ export async function outboxSweep(ctx:AppContext,options:{limit?:number;beforeDe
   }
   return count
 }
+/** One outbox row per confirmed learner, in one statement: the same rows notify() writes (key, guard, preference). */
 export async function notifyCohort(tx:Tx,batch:string,title:string,message:string,options:DeliveryOptions={}) {
-  const rows=await tx.execute(sql`select distinct br.student_id from lms.batch_registrations br where br.batch_id=${batch} and br.state='confirmed'`)
-  for(const row of rows.rows)await notify(tx,String(row.student_id),"class",title,message,"schedule","classes",{...options,guard:{batch,...options.guard}})
+  await tx.execute(sql`insert into lms.notification_outbox (event_key,recipient_id,kind,title,message,link,preference,available_at,guard)
+    select ${options.key??randomUUID()}::text||':'||r.student_id,r.student_id,'class',${title}::text,${message}::text,${options.link??"schedule"}::text,'classes',
+      coalesce(${options.availableAt??null}::timestamptz,now()),${JSON.stringify({batch,...options.guard})}::jsonb
+    from (select distinct student_id from lms.batch_registrations where batch_id=${batch} and state='confirmed') r
+    on conflict (event_key) do nothing`)
 }
 /** Polling also covers learners admitted after a release. Deterministic keys make repeated/overlapping sweeps harmless. */
 export async function enqueueReminders(ctx:AppContext) {
   await ctx.db.transaction(async tx=>{
     const sessions=await tx.execute(sql`select id,batch_id,title,starts_at,timezone from lms.live_sessions where status='Scheduled' and starts_at>now() and starts_at<=now()+${ctx.config.SESSION_REMINDER_MINUTES}*interval '1 minute'`)
     for(const s of sessions.rows){const starts=new Date(s.starts_at as string).toISOString();await notifyCohort(tx,String(s.batch_id),"Class starting soon",`${s.title} starts at ${fmtLocal(new Date(starts),String(s.timezone||ctx.config.CAMPUS_TZ))} (${String(s.timezone||ctx.config.CAMPUS_TZ)}). Open your schedule to join.`,{key:`session-reminder:${s.id}:${starts}`,guard:{session:s.id,starts}})}
-    // Only pairs still owed a notice: the release not yet enqueued, or a due date inside the reminder window.
-    const rows=await tx.execute(sql`select * from (select distinct ao.id,ao.title,ao.quiz_id,g.student_id,
+    // Learner and assessment pairs still owed a notice. Inserted set-wise with the keys and guards notify() would write;
+    // `iso` matches Date.toISOString() and the due text matches fmtLocal(), so rows from older releases still deduplicate.
+    const owed=sql`(select * from (select distinct ao.id,ao.title,ao.quiz_id,g.student_id,
       case when ao.days_after_enrollment is null then ao.due_at else least(ao.due_at,(select min(starts_at) from lms.entitlement_grants where student_id=g.student_id and offer_id=ao.offer_id and batch_id is null)+ao.days_after_enrollment*interval '1 day') end as due
       from lms.assessment_offerings ao join lms.entitlement_grants g on g.course_id=ao.course_id
       where ao.status='Published' and ao.context<>'legacy' and (ao.available_from is null or ao.available_from<=now())
       and g.revoked_at is null and g.starts_at<=now() and (g.expires_at is null or g.expires_at>now())
-      and ((ao.context='self_paced' and g.offer_id=ao.offer_id and g.batch_id is null) or (ao.context='batch' and g.batch_id=ao.batch_id and exists(select 1 from lms.batch_registrations br where br.batch_id=ao.batch_id and br.student_id=g.student_id and br.state='confirmed')))) x
-      where (x.due is null or x.due>now()) and (x.due<=now()+${ctx.config.ASSESSMENT_DUE_REMINDER_HOURS}*interval '1 hour'
-        or not exists(select 1 from lms.notification_outbox o where o.event_key='assessment-release:'||x.id||':'||x.student_id))`)
-    for(const a of rows.rows){const due=a.due?new Date(a.due as string):null;if(due&&due<=new Date())continue
-      const link=a.quiz_id?"quizzes":"assessments",guard={assessment:a.id,...(due?{due:due.toISOString()}:{})}
-      await notify(tx,String(a.student_id),"assessment","Assessment released",`${a.title} is ready in your learning workspace.`,link,"assessments",{key:`assessment-release:${a.id}`,guard})
-      if(due&&due.getTime()-Date.now()<=ctx.config.ASSESSMENT_DUE_REMINDER_HOURS*3600000)await notify(tx,String(a.student_id),"assessment","Assessment due soon",`${a.title} is due ${fmtLocal(due,ctx.config.CAMPUS_TZ)}.`,link,"assessments",{key:`assessment-due:${a.id}:${due.toISOString()}`,guard})
-    }
-    const ready=await tx.execute(sql`select b.id,b.name,coalesce(b.minimum_paid_registrations,ceil(b.max_seats*0.6)) as minimum from lms.cohort_batches b
-      where b.lifecycle in ('Recruiting','Ready','Scheduled') and (select count(*) from lms.batch_registrations r where r.batch_id=b.id and r.state='confirmed' and r.paid_at is not null)>=coalesce(b.minimum_paid_registrations,ceil(b.max_seats*0.6))`)
-    for(const b of ready.rows){const staff=await tx.execute(sql`select id from lms.users where disabled_at is null and (role in ('Admin','Super Admin') or id in(select teacher_id from lms.batch_teachers where batch_id=${b.id}))`)
-      for(const u of staff.rows)await notify(tx,String(u.id),"system","Registration target reached",`${b.name} has reached its target of ${b.minimum} paid registrations. Review its teachers and schedule before starting.`,"batches",undefined,{key:`threshold:${b.id}:${b.minimum}`})}
+      and ((ao.context='self_paced' and g.offer_id=ao.offer_id and g.batch_id is null) or (ao.context='batch' and g.batch_id=ao.batch_id and exists(select 1 from lms.batch_registrations br where br.batch_id=ao.batch_id and br.student_id=g.student_id and br.state='confirmed')))) p
+      where p.due is null or p.due>now()) x`
+    const iso=sql`to_char(x.due at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
+    const link=sql`case when x.quiz_id is null then 'assessments' else 'quizzes' end`
+    const guard=sql`jsonb_strip_nulls(jsonb_build_object('assessment',x.id,'due',${iso}))`
+    await tx.execute(sql`insert into lms.notification_outbox (event_key,recipient_id,kind,title,message,link,preference,guard)
+      select 'assessment-release:'||x.id||':'||x.student_id,x.student_id,'assessment','Assessment released',x.title||' is ready in your learning workspace.',${link},'assessments',${guard}
+      from ${owed} where not exists(select 1 from lms.notification_outbox o where o.event_key='assessment-release:'||x.id||':'||x.student_id)
+      on conflict (event_key) do nothing`)
+    await tx.execute(sql`insert into lms.notification_outbox (event_key,recipient_id,kind,title,message,link,preference,guard)
+      select 'assessment-due:'||x.id||':'||${iso}||':'||x.student_id,x.student_id,'assessment','Assessment due soon',
+        x.title||' is due '||to_char(x.due at time zone ${ctx.config.CAMPUS_TZ}::text,'Mon FMDD, FMHH12:MI AM')||'.',${link},'assessments',${guard}
+      from ${owed} where x.due<=now()+${ctx.config.ASSESSMENT_DUE_REMINDER_HOURS}*interval '1 hour'
+      on conflict (event_key) do nothing`)
+    await tx.execute(sql`insert into lms.notification_outbox (event_key,recipient_id,kind,title,message,link)
+      select 'threshold:'||b.id||':'||b.minimum||':'||u.id,u.id,'system','Registration target reached',
+        b.name||' has reached its target of '||b.minimum||' paid registrations. Review its teachers and schedule before starting.','batches'
+      from (select b.id,b.name,coalesce(b.minimum_paid_registrations,ceil(b.max_seats*0.6)) as minimum from lms.cohort_batches b
+        where b.lifecycle in ('Recruiting','Ready','Scheduled') and (select count(*) from lms.batch_registrations r where r.batch_id=b.id and r.state='confirmed' and r.paid_at is not null)>=coalesce(b.minimum_paid_registrations,ceil(b.max_seats*0.6))) b
+      join lms.users u on u.disabled_at is null and (u.role in ('Admin','Super Admin') or u.id in(select teacher_id from lms.batch_teachers where batch_id=b.id))
+      on conflict (event_key) do nothing`)
   })
 }
 export async function notificationRoutes(app:FastifyInstance,ctx:AppContext){

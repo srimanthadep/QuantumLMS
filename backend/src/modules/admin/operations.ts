@@ -13,7 +13,7 @@ import {
   users,
 } from "../../db/schema.js"
 import { AppError, badRequest, notFound } from "../../errors.js"
-import { me, parse } from "../../http.js"
+import { contains, me, pageQuery, parse } from "../../http.js"
 import { addDays, localDay } from "../../lib/time.js"
 import { addStudentsToBatchTx, findOrCreateStudentInTx } from "./batches.js"
 
@@ -90,20 +90,53 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
     return { ok: true, disabled: id }
   })
 
-  // 4. List all students with enrolled courses & attendance
-  app.get("/students", async () => {
-    const students = (
-      await db.execute(sql`
+  // 4. Students, one page at a time, with their course access and batches
+  const hasAccess = sql`exists(select 1 from lms.entitlement_grants g where g.student_id=u.id and g.revoked_at is null and g.starts_at<=now() and (g.expires_at is null or g.expires_at>now()))`
+  const inBatch = sql`exists(select 1 from lms.batch_registrations r where r.student_id=u.id and r.state in ('confirmed','paused'))`
+  app.get("/students", async (req) => {
+    const p = parse(pageQuery.extend({
+      status: z.enum(["Active", "Disabled"]).optional(),
+      enrollment: z.enum(["access", "no-access", "batch", "no-batch"]).optional(),
+      sort: z.enum(["name-asc", "name-desc", "newest", "oldest"]).default("name-asc"),
+    }), req.query)
+    const where = [sql`u.role='Student'`]
+    if (p.q) where.push(sql`(u.full_name ilike ${contains(p.q)} or u.email ilike ${contains(p.q)})`)
+    if (p.status) where.push(p.status === "Active" ? sql`u.disabled_at is null` : sql`u.disabled_at is not null`)
+    if (p.enrollment) where.push({ access: hasAccess, "no-access": sql`not ${hasAccess}`, batch: inBatch, "no-batch": sql`not ${inBatch}` }[p.enrollment])
+    const filter = sql.join(where, sql` and `)
+    const order = { "name-asc": sql`u.full_name asc`, "name-desc": sql`u.full_name desc`, newest: sql`u.created_at desc`, oldest: sql`u.created_at asc` }[p.sort]
+    const [page, count] = await Promise.all([
+      db.execute(sql`
         select u.id,u.full_name as name,u.email,u.avatar_url,u.created_at,
           case when u.disabled_at is null then 'Active' else 'Paused' end as status,
           (select string_agg(distinct c.title,', ' order by c.title) from lms.entitlement_grants g join lms.courses c on c.id=g.course_id where g.student_id=u.id and g.revoked_at is null and g.starts_at<=now() and (g.expires_at is null or g.expires_at>now())) as course_title,
           (select string_agg(distinct b.name,', ' order by b.name) from lms.batch_registrations r join lms.cohort_batches b on b.id=r.batch_id where r.student_id=u.id and r.state in ('confirmed','paused')) as batch_name,
           (select count(*)::int from lms.session_attendance where student_id=u.id) as join_clicks
-        from lms.users u where u.role='Student' order by u.full_name
-      `)
-    ).rows
+        from lms.users u where ${filter} order by ${order}, u.id limit ${p.limit} offset ${p.offset}
+      `),
+      db.execute(sql`select count(*)::int as total from lms.users u where ${filter}`),
+    ])
+    return { students: page.rows, total: Number(count.rows[0].total) }
+  })
 
-    return { students }
+  // Counts over every student for the dashboard and the directory header. `growth`: totals at the end of each of the last 8 weeks.
+  app.get("/students/summary", async () => {
+    const endOfToday = new Date(); endOfToday.setUTCHours(24, 0, 0, 0)
+    const cutoffs = Array.from({ length: 8 }, (_, i) => new Date(endOfToday.getTime() - (7 - i) * 7 * 86_400_000))
+    const [row] = (await db.execute(sql`
+      select count(*)::int as total,
+        count(*) filter (where s.disabled)::int as disabled,
+        count(*) filter (where s.access)::int as with_access,
+        count(*) filter (where s.placed)::int as in_batch,
+        count(*) filter (where not s.disabled and s.placed)::int as active_in_batch,
+        count(*) filter (where not s.disabled and not s.placed and s.access)::int as access_only,
+        count(*) filter (where not s.disabled and not s.placed and not s.access)::int as no_access,
+        count(*) filter (where not s.disabled and not s.access)::int as active_without_access,
+        count(*) filter (where s.created_at >= now() - interval '30 days')::int as joined_30d,
+        array[${sql.join(cutoffs.map((c) => sql`count(*) filter (where s.created_at < ${c.toISOString()}::timestamptz)::int`), sql`,`)}] as growth
+      from (select u.disabled_at is not null as disabled, u.created_at, ${hasAccess} as access, ${inBatch} as placed from lms.users u where u.role='Student') s
+    `)).rows
+    return { summary: row }
   })
 
   // Account edits do not silently transfer a learner or alter course completion.

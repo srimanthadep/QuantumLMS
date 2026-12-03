@@ -61,6 +61,11 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().min(10).optional(),
   /** Comma-separated models to try in order (defaults suit the free tier). */
   GEMINI_MODELS: z.string().optional(),
+  /** AI requests allowed per UTC day: for the whole school, and for each user. Counted in the database. */
+  AI_DAILY_REQUESTS: z.coerce.number().int().min(1).default(2000),
+  AI_USER_DAILY_REQUESTS: z.coerce.number().int().min(1).default(100),
+  /** How often expired uploads, superseded video files and old AI counters are deleted. 0 turns it off. */
+  CLEANUP_SWEEP_SECONDS: z.coerce.number().int().min(0).default(3600),
   /** QuantumLive: the self-hosted LiveKit server browsers connect to (ws:// locally, wss:// in production). */
   LIVEKIT_URL: z.string().regex(/^wss?:\/\//, "LIVEKIT_URL must start with ws:// or wss://").optional(),
   LIVEKIT_API_KEY: z.string().min(3).optional(),

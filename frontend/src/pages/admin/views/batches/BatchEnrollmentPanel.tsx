@@ -18,7 +18,7 @@ interface BatchEnrollmentPanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   batch: AdminBatch
-  available: BatchAvailableStudent[]
+  fetchCandidates: ReturnType<typeof useAdminStore>["fetchBatchCandidates"]
   addStudents: ReturnType<typeof useAdminStore>["addStudentsToBatch"]
   onAdded: () => Promise<void>
   onBusyChange: (busy: boolean) => void
@@ -29,7 +29,7 @@ const MAX_SELECTION = 200
 type Mode = "existing" | "new"
 
 /** Side sheet for adding learners: pick from the directory or create one, then choose roster or waitlist. */
-export default function BatchEnrollmentPanel({ open, onOpenChange, batch, available, addStudents, onAdded, onBusyChange, onToast }: BatchEnrollmentPanelProps) {
+export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchCandidates, addStudents, onAdded, onBusyChange, onToast }: BatchEnrollmentPanelProps) {
   const [mode, setMode] = useState<Mode>("existing")
   const [search, setSearch] = useState("")
   const deferredSearch = useDeferredValue(search)
@@ -53,13 +53,23 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, availa
     setName("")
     setEmail("")
     setProgram("")
+    setResults(null)
     setError(null)
   }, [open])
 
-  const visible = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase()
-    return available.filter((s) => !q || [s.name, s.email, s.rollNumber].some((v) => v.toLowerCase().includes(q)))
-  }, [available, deferredSearch])
+  // Students not in the batch, searched on the server; only the first page of matches is listed.
+  const [results, setResults] = useState<{ students: BatchAvailableStudent[]; total: number } | null>(null)
+  const query = deferredSearch.trim().slice(0, 200)
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    fetchCandidates(batch.id, query)
+      .then((r) => { if (active) setResults(r) })
+      .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Could not load students.") })
+    return () => { active = false }
+  }, [open, batch.id, query, fetchCandidates])
+  const visible = results?.students ?? []
+  const total = results?.total ?? 0
   const selected = useMemo(() => new Set(selectedIds), [selectedIds])
   const visibleSelected = visible.filter((s) => selected.has(s.id)).length
   const allVisibleSelected = visible.length > 0 && visibleSelected === visible.length
@@ -160,8 +170,9 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, availa
                         disabled={!visible.length}
                         onCheckedChange={toggleResults}
                       />
-                      {visible.length} {visible.length === 1 ? "student" : "students"}
-                      {search.trim() ? " found" : " available"}
+                      {total} {total === 1 ? "student" : "students"}
+                      {query ? " found" : " available"}
+                      {total > visible.length && ` · first ${visible.length} shown, search to narrow`}
                     </label>
                     {selectedIds.length > 0 && (
                       <button type="button" onClick={() => setSelectedIds([])} className="flex items-center gap-1 rounded text-muted-foreground hover:text-foreground">
@@ -205,12 +216,12 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, availa
                 ) : (
                   <div className="px-6 py-10 text-center">
                     <Users className="mx-auto mb-2 h-6 w-6 text-subtle-foreground" aria-hidden="true" />
-                    <p className="text-sm font-medium text-foreground">{available.length ? "No students match" : "Everyone is already placed"}</p>
+                    <p className="text-sm font-medium text-foreground">{query ? "No students match" : "Everyone is already placed"}</p>
                     <p className="mx-auto mt-1 max-w-xs text-caption text-muted-foreground">
-                      {available.length ? "Try another name, email or ID." : "Create a new learner to grow this cohort."}
+                      {query ? "Try another name, email or ID." : "Create a new learner to grow this cohort."}
                     </p>
-                    <Button type="button" variant="link" size="sm" className="mt-2" onClick={() => (available.length ? setSearch("") : setMode("new"))}>
-                      {available.length ? "Clear search" : "Add a new learner"}
+                    <Button type="button" variant="link" size="sm" className="mt-2" onClick={() => (query ? setSearch("") : setMode("new"))}>
+                      {query ? "Clear search" : "Add a new learner"}
                     </Button>
                   </div>
                 )}

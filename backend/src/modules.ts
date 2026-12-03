@@ -19,6 +19,7 @@ import { supportModule } from "./modules/support/index.js"
 import { teacherModule } from "./modules/teacher/index.js"
 import { superAdminModule } from "./modules/super-admin/index.js"
 import { startQuizSweep } from "./modules/student/quizzes.js"
+import { startCleanupSweep } from "./storage/cleanup.js"
 
 /** Route modules registered by the server (and by tests through buildApp). */
 export const modules: ((app: FastifyInstance, ctx: AppContext) => Promise<void>)[] = [
@@ -40,7 +41,7 @@ export const modules: ((app: FastifyInstance, ctx: AppContext) => Promise<void>)
 
 /** Background jobs. Returns a function that stops them. */
 export function startJobs(ctx: AppContext, log: FastifyBaseLogger): () => void {
-  const stops = [startQuizSweep(ctx, log), startPaymentSweep(ctx, log)]
+  const stops = [startQuizSweep(ctx, log), startPaymentSweep(ctx, log), startCleanupSweep(ctx, log)]
   if (ctx.config.SCHEDULE_SWEEP_SECONDS) {
     let running = false
     const timer = setInterval(async () => {

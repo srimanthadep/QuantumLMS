@@ -54,6 +54,7 @@ export default function EnrollmentDialog({ target, onClose, onEnrolled }: { targ
     const checkout = await api.post<{ order: Tables<"orders">; key: string }>("/student/checkout", { offer_id: offer.id, ...(isBatch ? { batch_id: batchId } : {}), idempotency_key: keys.current.get(key) })
     setOrder(checkout.order)
     if (checkout.order.status === "paid") { await accept(checkout.order); return }
+    if (checkout.order.status === "failed") { keys.current.delete(key); throw new Error(checkout.order.error ?? "The payment provider couldn't start this checkout. Try again.") }
     if (!checkout.order.provider_order_id) { setMessage("Your checkout is being confirmed by the payment provider. Please check its status shortly."); return }
     if (new Date(checkout.order.expires_at).getTime() <= Date.now()) { keys.current.delete(key); throw new Error("Your reservation expired. Start a new checkout to check availability.") }
     if (checkout.order.status !== "pending") { await accept(checkout.order); return }

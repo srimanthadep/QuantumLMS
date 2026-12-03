@@ -17,7 +17,7 @@ import {
   users,
 } from "../../db/schema.js"
 import { badRequest, conflict, notFound } from "../../errors.js"
-import { parse } from "../../http.js"
+import { contains, pageQuery, parse } from "../../http.js"
 import { localInstant, timezoneSchema } from "../../live/calendar.js"
 import { localDay } from "../../lib/time.js"
 
@@ -683,13 +683,12 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
     return { ok: true, deleted: deleted.id }
   })
 
-  // 7. View students inside a batch + available directory students to add
+  // 7. View students inside a batch
   app.get<{ Params: { id: string } }>("/batches/:id/students", async (req) => {
     const batch = await getBatchDto(db, req.params.id)
     if (!batch) throw notFound("Batch not found.")
 
-    const [rosterRes, availableRes] = await Promise.all([
-      db.execute(sql`
+    const rosterRes = await db.execute(sql`
         select
           u.id,
           u.full_name as name,
@@ -718,31 +717,29 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         order by
           case when bs.status = 'Waitlisted' then 1 else 0 end asc,
           u.full_name asc
-      `),
-      db.execute(sql`
-        select
-          u.id,
-          u.full_name as name,
-          u.email,
-          u.avatar_url,
-          coalesce(p.roll_number, '') as roll_number,
-          coalesce(p.batch, '') as current_batch
-        from lms.users u
-        left join lms.profiles p on p.id = u.id
-        where u.role = 'Student'
-          and not exists (
-            select 1 from lms.batch_students bs
-            where bs.batch_id = ${batch.id} and bs.student_id = u.id
-          )
-        order by u.full_name asc
-      `),
-    ])
+      `)
 
-    return {
-      batch,
-      students: rosterRes.rows,
-      available_students: availableRes.rows,
-    }
+    return { batch, students: rosterRes.rows }
+  })
+
+  // 7b. Students not in this batch yet, for the "add learners" picker: one searchable page at a time
+  app.get<{ Params: { id: string } }>("/batches/:id/candidates", async (req) => {
+    const p = parse(pageQuery, req.query)
+    const [batch] = await db.select({ id: cohort_batches.id }).from(cohort_batches).where(eq(cohort_batches.id, req.params.id))
+    if (!batch) throw notFound("Batch not found.")
+    const filter = sql`u.role = 'Student'
+      and not exists (select 1 from lms.batch_students bs where bs.batch_id = ${batch.id} and bs.student_id = u.id)
+      ${p.q ? sql`and (u.full_name ilike ${contains(p.q)} or u.email ilike ${contains(p.q)} or p.roll_number ilike ${contains(p.q)})` : sql``}`
+    const [page, count] = await Promise.all([
+      db.execute(sql`
+        select u.id, u.full_name as name, u.email, u.avatar_url, coalesce(p.roll_number, '') as roll_number, coalesce(p.batch, '') as current_batch
+        from lms.users u left join lms.profiles p on p.id = u.id
+        where ${filter}
+        order by u.full_name asc, u.id limit ${p.limit} offset ${p.offset}
+      `),
+      db.execute(sql`select count(*)::int as total from lms.users u left join lms.profiles p on p.id = u.id where ${filter}`),
+    ])
+    return { students: page.rows, total: Number(count.rows[0].total) }
   })
 
   // 8. Add existing student(s) OR create-and-enrol a new student into a batch
