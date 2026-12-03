@@ -199,37 +199,34 @@ export default function CalendarBoard({ state, now, events, categories, renderDe
   return (
     <section aria-label="Calendar">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground" aria-live="polite">
+        <h2 className="mr-1 text-xl font-semibold tracking-tight text-foreground" aria-live="polite">
           {label}
         </h2>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
-          <div className="flex h-10 flex-1 items-center justify-between rounded-xl border border-border bg-surface px-1 shadow-2xs sm:flex-none">
-            <button type="button" aria-label="Previous month" onClick={() => step(-1)} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground">
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCursor(new Date(now.getFullYear(), now.getMonth(), 1))}
-              disabled={isThisMonth}
-              title={isThisMonth ? undefined : "Back to this month"}
-              className="min-w-[8.5rem] rounded-lg px-2 text-center text-sm font-medium text-foreground transition-colors enabled:hover:bg-surface-2 sm:min-w-[11rem]"
-            >
-              {label}
-            </button>
-            <button type="button" aria-label="Next month" onClick={() => step(1)} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground">
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          {onNewEvent && (
-            <Button className="h-10 rounded-xl" leftIcon={<Plus aria-hidden="true" />} onClick={onNewEvent}>
-              {newEventLabel}
-            </Button>
-          )}
+        <div className="flex h-9 items-center gap-0.5 rounded-xl border border-border bg-surface p-0.5 shadow-2xs">
+          <button type="button" aria-label="Previous month" onClick={() => step(-1)} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground">
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCursor(new Date(now.getFullYear(), now.getMonth(), 1))}
+            disabled={isThisMonth}
+            className="rounded-lg px-2.5 text-sm font-medium text-foreground transition-colors enabled:hover:bg-surface-2 disabled:text-muted-foreground"
+          >
+            Today
+          </button>
+          <button type="button" aria-label="Next month" onClick={() => step(1)} className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground">
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
+        {onNewEvent && (
+          <Button className="ml-auto h-9 rounded-xl" leftIcon={<Plus aria-hidden="true" />} onClick={onNewEvent}>
+            {newEventLabel}
+          </Button>
+        )}
       </div>
 
       {categories.length > 1 && (
-        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Show event types">
+        <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Show event types">
           {categories.map((c) => {
             const on = !hidden.has(c)
             return (
