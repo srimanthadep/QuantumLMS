@@ -56,7 +56,7 @@ export function createLocalStorage(opts: { dir: string; secret: string; basePath
       }
     },
     async remove(keys) {
-      await Promise.all(keys.map((k) => rm(fileFor(k), { force: true })))
+      await Promise.all(keys.flatMap((k) => [rm(fileFor(k), { force: true }), rm(fileFor(k) + ".content-type", { force: true })]))
     },
     async list(prefix) {
       const dir = fileFor(prefix.replace(/\/+$/, "") + "/x").replace(/[\\/]x$/, "")

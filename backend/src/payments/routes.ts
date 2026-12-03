@@ -1,10 +1,10 @@
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../context.js"
 import { course_offers, courses, orders, payments, refunds, users } from "../db/schema.js"
 import { conflict, notFound, unauthorized } from "../errors.js"
-import { authenticate, me, parse } from "../http.js"
+import { authenticate, contains, me, pageQuery, parse } from "../http.js"
 import { receiveWebhook, reconcileOrder } from "./jobs.js"
 import { checkout, provider, reconcilePayment, requestOrderRefund, validSignature } from "./service.js"
 
@@ -77,14 +77,34 @@ function byOrder<T extends { order_id: string }>(rows: T[]): Map<string, T[]> {
 }
 
 export async function paymentAdminRoutes(app: FastifyInstance, ctx: AppContext) {
-  app.get("/orders", async () => {
-    const rows = await ctx.db.select({ order: orders, student_name: users.full_name, student_email: users.email }).from(orders).innerJoin(users, eq(users.id, orders.student_id)).orderBy(desc(orders.created_at))
-    const paymentRows = await ctx.db.select().from(payments)
-    const refundRows = await ctx.db.select().from(refunds)
-    const captured = paymentRows.filter(p => p.captured_at)
-    const paymentsBy = byOrder(paymentRows), refundsBy = byOrder(refundRows)
-    const gross = captured.reduce((sum, p) => sum + p.amount, 0), returned = captured.reduce((sum, p) => sum + p.refunded_amount, 0)
-    return { configured: Boolean(ctx.payments), test_mode: true, revenue: { currency: "INR", gross, refunded: returned, net: gross - returned, captured_payments: captured.length },
+  // One page of orders (newest first, searchable) with totals over the whole ledger.
+  app.get("/orders", async req => {
+    const p = parse(pageQuery, req.query)
+    const match = p.q ? sql`(${users.full_name} ilike ${contains(p.q)} or ${users.email} ilike ${contains(p.q)} or ${orders.offer_title} ilike ${contains(p.q)} or ${orders.status} ilike ${contains(p.q)} or ${orders.id} = ${p.q})` : undefined
+    const [rows, [{ total }], [totals], monthly, recent, [{ refund_pending }]] = await Promise.all([
+      ctx.db.select({ order: orders, student_name: users.full_name, student_email: users.email }).from(orders).innerJoin(users, eq(users.id, orders.student_id))
+        .where(match).orderBy(desc(orders.created_at), desc(orders.id)).limit(p.limit).offset(p.offset),
+      ctx.db.select({ total: sql<number>`count(*)::int` }).from(orders).innerJoin(users, eq(users.id, orders.student_id)).where(match),
+      ctx.db.select({ gross: sql<number>`coalesce(sum(${payments.amount}),0)::bigint`, refunded: sql<number>`coalesce(sum(${payments.refunded_amount}),0)::bigint`, count: sql<number>`count(*)::int`,
+        last30: sql<number>`coalesce(sum(${payments.amount}) filter (where ${payments.captured_at} >= now()-interval '30 days'),0)::bigint`,
+        prior30: sql<number>`coalesce(sum(${payments.amount}) filter (where ${payments.captured_at} >= now()-interval '60 days' and ${payments.captured_at} < now()-interval '30 days'),0)::bigint` })
+        .from(payments).where(sql`${payments.captured_at} is not null`),
+      ctx.db.execute(sql`select to_char(date_trunc('month', captured_at at time zone ${ctx.config.CAMPUS_TZ}),'YYYY-MM') as month, sum(amount)::bigint as amount, count(*)::int as count
+        from lms.payments where captured_at >= now()-interval '25 months' group by 1 order by 1`),
+      ctx.db.select({ payment: payments, order_id: orders.id, status: orders.status, offer_title: orders.offer_title, student_name: users.full_name, student_email: users.email })
+        .from(payments).innerJoin(orders, eq(orders.id, payments.order_id)).innerJoin(users, eq(users.id, orders.student_id))
+        .where(sql`${payments.captured_at} is not null`).orderBy(desc(payments.captured_at)).limit(5),
+      ctx.db.select({ refund_pending: sql<number>`count(*)::int` }).from(orders).where(eq(orders.status, "refund_pending")),
+    ])
+    const ids = rows.map(r => r.order.id)
+    const paymentsBy = byOrder(ids.length ? await ctx.db.select().from(payments).where(inArray(payments.order_id, ids)) : [])
+    const refundsBy = byOrder(ids.length ? await ctx.db.select().from(refunds).where(inArray(refunds.order_id, ids)) : [])
+    const gross = Number(totals.gross), returned = Number(totals.refunded)
+    return { configured: Boolean(ctx.payments), test_mode: true, total,
+      revenue: { currency: "INR", gross, refunded: returned, net: gross - returned, captured_payments: totals.count, refund_pending,
+        last30: Number(totals.last30), prior30: Number(totals.prior30),
+        monthly: monthly.rows.map(m => ({ month: String(m.month), amount: Number(m.amount), count: Number(m.count) })),
+        recent: recent.map(r => ({ ...r.payment, order_id: r.order_id, order_status: r.status, offer_title: r.offer_title, student_name: r.student_name, student_email: r.student_email })) },
       orders: rows.map(({ order, ...student }) => ({ ...order, ...student, payments: paymentsBy.get(order.id) ?? [], refunds: refundsBy.get(order.id) ?? [] })) }
   })
   app.post<{ Params: { id: string } }>("/orders/:id/refund", async req => {

@@ -78,10 +78,28 @@ export async function checkout(ctx: AppContext, student: string, input: { offer_
   // Only the transaction which created the local order may call createOrder. An uncertain response is reconciled by receipt, never blindly retried.
   if (result.created) {
     try { await bindProviderOrder(ctx, result.row, await gateway.createOrder({ receipt: result.row.id, amount: result.row.amount, currency: result.row.currency })) }
-    catch { await ctx.db.update(orders).set({ error: "Provider confirmation is pending. Your checkout will be reconciled.", updated_at: new Date() }).where(eq(orders.id, result.row.id)) }
+    catch {
+      // The create may still have reached the provider. One lookup by receipt: bind what exists, or, when nothing does,
+      // fail the order and free its seat so the learner can start again at once. Anything unclear is left to the sweep.
+      const found = await gateway.findOrders(result.row.id).catch(() => null)
+      if (found?.length === 0) await failCheckout(ctx, result.row.id)
+      else {
+        try { if (found?.length !== 1) throw new Error("Unresolved provider order"); await bindProviderOrder(ctx, result.row, found[0]) }
+        catch { await ctx.db.update(orders).set({ error: "Provider confirmation is pending. Your checkout will be reconciled.", updated_at: new Date() }).where(eq(orders.id, result.row.id)) }
+      }
+    }
   }
   const [row] = await ctx.db.select().from(orders).where(eq(orders.id, result.row.id))
   return { order: row, key: gateway.publicKey, test_mode: true }
+}
+
+/** A checkout the provider never received: nothing can be paid on it, so the order fails and its seat is released. */
+async function failCheckout(ctx: AppContext, orderId: string) {
+  await ctx.db.transaction(async tx => {
+    const [failed] = await tx.update(orders).set({ status: "failed", error: "The payment provider couldn't start this checkout. Try again.", updated_at: new Date() })
+      .where(and(eq(orders.id, orderId), eq(orders.status, "creating"), sql`${orders.provider_order_id} is null`)).returning({ id: orders.id })
+    if (failed) await tx.update(seat_reservations).set({ state: "released" }).where(and(eq(seat_reservations.order_id, orderId), eq(seat_reservations.state, "active")))
+  })
 }
 
 /**

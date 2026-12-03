@@ -52,7 +52,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { SegmentedControl } from "@/components/ui/tabs"
-import type { AdminStudent, useAdminStore } from "@/data/adminStore"
+import { mapApiStudent, type AdminStudent, type StudentSummary, type useAdminStore } from "@/data/adminStore"
+import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 interface StudentsViewProps {
@@ -73,13 +74,11 @@ interface Learner {
   batches: string[]
   disabled: boolean
   joinedAt: number | null
-  haystack: string
 }
 
 type PendingAction = { kind: "rename" | "disable"; learner: Learner }
 
 const PAGE_SIZE = 20
-const RECENT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 
 /** Placeholders the admin store writes when a learner has no course or batch. */
 const NO_COURSE_PLACEHOLDER = "No active access"
@@ -283,7 +282,7 @@ export default function StudentsView({
   onToast,
   onOpenManualEnrol,
 }: StudentsViewProps) {
-  const { students, courses, batches, updateStudent, deleteStudent } = store
+  const { courses, batches } = store
 
   const [search, setSearch] = useState("")
   const deferredSearch = useDeferredValue(search)
@@ -302,10 +301,48 @@ export default function StudentsView({
   const [actionError, setActionError] = useState("")
   const [busy, setBusy] = useState(false)
 
+  // The server filters, sorts and pages the directory; the header counts come from its summary of every learner.
+  const [rows, setRows] = useState<AdminStudent[]>([])
+  const [total, setTotal] = useState(0)
+  const [summary, setSummary] = useState<StudentSummary | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    api.get<{ summary: StudentSummary }>("/admin/students/summary", { bypassCache: true })
+      .then((r) => { if (active) setSummary(r.summary) })
+      .catch((err) => { if (active) onToast(err instanceof Error ? err.message : "Could not load learner counts.") })
+    return () => { active = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey])
+
+  useEffect(() => {
+    let active = true
+    const params = new URLSearchParams({ sort: sortBy, limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE) })
+    const q = deferredSearch.trim().slice(0, 200)
+    if (q) params.set("q", q)
+    if (accountFilter !== "All") params.set("status", accountFilter)
+    if (enrollmentFilter !== "all") params.set("enrollment", enrollmentFilter)
+    api.get<{ students: unknown[]; total: number }>(`/admin/students?${params}`, { bypassCache: true })
+      .then((r) => { if (active) { setRows(r.students.map(mapApiStudent)); setTotal(r.total) } })
+      .catch((err) => { if (active) onToast(err instanceof Error ? err.message : "Could not load learners.") })
+    return () => { active = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredSearch, accountFilter, enrollmentFilter, sortBy, page, reloadKey])
+
+  const updateStudent = async (id: string, patch: Partial<AdminStudent>) => {
+    await store.updateStudent(id, patch)
+    setReloadKey((k) => k + 1)
+  }
+  const deleteStudent = async (id: string) => {
+    await store.deleteStudent(id)
+    setReloadKey((k) => k + 1)
+  }
+
   const learners = useMemo<Learner[]>(() => {
     const knownCourses = new Set(courses.map((c) => c.title))
     const knownBatches = new Set(batches.map((b) => b.name))
-    return students.map((student) => {
+    return rows.map((student) => {
       const name = student.name?.trim() || "Unnamed learner"
       const courseList = splitJoined(
         student.courseTitle,
@@ -324,73 +361,38 @@ export default function StudentsView({
         batches: batchList,
         disabled: student.status === "Paused",
         joinedAt: parseJoined(student.enrolledAt),
-        haystack: [name, student.email, ...courseList, ...batchList]
-          .join(" ")
-          .toLowerCase(),
       }
     })
-  }, [students, courses, batches])
+  }, [rows, courses, batches])
 
   const metrics = useMemo(() => {
-    const recentFrom = Date.now() - RECENT_WINDOW_MS
-    const total = learners.length
-    const disabled = learners.filter((l) => l.disabled).length
-    const withAccess = learners.filter((l) => l.courses.length > 0).length
-    const inBatch = learners.filter((l) => l.batches.length > 0).length
+    const all = summary?.total ?? 0
+    const disabled = summary?.disabled ?? 0
+    const withAccess = summary?.with_access ?? 0
     return {
-      total,
+      total: all,
       disabled,
-      active: total - disabled,
+      active: all - disabled,
       withAccess,
-      accessShare: total > 0 ? Math.round((withAccess / total) * 100) : 0,
-      inBatch,
-      recent: learners.filter(
-        (l) => l.joinedAt !== null && l.joinedAt >= recentFrom,
-      ).length,
-      activeWithoutAccess: learners.filter(
-        (l) => !l.disabled && l.courses.length === 0,
-      ).length,
+      accessShare: all > 0 ? Math.round((withAccess / all) * 100) : 0,
+      inBatch: summary?.in_batch ?? 0,
+      recent: summary?.joined_30d ?? 0,
+      activeWithoutAccess: summary?.active_without_access ?? 0,
     }
-  }, [learners])
-
-  const filtered = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase()
-    const list = learners.filter((l) => {
-      if (q && !l.haystack.includes(q)) return false
-      if (accountFilter === "Active" && l.disabled) return false
-      if (accountFilter === "Disabled" && !l.disabled) return false
-      if (enrollmentFilter === "access") return l.courses.length > 0
-      if (enrollmentFilter === "no-access") return l.courses.length === 0
-      if (enrollmentFilter === "batch") return l.batches.length > 0
-      if (enrollmentFilter === "no-batch") return l.batches.length === 0
-      return true
-    })
-    const byName = (a: Learner, b: Learner) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
-    return [...list].sort((a, b) => {
-      if (sortBy === "name-asc") return byName(a, b)
-      if (sortBy === "name-desc") return byName(b, a)
-      // Learners without a join date stay at the end in both directions.
-      if (a.joinedAt === null || b.joinedAt === null) {
-        if (a.joinedAt === b.joinedAt) return byName(a, b)
-        return a.joinedAt === null ? 1 : -1
-      }
-      return (
-        (sortBy === "newest"
-          ? b.joinedAt - a.joinedAt
-          : a.joinedAt - b.joinedAt) || byName(a, b)
-      )
-    })
-  }, [learners, deferredSearch, accountFilter, enrollmentFilter, sortBy])
+  }, [summary])
 
   useEffect(() => {
     setPage(1)
   }, [deferredSearch, accountFilter, enrollmentFilter, sortBy])
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
   const pageStart = (currentPage - 1) * PAGE_SIZE
-  const pageRows = filtered.slice(pageStart, pageStart + PAGE_SIZE)
+  const pageRows = learners
+  // Disabling the last learner on the last page leaves that page empty; step back.
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount)
+  }, [page, pageCount])
 
   const hasFilters =
     Boolean(search.trim()) ||
@@ -598,7 +600,7 @@ export default function StudentsView({
                 ) : null
               }
               aria-label="Search students"
-              placeholder="Search name, email, course or batch…"
+              placeholder="Search name or email…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               wrapperClassName="sm:min-w-[16rem] sm:max-w-md sm:flex-1"
@@ -642,7 +644,7 @@ export default function StudentsView({
             >
               <span>
                 <span className="font-semibold tabular-nums text-foreground">
-                  {filtered.length}
+                  {total}
                 </span>{" "}
                 of {metrics.total}
               </span>
@@ -663,7 +665,7 @@ export default function StudentsView({
       </StaggerItem>
 
       <StaggerItem>
-        {filtered.length === 0 ? (
+        {total === 0 ? (
           <EmptyState
             icon={<GraduationCap aria-hidden="true" />}
             title={hasFilters ? "No matching learners" : "No learners yet"}
@@ -792,7 +794,7 @@ export default function StudentsView({
                     <span className="font-semibold tabular-nums text-foreground">
                       {pageStart + 1}–{pageStart + pageRows.length}
                     </span>{" "}
-                    of {filtered.length}
+                    of {total}
                   </p>
                   <div className="flex items-center gap-2">
                     <Button

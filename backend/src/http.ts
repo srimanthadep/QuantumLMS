@@ -20,6 +20,15 @@ export function parse<T extends ZodType>(schema: T, value: unknown): z.infer<T> 
   throw badRequest(issue?.message && !/^Invalid input/.test(issue.message) ? issue.message : `Check ${field || "the request"} and try again.`)
 }
 
+/** `?q=&limit=&offset=` on admin lists, so no list returns every row. */
+export const pageQuery = z.object({
+  q: z.string().trim().max(200).default(""),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+})
+/** An ILIKE pattern that matches `q` literally anywhere in the text. */
+export const contains = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`
+
 /** preHandler: requires a valid Clerk session token, and optionally one of the given roles. */
 export function authenticate(ctx: AppContext, roles?: Role[]) {
   return async (req: FastifyRequest, _reply: FastifyReply) => {

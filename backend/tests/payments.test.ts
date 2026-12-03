@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { createHmac, randomUUID } from "node:crypto"
 import { after, before, test } from "node:test"
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
 import { batch_registrations, cohort_batches, course_offers, courses, entitlement_grants, orders, payment_events, payments, refunds, seat_reservations } from "../src/db/schema.js"
 import type { PaymentProvider, ProviderOrder, ProviderPayment, ProviderRefund } from "../src/payments/provider.js"
-import { processEvent, processRefund, reconcileOrder } from "../src/payments/jobs.js"
+import { paymentSweep, processEvent, processRefund, reconcileOrder } from "../src/payments/jobs.js"
 import { reconcilePayment } from "../src/payments/service.js"
 import { grantAccess, hasEntitlement } from "../src/learning/entitlements.js"
 import { admit } from "../src/learning/admission.js"
@@ -13,11 +13,12 @@ import { loadConfig } from "../src/config.js"
 
 let h: TestHarness, student: TestUser, other: TestUser, admin: TestUser, studentId: string, otherId: string
 const remoteOrders = new Map<string, ProviderOrder>(), remotePayments = new Map<string, ProviderPayment>(), remoteRefunds = new Map<string, ProviderRefund>()
-let createCalls = 0, refundCalls = 0, loseCreateResponse = false, loseRefundResponse = false, rejectRefund = false
+let createCalls = 0, refundCalls = 0, loseCreateResponse = false, failCreate = false, loseRefundResponse = false, rejectRefund = false
 const fake: PaymentProvider = {
   name: "razorpay", publicKey: "rzp_test_fixture",
   async createOrder(input) {
     createCalls++
+    if (failCreate) { failCreate = false; throw new Error("Provider unreachable") }
     const order = { id: `order_${randomUUID().replaceAll("-", "")}`, ...input, status: "created" }; remoteOrders.set(order.id, order)
     if (loseCreateResponse) { loseCreateResponse = false; throw new Error("Connection lost after provider commit") }
     return order
@@ -93,9 +94,25 @@ test("checkout callback checks signature, order binding, and canonical payment a
 })
 test("uncertain provider order creation is recovered by receipt without a second charge order", async () => {
   const id = await offer(), before = createCalls; loseCreateResponse = true
-  const order = await buy(id); assert.equal(order.status, "creating")
+  const order = await buy(id); assert.equal(order.status, "pending"); assert.ok(order.provider_order_id, "found by receipt straight away")
   await reconcileOrder(h.ctx, order.id)
   const [recovered] = await h.ctx.db.select().from(orders).where(eq(orders.id, order.id)); assert.ok(recovered.provider_order_id); assert.equal(createCalls - before, 1)
+})
+test("a checkout the provider never received fails at once and frees its seat for a new attempt", async () => {
+  const id = await offer("live", 1); failCreate = true
+  const failed = await buy(id, "live"); assert.equal(failed.status, "failed"); assert.equal(failed.provider_order_id, null)
+  const [seat] = await h.ctx.db.select().from(seat_reservations).where(eq(seat_reservations.order_id, failed.id)); assert.equal(seat.state, "released")
+  const retry = await buy(id, "live"); assert.equal(retry.status, "pending"); assert.ok(retry.provider_order_id)
+})
+test("the sweep polls open checkouts, not abandoned ones or old paid orders", async () => {
+  const fresh = await buy(await offer()), stale = await buy(await offer()), old = await buy(await offer())
+  await h.ctx.db.execute(sql`update lms.orders set updated_at='2000-01-01' where id in (${fresh.id},${stale.id},${old.id})`)
+  await h.ctx.db.execute(sql`update lms.orders set expires_at=now()-interval '2 days' where id=${stale.id}`)
+  await h.ctx.db.execute(sql`update lms.orders set status='paid', created_at=now()-interval '40 days' where id=${old.id}`)
+  await paymentSweep(h.ctx)
+  const rows = await h.ctx.db.select().from(orders).where(inArray(orders.id, [fresh.id, stale.id, old.id]))
+  const polled = (id: string) => rows.find(r => r.id === id)!.updated_at.getFullYear() > 2000
+  assert.deepEqual([polled(fresh.id), polled(stale.id), polled(old.id)], [true, false, false])
 })
 test("expired paid reservation cannot steal an occupied seat; delayed capture queues refund without access", async () => {
   const id = await offer("live", 1), order = await buy(id, "live")
@@ -163,6 +180,11 @@ test("ledger and revenue contain only persisted money; live mode configuration i
   const response = await admin.call("GET", "/api/admin/orders"); assert.equal(response.status, 200); assert.equal(response.body.test_mode, true)
   const captured = await h.ctx.db.select().from(payments).where(sql`${payments.captured_at} is not null`)
   assert.equal(response.body.revenue.gross, captured.reduce((sum,p) => sum+p.amount,0)); assert.equal(response.body.revenue.refunded, captured.reduce((sum,p) => sum+p.refunded_amount,0))
+  // One page of orders at a time; the totals still cover the whole ledger.
+  const page = await admin.call("GET", "/api/admin/orders?limit=1"); assert.equal(page.body.orders.length, 1); assert.ok(page.body.total >= 2)
+  assert.equal(page.body.revenue.gross, response.body.revenue.gross); assert.ok(page.body.revenue.recent.length <= 5)
+  const one = await admin.call("GET", `/api/admin/orders?q=${page.body.orders[0].id}`); assert.equal(one.body.total, 1); assert.equal(one.body.orders[0].id, page.body.orders[0].id)
+  assert.equal((await admin.call("GET", "/api/admin/orders?limit=500")).status, 400)
   assert.throws(() => loadConfig({ ...process.env, RAZORPAY_KEY_ID: "rzp_live_forbidden", RAZORPAY_KEY_SECRET: "fixture", DATABASE_URL: h.ctx.config.DATABASE_URL }), /test/i)
 })
 

@@ -3,7 +3,6 @@ import cors from "@fastify/cors"
 import helmet from "@fastify/helmet"
 import rateLimit from "@fastify/rate-limit"
 import websocket from "@fastify/websocket"
-import { gzipSync } from "node:zlib"
 import { eq, sql } from "drizzle-orm"
 import type { AppContext } from "./context.js"
 import { invalidateUserCache } from "./auth/users.js"
@@ -72,21 +71,10 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
     },
   })
 
-  // HTTP Browser Caching, Conditional Request Revalidation (ETag / If-None-Match) & Gzip Compression
-  app.addHook("onSend", async (req, reply, payload) => {
+  // Responses are private and uncached unless a route says otherwise.
+  app.addHook("onSend", async (_req, reply, payload) => {
     if (!reply.getHeader("cache-control")) reply.header("Cache-Control", "private, no-store")
-    if (req.method !== "GET" || typeof payload !== "string") return payload
-
-    // Compress JSON payloads > 1 KB when the client supports gzip
-    if (payload.length > 1024 && !reply.getHeader("content-encoding")) {
-      const acceptEncoding = req.headers["accept-encoding"]
-      if (typeof acceptEncoding === "string" && /\bgzip\b/i.test(acceptEncoding)) {
-        reply.header("Content-Encoding", "gzip")
-        reply.header("Vary", "Accept-Encoding")
-        return gzipSync(Buffer.from(payload))
-      }
-    }
-
+    // Compression is Nginx's job (deploy/nginx), so it never blocks this event loop.
     return payload
   })
 

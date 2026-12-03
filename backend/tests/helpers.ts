@@ -90,6 +90,7 @@ export async function createHarness(opts: { ai?: Gemini } = {}): Promise<TestHar
     QUIZ_SWEEP_SECONDS: "0",
     SCHEDULE_SWEEP_SECONDS: "0",
     PAYMENT_SWEEP_SECONDS: "0",
+    CLEANUP_SWEEP_SECONDS: "0",
     RAZORPAY_KEY_ID: undefined, RAZORPAY_KEY_SECRET: undefined, RAZORPAY_WEBHOOK_SECRET: undefined,
     // Tests never call the real AI service; a test that needs answers passes a fake.
     GEMINI_API_KEY: undefined,

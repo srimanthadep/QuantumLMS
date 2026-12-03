@@ -36,7 +36,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { PageHeader } from "@/components/ui/page-header"
 import { Progress } from "@/components/ui/progress"
 import { SegmentedControl } from "@/components/ui/tabs"
-import type { AdminBatch, AdminCourse, AdminOrder, AdminStudent, useAdminStore } from "@/data/adminStore"
+import type { AdminBatch, AdminCourse, AdminOrder, useAdminStore } from "@/data/adminStore"
 import { cn } from "@/lib/utils"
 import {
   batchStatusTone,
@@ -67,22 +67,13 @@ interface AttentionItem {
   target: string
 }
 
-interface CapturedPayment {
-  key: string
-  amount: number
-  at: number
-  order: AdminOrder
-}
-
 const DAY_MS = 24 * 60 * 60 * 1000
-const RECENT_WINDOW_DAYS = 30
 const STARTING_SOON_DAYS = 14
 const LINK_WARNING_DAYS = 7
 const NEAR_FULL_RATIO = 0.85
 
-/** Placeholders the admin store writes when a learner has no course or batch. */
+/** Placeholder the admin store writes when a learner has no course. */
 const NO_COURSE_PLACEHOLDER = "No active access"
-const NO_BATCH_PLACEHOLDER = "Unassigned"
 
 const PERIOD_OPTIONS: { value: Period; label: string }[] = [
   { value: "3", label: "3M" },
@@ -187,48 +178,27 @@ export default function OverviewView({
 }: OverviewViewProps) {
   const navigate = useNavigate()
   const base = useAdminBase()
-  const { courses, batches, students, teachers, orders } = store
+  const { courses, batches, studentSummary, recentStudents, teachers, payments } = store
   const [now] = useState(() => Date.now())
   const [period, setPeriod] = useState<Period>("6")
 
+  // Counted on the server over every learner; the dashboard never loads the whole directory.
   const learnerStats = useMemo(() => {
-    const recentStart = now - RECENT_WINDOW_DAYS * DAY_MS
-    let joinedRecently = 0
-    let inBatch = 0
-    let accessOnly = 0
-    let noAccess = 0
-    let disabled = 0
-    const dated: { student: AdminStudent; at: number }[] = []
-
-    for (const student of students) {
-      const at = parseDate(student.enrolledAt)
-      if (at !== null) {
-        dated.push({ student, at })
-        if (at >= recentStart && at <= now) joinedRecently += 1
-      }
-      if (student.status === "Paused") {
-        disabled += 1
-      } else if (hasValue(student.batchName, NO_BATCH_PLACEHOLDER)) {
-        inBatch += 1
-      } else if (hasValue(student.courseTitle, NO_COURSE_PLACEHOLDER)) {
-        accessOnly += 1
-      } else {
-        noAccess += 1
-      }
+    const s = studentSummary
+    return {
+      total: s?.total ?? 0,
+      joinedRecently: s?.joined_30d ?? 0,
+      inBatch: s?.active_in_batch ?? 0,
+      accessOnly: s?.access_only ?? 0,
+      noAccess: s?.no_access ?? 0,
+      disabled: s?.disabled ?? 0,
+      growth: s?.growth ?? Array<number>(8).fill(0),
+      recent: recentStudents.flatMap((student) => {
+        const at = parseDate(student.enrolledAt)
+        return at === null ? [] : [{ student, at }]
+      }),
     }
-
-    // Total learners at the end of each of the last eight weeks (accounts without a
-    // sign-up date are counted from the start, so the line ends at today's total).
-    const undated = students.length - dated.length
-    const endOfToday = startOfDay(now) + DAY_MS
-    const growth = Array.from({ length: 8 }, (_, i) => {
-      const cutoff = endOfToday - (7 - i) * 7 * DAY_MS
-      return undated + dated.filter((d) => d.at < cutoff).length
-    })
-
-    const recent = [...dated].sort((a, b) => b.at - a.at).slice(0, 5)
-    return { joinedRecently, inBatch, accessOnly, noAccess, disabled, growth, recent }
-  }, [students, now])
+  }, [studentSummary, recentStudents])
 
   const batchStats = useMemo(() => {
     const today = startOfDay(now)
@@ -281,65 +251,34 @@ export default function OverviewView({
     }
   }, [batches, now])
 
+  // Ledger totals from the server, over every order.
   const paymentStats = useMemo(() => {
-    const payments: CapturedPayment[] = []
-    let captured = 0
-    let refunded = 0
-    let refundPending = 0
-    for (const order of orders) {
-      captured += order.capturedAmount || 0
-      refunded += order.refundedAmount || 0
-      if (order.status === "Refund pending") refundPending += 1
-      ;(order.capturedPayments ?? []).forEach((p, i) => {
-        const at = parseDate(p.date)
-        if (at !== null && Number.isFinite(p.amount))
-          payments.push({ key: `${order.id}-${i}`, amount: p.amount, at, order })
-      })
-    }
-    payments.sort((a, b) => b.at - a.at)
-
-    const recentStart = now - RECENT_WINDOW_DAYS * DAY_MS
-    const priorStart = recentStart - RECENT_WINDOW_DAYS * DAY_MS
-    let last30 = 0
-    let prior30 = 0
-    for (const p of payments) {
-      if (p.at >= recentStart && p.at <= now) last30 += p.amount
-      else if (p.at >= priorStart && p.at < recentStart) prior30 += p.amount
-    }
+    const totals = payments
+    const byMonth = new Map((totals?.monthly ?? []).map((m) => [m.month, m]))
 
     /** Totals for the last `count` calendar months, oldest first. */
-    const monthlyTotals = (count: number) => {
-      const buckets = Array.from({ length: count }, (_, i) => {
+    const monthlyTotals = (count: number) =>
+      Array.from({ length: count }, (_, i) => {
         const at = new Date(now)
         at.setDate(1)
         at.setHours(0, 0, 0, 0)
         at.setMonth(at.getMonth() - (count - 1) + i)
-        return { at: at.getTime(), key: at.getFullYear() * 12 + at.getMonth(), value: 0, count: 0 }
+        const m = byMonth.get(`${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}`)
+        return { at: at.getTime(), value: m?.amount ?? 0, count: m?.count ?? 0 }
       })
-      const index = new Map(buckets.map((b, i) => [b.key, i]))
-      for (const p of payments) {
-        const d = new Date(p.at)
-        const i = index.get(d.getFullYear() * 12 + d.getMonth())
-        if (i !== undefined) {
-          buckets[i].value += p.amount
-          buckets[i].count += 1
-        }
-      }
-      return buckets
-    }
 
     return {
-      payments,
-      captured,
-      refunded,
-      net: captured - refunded,
-      refundPending,
-      last30,
-      prior30,
+      captures: totals?.captures ?? 0,
+      captured: totals?.gross ?? 0,
+      refunded: totals?.refunded ?? 0,
+      net: totals?.net ?? 0,
+      refundPending: totals?.refundPending ?? 0,
+      last30: totals?.last30 ?? 0,
+      prior30: totals?.prior30 ?? 0,
       monthlyTotals,
-      recent: payments.slice(0, 5),
+      recent: totals?.recent ?? [],
     }
-  }, [orders, now])
+  }, [payments, now])
 
   const trend = useMemo(() => {
     const months = Number(period)
@@ -494,7 +433,7 @@ export default function OverviewView({
           <StatCard
             icon={Users}
             title="Learners"
-            value={students.length}
+            value={learnerStats.total}
             trend={learnerTrend}
             tone="primary"
             sparkline={learnerStats.growth[7] > learnerStats.growth[0] ? learnerStats.growth : undefined}
@@ -542,12 +481,12 @@ export default function OverviewView({
             className="lg:col-span-2"
             title="Collections"
             description={
-              paymentStats.payments.length > 0
+              paymentStats.captures > 0
                 ? `Captured payments by month · ${trend.range}`
                 : "Captured payments by month"
             }
             action={
-              paymentStats.payments.length === 0 ? undefined : (
+              paymentStats.captures === 0 ? undefined : (
                 <SegmentedControl
                   aria-label="Collections period"
                   size="sm"
@@ -558,7 +497,7 @@ export default function OverviewView({
               )
             }
           >
-            {paymentStats.payments.length === 0 ? (
+            {paymentStats.captures === 0 ? (
               <EmptyState
                 size="sm"
                 className="flex-1"

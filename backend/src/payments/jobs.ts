@@ -96,8 +96,13 @@ export async function reconcileOrder(ctx: AppContext, id: string) {
 export async function paymentSweep(ctx: AppContext) {
   if (!ctx.payments) return
   await ctx.db.update(seat_reservations).set({ state: "released" }).where(and(eq(seat_reservations.state, "active"), sql`${seat_reservations.expires_at}<now()`))
-  // Rotate every order, including paid ones, to detect provider-side refunds and recover missed webhooks. Bounded work per tick.
-  const pending = await ctx.db.select({ id: orders.id }).from(orders).where(sql`${orders.updated_at}<now()-interval '30 seconds'`).orderBy(orders.updated_at).limit(5)
+  // Bounded work per tick. Unsettled orders come first: checkouts until a day after their reservation expired (a later
+  // payment still arrives by webhook), and refunds until they settle. Orders paid in the last 30 days are rechecked for
+  // provider-side refunds and missed webhooks. Older paid orders, refunded and failed ones are left alone.
+  const unsettled = sql`(${orders.status} in ('creating','pending') and ${orders.expires_at}>now()-interval '24 hours') or ${orders.status}='refund_pending'`
+  const pending = await ctx.db.select({ id: orders.id }).from(orders)
+    .where(sql`${orders.updated_at}<now()-interval '30 seconds' and (${unsettled} or (${orders.status}='paid' and ${orders.created_at}>now()-interval '30 days'))`)
+    .orderBy(sql`case when ${unsettled} then 0 else 1 end`, orders.updated_at).limit(5)
   for (const order of pending) { try { await reconcileOrder(ctx, order.id) } catch { await ctx.db.update(orders).set({ error: "Reconciliation will retry", updated_at: new Date() }).where(eq(orders.id, order.id)) } }
   for (let i = 0; i < 10; i++) if (!await processEvent(ctx)) break
   for (let i = 0; i < 5; i++) if (!await processRefund(ctx)) break

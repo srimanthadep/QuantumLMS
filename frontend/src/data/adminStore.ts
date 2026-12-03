@@ -110,6 +110,36 @@ export interface AdminStudent {
   status: "Active" | "Completed" | "At Risk" | "Paused"
 }
 
+/** Counts over every student (GET /admin/students/summary). `growth`: totals at the end of each of the last 8 weeks. */
+export interface StudentSummary {
+  total: number
+  disabled: number
+  with_access: number
+  in_batch: number
+  active_in_batch: number
+  access_only: number
+  no_access: number
+  active_without_access: number
+  joined_30d: number
+  growth: number[]
+}
+
+/** Ledger totals in rupees, over every order (the `revenue` part of GET /admin/orders). */
+export interface PaymentSummary {
+  gross: number
+  refunded: number
+  net: number
+  /** Captured payments, all time. */
+  captures: number
+  refundPending: number
+  last30: number
+  prior30: number
+  /** Captured amount and count per month ("YYYY-MM"), last 25 months, months without payments left out. */
+  monthly: { month: string; amount: number; count: number }[]
+  /** The five latest captures. */
+  recent: { key: string; amount: number; at: number; order: Pick<AdminOrder, "studentName" | "studentEmail" | "courseTitle" | "status"> }[]
+}
+
 export interface AdminOrder {
   id: string
   orderNumber: string
@@ -177,7 +207,6 @@ export interface SecurityAuditLog {
 export const INITIAL_COURSES: AdminCourse[] = []
 export const INITIAL_BATCHES: AdminBatch[] = []
 export const INITIAL_TEACHERS: AdminTeacher[] = []
-export const INITIAL_STUDENTS: AdminStudent[] = []
 
 export const INITIAL_ACADEMY_SETTINGS: AcademySettings = {
   name: "Quantum School of AI",
@@ -200,8 +229,6 @@ const KEYS = {
   courses: "quantum_admin_courses_v2",
   batches: "quantum_admin_batches_v2",
   teachers: "quantum_admin_teachers_v2",
-  students: "quantum_admin_students_v2",
-  orders: "quantum_admin_orders_v2",
   settings: "quantum_admin_settings_v2",
   services: "quantum_superadmin_services_v2",
   rbac: "quantum_superadmin_rbac_v2",
@@ -297,14 +324,34 @@ function mapApiBatch(b: any): AdminBatch {
   }
 }
 
-function mapApiOrder(o: any): AdminOrder {
-  const captured = (o.payments ?? []).filter((p: any) => p.captured_at)
-  return { id: o.id, orderNumber: o.id, studentId: o.student_id, studentName: o.student_name, studentEmail: o.student_email,
-    courseTitle: o.offer_title, amount: Number(o.amount) / 100, currency: "INR", method: captured[0]?.method ? `Razorpay (${captured[0].method})` : "Not confirmed",
-    date: new Date(o.created_at).toLocaleString(), status: o.status === "paid" ? "Paid" : o.status === "refunded" ? "Refunded" : o.status === "refund_pending" ? "Refund pending" : "Pending",
-    capturedAmount: captured.reduce((sum: number, p: any) => sum + Number(p.amount), 0) / 100,
-    refundedAmount: captured.reduce((sum: number, p: any) => sum + Number(p.refunded_amount), 0) / 100,
-    capturedPayments: captured.map((p: any) => ({ amount: Number(p.amount) / 100, date: p.captured_at })) }
+const orderStatus = (status: string): AdminOrder["status"] =>
+  status === "paid" ? "Paid" : status === "refunded" ? "Refunded" : status === "refund_pending" ? "Refund pending" : "Pending"
+
+function mapPaymentSummary(r: any): PaymentSummary {
+  return { gross: Number(r.gross) / 100, refunded: Number(r.refunded) / 100, net: Number(r.net) / 100, captures: Number(r.captured_payments ?? 0), refundPending: Number(r.refund_pending ?? 0),
+    last30: Number(r.last30 ?? 0) / 100, prior30: Number(r.prior30 ?? 0) / 100,
+    monthly: (r.monthly ?? []).map((m: any) => ({ month: String(m.month), amount: Number(m.amount) / 100, count: Number(m.count) })),
+    recent: (r.recent ?? []).map((p: any) => ({ key: String(p.id), amount: Number(p.amount) / 100, at: new Date(p.captured_at).getTime(),
+      order: { studentName: p.student_name, studentEmail: p.student_email, courseTitle: p.offer_title, status: orderStatus(p.order_status) } })) }
+}
+
+/** A row of GET /admin/students as the directory shows it. */
+export function mapApiStudent(s: any): AdminStudent {
+  return {
+    id: s.id,
+    name: s.name,
+    email: s.email,
+    avatar: s.avatar_url || "",
+    courseId: "",
+    courseTitle: s.course_title || "No active access",
+    batchId: "",
+    batchName: s.batch_name || "Unassigned",
+    enrolledAt: s.created_at,
+    progress: 0,
+    attendanceRate: 0,
+    evaluationScore: 0,
+    status: s.status,
+  }
 }
 
 // Custom Hook for Admin Data
@@ -313,15 +360,14 @@ export function useAdminStore() {
   const [courses, setCourses] = useState<AdminCourse[]>(() => loadStorage(KEYS.courses, INITIAL_COURSES))
   const [batches, setBatches] = useState<AdminBatch[]>(() => loadStorage(KEYS.batches, INITIAL_BATCHES))
   const [teachers, setTeachers] = useState<AdminTeacher[]>(() => loadStorage(KEYS.teachers, INITIAL_TEACHERS))
-  const [students, setStudents] = useState<AdminStudent[]>(() => loadStorage(KEYS.students, INITIAL_STUDENTS))
-  const [orders, setOrders] = useState<AdminOrder[]>([])
+  const [studentSummary, setStudentSummary] = useState<StudentSummary | null>(null)
+  const [recentStudents, setRecentStudents] = useState<AdminStudent[]>([])
+  const [payments, setPayments] = useState<PaymentSummary | null>(null)
   const [settings, setSettings] = useState<AcademySettings>(() => loadStorage(KEYS.settings, INITIAL_ACADEMY_SETTINGS))
 
   useEffect(() => saveStorage(KEYS.courses, courses), [courses])
   useEffect(() => saveStorage(KEYS.batches, batches), [batches])
   useEffect(() => saveStorage(KEYS.teachers, teachers), [teachers])
-  useEffect(() => saveStorage(KEYS.students, students), [students])
-  useEffect(() => saveStorage(KEYS.orders, orders), [orders])
   useEffect(() => saveStorage(KEYS.settings, settings), [settings])
 
   const refreshCourses = useCallback(async () => {
@@ -332,15 +378,17 @@ export function useAdminStore() {
   }, [])
 
   const refreshOperations = useCallback(async () => {
-    const [bRes, tRes, sRes, oRes, setRes] = await Promise.allSettled([
+    const [bRes, tRes, sRes, oRes, setRes, rRes] = await Promise.allSettled([
       api.get<{ batches: any[] }>("/admin/batches", { bypassCache: true }),
       api.get<{ teachers: any[] }>("/admin/teachers", { bypassCache: true }),
-      api.get<{ students: any[] }>("/admin/students", { bypassCache: true }),
-      api.get<{ orders: any[] }>("/admin/orders", { bypassCache: true }),
+      api.get<{ summary: StudentSummary }>("/admin/students/summary", { bypassCache: true }),
+      // Only the ledger totals; the payments page loads orders a page at a time.
+      api.get<{ revenue: any }>("/admin/orders?limit=1", { bypassCache: true }),
       api.get<{ settings: any }>("/admin/settings", { bypassCache: true }),
+      api.get<{ students: any[] }>("/admin/students?sort=newest&limit=5", { bypassCache: true }),
     ])
 
-    const failed=[bRes,tRes,sRes,oRes,setRes].find(r=>r.status==="rejected")
+    const failed=[bRes,tRes,sRes,oRes,setRes,rRes].find(r=>r.status==="rejected")
     setError(failed&&failed.status==="rejected"?(failed.reason instanceof Error?failed.reason.message:"Unable to refresh academy records"):"")
     if (bRes.status === "fulfilled" && Array.isArray(bRes.value?.batches)) {
       setBatches(bRes.value.batches.map(mapApiBatch))
@@ -365,29 +413,9 @@ export function useAdminStore() {
       )
     }
 
-    if (sRes.status === "fulfilled" && Array.isArray(sRes.value?.students)) {
-      setStudents(
-        sRes.value.students.map((s: any) => ({
-          id: s.id,
-          name: s.name,
-          email: s.email,
-          avatar: s.avatar_url || "",
-          courseId: "",
-          courseTitle: s.course_title || "No active access",
-          batchId: "",
-          batchName: s.batch_name || "Unassigned",
-          enrolledAt: s.created_at,
-          progress: 0,
-          attendanceRate: 0,
-          evaluationScore: 0,
-          status: s.status,
-        })),
-      )
-    }
-
-    if (oRes.status === "fulfilled" && Array.isArray(oRes.value?.orders)) {
-      setOrders(oRes.value.orders.map(mapApiOrder))
-    }
+    if (sRes.status === "fulfilled" && sRes.value?.summary) setStudentSummary(sRes.value.summary)
+    if (rRes.status === "fulfilled" && Array.isArray(rRes.value?.students)) setRecentStudents(rRes.value.students.map(mapApiStudent))
+    if (oRes.status === "fulfilled" && oRes.value?.revenue) setPayments(mapPaymentSummary(oRes.value.revenue))
 
     if (setRes.status === "fulfilled" && setRes.value?.settings) {
       setSettings((prev) => ({ ...prev, ...setRes.value.settings }))
@@ -560,7 +588,6 @@ export function useAdminStore() {
     const res = await api.get<{
       batch: any
       students: any[]
-      available_students: any[]
     }>(`/admin/batches/${batchId}/students`, { bypassCache: true })
 
     return {
@@ -578,7 +605,18 @@ export function useAdminStore() {
         attendanceRate: s.attendance_rate == null ? null : Number(s.attendance_rate),
         courseProgress: Number(s.course_progress ?? 0),
       })),
-      availableStudents: (res.available_students || []).map((a): BatchAvailableStudent => ({
+    }
+  }, [])
+
+  /** Students not in the batch yet, searched on the server, one page at a time. */
+  const fetchBatchCandidates = useCallback(async (batchId: string, q: string, limit = 50) => {
+    const res = await api.get<{ students: any[]; total: number }>(
+      `/admin/batches/${batchId}/candidates?${new URLSearchParams({ q, limit: String(limit) })}`,
+      { bypassCache: true },
+    )
+    return {
+      total: Number(res.total ?? 0),
+      students: (res.students || []).map((a): BatchAvailableStudent => ({
         id: String(a.id),
         name: String(a.name),
         email: String(a.email),
@@ -695,18 +733,6 @@ export function useAdminStore() {
     await api.delete(`/admin/students/${studentId}`);await refreshOperations()
   },[refreshOperations])
 
-  const refundOrder = useCallback(async (orderId: string, reason: string) => {
-    await api.post(`/admin/orders/${orderId}/refund`, { reason })
-    // The provider must confirm a refund before the UI can show Refunded.
-    const result = await api.get<{ orders: AdminOrder[] }>("/admin/orders", { bypassCache: true })
-    setOrders(result.orders.map(mapApiOrder))
-  }, [])
-
-  const deleteOrder = useCallback(async (orderId: string) => {
-    await api.delete(`/admin/orders/${orderId}`)
-    setOrders((prev) => prev.filter((o) => o.id !== orderId))
-  }, [])
-
   const updateSettings = useCallback(async (newSettings: Partial<AcademySettings>) => {
     const result=await api.patch<{settings:AcademySettings}>("/admin/settings", newSettings)
     setSettings(result.settings)
@@ -717,8 +743,9 @@ export function useAdminStore() {
     courses,
     batches,
     teachers,
-    students,
-    orders,
+    studentSummary,
+    recentStudents,
+    payments,
     settings,
     addCourse,
     updateCourse,
@@ -731,6 +758,7 @@ export function useAdminStore() {
     deleteBatch,
     refreshOperations,
     fetchBatchStudents,
+    fetchBatchCandidates,
     addStudentsToBatch,
     updateBatchStudent,
     removeStudentFromBatch,
@@ -740,8 +768,6 @@ export function useAdminStore() {
     enrolStudent,
     updateStudent,
     deleteStudent,
-    refundOrder,
-    deleteOrder,
     updateSettings,
   }
 }

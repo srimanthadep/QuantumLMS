@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm"
+import type { Db } from "../db/client.js"
 import { AppError } from "../errors.js"
 
 /**
@@ -100,6 +102,18 @@ export function rateLimiter(limit: number, windowMs: number) {
     hits.set(key, recent)
     if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < windowMs)) hits.delete(k)
   }
+}
+
+/**
+ * Daily request caps for the whole school and for each user, counted in app_state so restarts and other API servers share
+ * them. Days are UTC. The user's count is taken first, so someone over their own cap never uses up the school's.
+ */
+export async function spendDailyBudget(db: Db, userId: string, caps: { total: number; perUser: number }) {
+  const day = new Date().toISOString().slice(0, 10)
+  const take = async (key: string, cap: number) => (await db.execute(sql`insert into lms.app_state as s (key, value) values (${key}, '1'::jsonb)
+    on conflict (key) do update set value = to_jsonb((s.value)::int + 1), updated_at = now() where (s.value)::int < ${cap} returning 1`)).rows.length > 0
+  if (!await take(`ai:${day}:user:${userId}`, caps.perUser)) throw new AppError(429, "ai_daily_limit", "You've used today's AI allowance. It resets at midnight UTC.")
+  if (!await take(`ai:${day}`, caps.total)) throw new AppError(429, "ai_daily_limit", "The AI has reached today's limit for the whole school. Try again tomorrow.")
 }
 
 /** Plain text from an HTML document (lesson notes), for prompts. */

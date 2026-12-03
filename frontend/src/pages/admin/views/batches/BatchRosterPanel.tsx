@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { CustomSelect } from "@/components/ui/select"
 import { SegmentedControl } from "@/components/ui/tabs"
-import type { AdminBatch, BatchAvailableStudent, BatchRosterStatus, BatchRosterStudent, useAdminStore } from "@/data/adminStore"
+import type { AdminBatch, BatchRosterStatus, BatchRosterStudent, useAdminStore } from "@/data/adminStore"
 import { cn } from "@/lib/utils"
 import ConfirmDialog, { type ConfirmRequest } from "../shared/ConfirmDialog"
 import BatchEnrollmentPanel from "./BatchEnrollmentPanel"
@@ -49,11 +49,10 @@ const formatDate = (iso: string) => {
 
 /** Learners tab: who is in the cohort, how they're doing, and quick actions per learner. */
 export default function BatchRosterPanel({ batch, allBatches, store, onToast, onRosterLoaded, onBusyChange }: BatchRosterPanelProps) {
-  const { fetchBatchStudents, addStudentsToBatch, updateBatchStudent, removeStudentFromBatch } = store
+  const { fetchBatchStudents, fetchBatchCandidates, addStudentsToBatch, updateBatchStudent, removeStudentFromBatch } = store
   const [loading, setLoading] = useState(false)
   const [liveBatch, setLiveBatch] = useState<AdminBatch>(batch)
   const [students, setStudents] = useState<BatchRosterStudent[]>([])
-  const [available, setAvailable] = useState<BatchAvailableStudent[]>([])
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<Filter>("All")
@@ -73,7 +72,6 @@ export default function BatchRosterPanel({ batch, allBatches, store, onToast, on
       const data = await fetchBatchStudents(batch.id)
       setLiveBatch(data.batch)
       setStudents(data.students)
-      setAvailable(data.availableStudents)
       onRosterLoaded?.(data.batch, data.students.length)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load the learners in this batch.")
@@ -399,7 +397,7 @@ export default function BatchRosterPanel({ batch, allBatches, store, onToast, on
         open={addOpen}
         onOpenChange={setAddOpen}
         batch={activeBatch}
-        available={available}
+        fetchCandidates={fetchBatchCandidates}
         addStudents={addStudentsToBatch}
         onAdded={async () => {
           await loadRoster()
