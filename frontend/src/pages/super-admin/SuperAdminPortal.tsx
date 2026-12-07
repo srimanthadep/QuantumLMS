@@ -3,7 +3,7 @@ import { lazy, Suspense, useState, useEffect } from "react"
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom"
 import AppShell from "@/components/shell/AppShell"
 import PageTransition from "@/components/motion/PageTransition"
-import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
+import { PageSkeleton } from "@/components/ui/skeleton"
 import type { CurrentUser } from "@/types"
 import { useAdminStore, useSuperAdminStore } from "@/data/adminStore"
 import {
@@ -62,20 +62,6 @@ function navIdFor(pathname: string): string {
   return segment in NAV_PATHS ? segment : "health"
 }
 
-function PageFallback() {
-  return (
-    <div className="mt-2 space-y-4" role="status" aria-label="Loading">
-      <Skeleton className="h-9 w-64" />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-      </div>
-      <SkeletonText lines={6} />
-    </div>
-  )
-}
 
 export default function SuperAdminPortal({
   currentUser,
@@ -141,7 +127,7 @@ export default function SuperAdminPortal({
       badges={{ approvals: pendingApprovals || undefined }}
     >
       <PageTransition transitionKey={location.pathname}>
-        <Suspense fallback={<PageFallback />}>
+        <Suspense fallback={<PageSkeleton />}>
           <Routes>
             {/* Super Admin Console */}
             <Route

@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion"
-import { Bell, BookOpen, CheckCheck, CreditCard, MessageCircleQuestion, Radio, Sparkles } from "lucide-react"
+import { Bell, BookOpen, CheckCheck, CreditCard, Loader2, MessageCircleQuestion, Radio, Sparkles } from "lucide-react"
 import { useNotifications, type AppNotification } from "@/context/NotificationContext"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import { spring } from "@/lib/motion"
+import UploadsSection, { useUploadPolling } from "./UploadsSection"
 
 export interface ShellNotification {
   id: string
@@ -40,19 +41,25 @@ function useSource(custom?: NotificationSource): Required<NotificationSource> {
   }
 }
 
-/** Bell with an animated unread badge and a popover list. */
+/** Bell with an animated unread badge and a popover list; video uploads in progress are listed at the top. */
 export default function NotificationsMenu({ source }: { source?: NotificationSource }) {
   const { items, onSelect, onMarkAllRead } = useSource(source)
   const unread = items.filter((n) => !n.read).length
+  const uploading = useUploadPolling()
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+          aria-label={["Notifications", unread && `${unread} unread`, uploading && `${uploading} ${uploading === 1 ? "video" : "videos"} in progress`].filter(Boolean).join(", ")}
           className="relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
         >
           <Bell className="h-4 w-4" aria-hidden="true" />
+          {uploading > 0 && (
+            <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-surface ring-2 ring-background" aria-hidden="true">
+              <Loader2 className="h-3 w-3 animate-spin text-primary" />
+            </span>
+          )}
           <AnimatePresence>
             {unread > 0 && (
               <motion.span
@@ -82,6 +89,7 @@ export default function NotificationsMenu({ source }: { source?: NotificationSou
             <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> Mark all read
           </button>
         </div>
+        <UploadsSection />
         <ul className="max-h-[360px] overflow-y-auto p-1.5">
           {items.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted-foreground">You're all caught up.</li>}
           {items.map((n, i) => {

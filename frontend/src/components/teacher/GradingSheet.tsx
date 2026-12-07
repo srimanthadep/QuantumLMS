@@ -166,7 +166,7 @@ export default function GradingSheet({ open, onOpenChange, assignmentId }: Gradi
           <>
             <SheetHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-caption font-medium uppercase tracking-wider text-primary-text">{assignment.moduleTitle}</p>
+                <p className="text-caption font-medium uppercase tracking-wider text-muted-foreground">{assignment.moduleTitle}</p>
                 {assignment.publishGradeApproval && (
                   <Badge tone={assignment.publishGradeApproval === "Approved" ? "success" : "warning"}>
                     Grades: {assignment.publishGradeApproval}

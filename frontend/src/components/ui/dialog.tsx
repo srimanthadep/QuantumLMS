@@ -73,7 +73,7 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
               <DialogPrimitive.Content ref={ref} forceMount asChild {...props}>
                 <motion.div
                   className={cn(
-                    "pointer-events-auto relative grid max-h-[calc(100dvh-2rem)] w-full max-w-lg gap-4 overflow-y-auto rounded-t-xl border border-border bg-surface-3 p-6 text-foreground shadow-[var(--elev-lg)] focus:outline-none sm:rounded-xl",
+                    "pointer-events-auto relative grid max-h-[calc(100dvh-2rem)] w-full max-w-lg grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto rounded-t-xl border border-border bg-surface-3 p-6 text-foreground shadow-[var(--elev-lg)] focus:outline-none sm:rounded-xl",
                     className,
                   )}
                   initial={{ opacity: 0, scale: 0.96, y: 8 }}

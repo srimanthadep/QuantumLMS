@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 import { BookOpen, CalendarClock, MapPin } from "lucide-react"
-import { Badge, Button, EmptyState, Skeleton } from "@/components/ui"
+import { Badge, Button, EmptyState, Skeleton, SkeletonCard } from "@/components/ui"
 import CalendarBoard, { DetailRow, EventDetails, useCalendarState } from "@/components/calendar/CalendarBoard"
 import type { CalendarEventItem } from "@/types"
 import { isoDate } from "@/pages/teacher/teacherUtils"
@@ -170,7 +170,7 @@ export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalend
     return (
       <div className="grid gap-3" role="status" aria-label="Loading calendar">
         <Skeleton className="h-10" />
-        <Skeleton className="h-96" />
+        <SkeletonCard className="h-96" />
       </div>
     )
   }

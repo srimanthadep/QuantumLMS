@@ -78,6 +78,9 @@ const schema = z.object({
   MEDIA_POLL_SECONDS: z.coerce.number().int().min(1).default(5),
   MEDIA_PYTHON: z.string().default("python3"),
   MEDIA_MODEL_PATH: z.string().default("/opt/models/whisper-small"),
+  /** Groq's hosted Whisper; when unset, too big for one request, or failing, the local model above is used. */
+  GROQ_API_KEY: z.string().optional(),
+  GROQ_WHISPER_MODEL: z.string().default("whisper-large-v3-turbo"),
   MEDIA_FFMPEG: z.string().default("ffmpeg"),
   MEDIA_FFPROBE: z.string().default("ffprobe"),
   CAMPUS_TZ: z.string().default("Asia/Kolkata"),

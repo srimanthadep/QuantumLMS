@@ -40,7 +40,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
+  Skeleton, SkeletonCard,
   Textarea,
 } from "@/components/ui"
 import { copyText, relTime } from "./studentUtils"
@@ -411,7 +411,7 @@ export default function CommunityPage({ onToast }: CommunityPageProps) {
           ) : !res.data ? (
             <div className="flex flex-col gap-4" role="status" aria-label="Loading posts">
               {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-44" />
+                <SkeletonCard key={i} className="h-44" />
               ))}
             </div>
           ) : visible.length === 0 ? (

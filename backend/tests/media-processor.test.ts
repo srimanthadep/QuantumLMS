@@ -4,7 +4,8 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { test } from "node:test"
 import { createHarness } from "./helpers.js"
-import { processMedia, runProcess } from "../src/media/processor.js"
+import { processMedia, runProcess, transcribeWithGroq } from "../src/media/processor.js"
+import type { Config } from "../src/config.js"
 
 /** A one-second blue clip, with a tone when `withAudio`. */
 async function fixture(dir: string, withAudio: boolean) {
@@ -121,4 +122,29 @@ test("a browser recording without a duration (live WebM, like a QuantumLive clas
     assert.ok(Math.abs(result.duration - 3) < 0.5, `duration ${result.duration}`)
     assert.deepEqual(result.variants.map((v) => v.quality), ["720p", "480p"])
   } finally { await h.close(); await rm(dir, { recursive: true, force: true }) }
+})
+
+test("Groq transcribes when it answers; no key, an error status or a network failure fall back to the local model (null)", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "qlms-groq-test-"))
+  try {
+    await fixture(dir, true)
+    const input = path.join(dir, "with-audio.mp4")
+    const config = { MEDIA_FFMPEG: "ffmpeg", GROQ_API_KEY: "test-key", GROQ_WHISPER_MODEL: "whisper-large-v3-turbo" } as Config
+    const signal = new AbortController().signal
+    let sent: { url: string; auth: string; model: unknown } | undefined
+    const ok = (async (url: string, init: RequestInit) => {
+      sent = { url, auth: new Headers(init.headers).get("authorization") ?? "", model: (init.body as FormData).get("model") }
+      return Response.json({ segments: [{ start: 0, end: 0.9, text: " A tone. " }] })
+    }) as unknown as typeof fetch
+    assert.deepEqual(await transcribeWithGroq(config, input, "mov", dir, signal, ok), [{ start: 0, end: 0.9, text: "A tone." }])
+    assert.equal(sent?.url, "https://api.groq.com/openai/v1/audio/transcriptions")
+    assert.equal(sent?.auth, "Bearer test-key")
+    assert.equal(sent?.model, "whisper-large-v3-turbo")
+
+    const limited = (async () => new Response("rate limited", { status: 429 })) as unknown as typeof fetch
+    assert.equal(await transcribeWithGroq(config, input, "mov", dir, signal, limited), null)
+    const offline = (async () => { throw new TypeError("fetch failed") }) as unknown as typeof fetch
+    assert.equal(await transcribeWithGroq(config, input, "mov", dir, signal, offline), null)
+    assert.equal(await transcribeWithGroq({ ...config, GROQ_API_KEY: undefined }, input, "mov", dir, signal, ok), null)
+  } finally { await rm(dir, { recursive: true, force: true }) }
 })

@@ -593,6 +593,7 @@ export interface Rows {
     duration_seconds: number | null
     transcript: Json
     draft_chapters: Json
+    transcript_model: string | null
     poster_key: string | null
     error: string | null
     created_at: string

@@ -646,7 +646,7 @@ export default function AnalyticsPage() {
           {preview && (
             <>
               <SheetHeader>
-                <p className="text-caption font-medium uppercase tracking-wider text-primary-text">{preview.type}</p>
+                <p className="text-caption font-medium uppercase tracking-wider text-muted-foreground">{preview.type}</p>
                 <SheetTitle>{preview.title}</SheetTitle>
                 <SheetDescription>
                   {preview.recipients} · {preview.date}

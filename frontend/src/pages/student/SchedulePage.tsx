@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { BookOpenCheck, CalendarDays, CalendarPlus, Check, ChevronDown, Clock, MapPin, Megaphone, Mic2, Paperclip, Radio, Sparkles, UserCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { spring, transition } from "@/lib/motion"
-import { Badge, Button, Card, EmptyState, PageHeader, SegmentedControl, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui"
+import { Badge, Button, Card, EmptyState, PageHeader, SegmentedControl, SkeletonCard, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui"
 import DateTile from "@/components/student/DateTile"
 import StudentCalendar from "./StudentCalendar"
 import type { AnnouncementItem, EventItem, StudentNavPage } from "./studentTypes"
@@ -127,7 +127,7 @@ function SectionSkeleton() {
   return (
     <div className="grid gap-3" role="status" aria-label="Loading">
       {[0, 1, 2].map((i) => (
-        <Skeleton key={i} className="h-20" />
+        <SkeletonCard key={i} className="h-20" />
       ))}
     </div>
   )

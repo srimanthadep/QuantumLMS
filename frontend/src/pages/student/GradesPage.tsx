@@ -17,7 +17,7 @@ import {
   PageHeader,
   Progress,
   SegmentedControl,
-  Skeleton,
+  Skeleton, SkeletonCard,
   StatCard,
   Tabs,
   TabsContent,
@@ -113,10 +113,10 @@ export default function GradesPage({ onToast, initialView = "grades", onNavigate
       <div className="flex flex-col gap-4" role="status" aria-label="Loading grades">
         <Skeleton className="h-16 w-1/2" />
         <div className="grid gap-4 lg:grid-cols-2">
-          <Skeleton className="h-64" />
-          <Skeleton className="h-64" />
+          <SkeletonCard className="h-64" />
+          <SkeletonCard className="h-64" />
         </div>
-        <Skeleton className="h-72" />
+        <SkeletonCard className="h-72" />
       </div>
     )
   }

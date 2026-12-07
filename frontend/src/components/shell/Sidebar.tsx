@@ -57,9 +57,9 @@ function NavButton({
       aria-current={active ? "page" : undefined}
       aria-label={collapsed ? item.label : undefined}
       className={cn(
-        "group relative flex h-9 w-full items-center gap-3 rounded-md px-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+        "group relative flex h-9 w-full items-center gap-3 rounded-[8px] px-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
         collapsed && "justify-center px-0",
-        active ? "text-primary-foreground font-semibold" : "text-muted-foreground hover:bg-surface-2/70 hover:text-foreground",
+        active ? "text-primary-foreground font-semibold [text-shadow:0_1px_1px_rgba(0,0,0,0.16)]" : "text-muted-foreground hover:bg-surface-2/70 hover:text-foreground",
       )}
     >
       {active && (
@@ -67,7 +67,8 @@ function NavButton({
           layoutId={layoutId}
           transition={{ type: "spring", stiffness: 400, damping: 32 }}
           aria-hidden="true"
-          className="absolute inset-0 z-0 rounded-md bg-primary shadow-2xs"
+          // Same look as the primary button (.kumo-btn in styles/base.css): gradient, outer ring and top highlight.
+          className="absolute inset-0 z-0 rounded-[8px] bg-[linear-gradient(to_bottom,var(--btn-grad-start),var(--btn-grad-end))] shadow-[0_0_0_1px_var(--btn-ring),0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_0_var(--btn-bg)]"
         />
       )}
       <Icon className={cn("relative z-10 h-4 w-4 shrink-0 transition-colors", active ? "text-primary-foreground" : "group-hover:text-foreground")} aria-hidden="true" />

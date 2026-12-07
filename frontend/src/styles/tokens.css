@@ -56,11 +56,12 @@
   --btn-grad-end: var(--color-kumo-brand);
 
   /* Danger tactile buttons */
-  --color-kumo-danger: var(--danger);
-  --btn-danger-ring: color-mix(in oklch, var(--color-kumo-danger), black 10%);
-  --btn-danger-bg: color-mix(in oklch, var(--color-kumo-danger), white 30%);
-  --btn-danger-grad-start: color-mix(in oklch, var(--color-kumo-danger), white 15%);
-  --btn-danger-grad-end: var(--color-kumo-danger);
+  /* Delete/danger button: exact colours from the approved "Delete user" design. */
+  --color-kumo-danger: #fa2c36;
+  --btn-danger-ring: #da252e;
+  --btn-danger-bg: #ff8f88;
+  --btn-danger-grad-start: #ff7d75;
+  --btn-danger-grad-end: #fa2c36;
 
   /* Radii (override Tailwind's rounded-* scale) */
   --radius-sm: 6px;
@@ -90,24 +91,25 @@
 .dark {
   color-scheme: dark;
 
-  --background: #09090b;
-  --surface: #111113;
-  --surface-2: #18181b;
-  --surface-3: #202024;
-  --border: #26262b;
-  --border-strong: #63636b;
+  /* Neutral (no blue cast) near-black, Vercel/Resend style: a black page, cards one step up, hairline borders. */
+  --background: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #161616;
+  --surface-3: #111111;
+  --border: #242424;
+  --border-strong: #5e5e5e;
 
-  --foreground: #ededef;
-  --muted-foreground: #a1a1aa;
-  --subtle-foreground: #8a8a93;
+  --foreground: #ededed;
+  --muted-foreground: #a1a1a1;
+  --subtle-foreground: #8f8f8f;
 
   --primary: #6d4aff;
   /* Lightest hover that keeps white text at AA (4.60:1). */
   --primary-hover: #7557ff;
   --primary-foreground: #ffffff;
   --primary-text: #a397ff;
-  --primary-soft: color-mix(in srgb, var(--primary) 14%, transparent);
-  --primary-border: color-mix(in srgb, var(--primary) 40%, transparent);
+  --primary-soft: color-mix(in srgb, var(--primary) 12%, transparent);
+  --primary-border: color-mix(in srgb, var(--primary) 35%, transparent);
 
   --secondary: #22d3ee;
   --secondary-text: #67e8f9;
@@ -123,7 +125,7 @@
   --info-soft: rgb(96 165 250 / 0.12);
 
   --ring: #8b7cff;
-  --overlay: rgb(0 0 0 / 0.6);
+  --overlay: rgb(0 0 0 / 0.7);
 
   /* Kumo Tactile Buttons */
   --color-kumo-brand: var(--primary);
@@ -132,28 +134,30 @@
   --btn-grad-start: color-mix(in oklch, var(--color-kumo-brand), white 14%);
   --btn-grad-end: var(--color-kumo-brand);
 
-  --color-kumo-danger: var(--danger);
-  --btn-danger-ring: color-mix(in oklch, var(--color-kumo-danger), black 12%);
-  --btn-danger-bg: color-mix(in oklch, var(--color-kumo-danger), white 28%);
-  --btn-danger-grad-start: color-mix(in oklch, var(--color-kumo-danger), white 14%);
-  --btn-danger-grad-end: var(--color-kumo-danger);
+  /* Delete/danger button: exact colours from the approved "Delete user" design. */
+  --color-kumo-danger: #fa2c36;
+  --btn-danger-ring: #da252e;
+  --btn-danger-bg: #ff8f88;
+  --btn-danger-grad-start: #ff7d75;
+  --btn-danger-grad-end: #fa2c36;
 
-  --elev-xs: 0 1px 2px rgb(0 0 0 / 0.4);
-  --elev-sm: 0 1px 3px rgb(0 0 0 / 0.45);
-  --elev-md: 0 6px 16px -4px rgb(0 0 0 / 0.55);
-  --elev-lg: 0 24px 48px -12px rgb(0 0 0 / 0.7);
+  /* Shadows barely show on black: depth comes from borders. Floating layers get a faint white outline. */
+  --elev-xs: 0 1px 2px rgb(0 0 0 / 0.5);
+  --elev-sm: 0 1px 3px rgb(0 0 0 / 0.5);
+  --elev-md: 0 8px 24px -6px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.03);
+  --elev-lg: 0 24px 56px -12px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(255 255 255 / 0.04);
 }
 
 /* Accent overrides. Violet is the default above. */
 [data-accent="blue"] {
-  --primary: #1a6dff;
+  --primary: #1766f5;
   --primary-hover: #155ede;
-  --primary-text: #1a6dff;
-  --ring: #1a6dff;
+  --primary-text: #1662f0;
+  --ring: #1766f5;
 }
 /* Dark hovers are the lightest shade that keeps white text at AA. */
 .dark[data-accent="blue"] {
-  --primary-hover: #3582ff;
+  --primary-hover: #1f6bf7;
   --primary-text: #60a5fa;
   --ring: #60a5fa;
 }

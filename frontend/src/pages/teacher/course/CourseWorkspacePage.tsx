@@ -1507,7 +1507,7 @@ export default function CourseWorkspacePage() {
           {previewLesson && previewModule && (
             <>
               <SheetHeader>
-                <p className="text-caption font-medium uppercase tracking-wider text-primary-text">{previewModule.title}</p>
+                <p className="text-caption font-medium uppercase tracking-wider text-muted-foreground">{previewModule.title}</p>
                 <SheetTitle>{previewLesson.title}</SheetTitle>
                 <SheetDescription>
                   {previewLesson.type} · {previewLesson.duration}

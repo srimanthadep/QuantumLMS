@@ -86,7 +86,7 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext) {
 export async function mediaOverviewRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/media/overview", async () => {
     const rows = await ctx.db.execute(sql`
-      select a.id, a.state, a.error, a.created_at, a.duration_seconds, a.source_key, a.course_id, a.batch_id,
+      select a.id, a.state, a.error, a.created_at, a.duration_seconds, a.source_key, a.course_id, a.batch_id, a.transcript_model, a.transcript = '[]'::jsonb as transcript_empty,
         c.title as course_title, b.name as batch_name, u.full_name as uploader,
         j.state as job_state, j.attempts, j.max_attempts, j.error as job_error, j.completed_at, j.progress, j.started_at, j.created_at as uploaded_at
       from lms.media_assets a

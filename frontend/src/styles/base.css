@@ -261,11 +261,15 @@
   font-family: inherit;
   font-weight: 500;
   line-height: 1;
-  color: #ffffff !important;
   background-color: var(--bg);
   box-shadow: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.06);
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.16);
   transition: box-shadow 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+}
+
+/* Filled buttons always read white; the neutral variant takes its colour from a utility (button.tsx) so callers can still set text-danger etc. */
+.kumo-btn:not(.kumo-btn--neutral) {
+  color: #ffffff !important;
 }
 
 /* Gradient + top highlight layer */
@@ -333,5 +337,46 @@
   --bg: var(--btn-danger-bg);
   --grad-start: var(--btn-danger-grad-start);
   --grad-end: var(--btn-danger-grad-end);
+}
+
+/* Neutral variant (secondary/outline): same gradient, ring and highlight in surface greys with dark text. */
+.kumo-btn.kumo-btn--neutral {
+  --ring: var(--border);
+  --bg: var(--surface);
+  --grad-start: var(--surface);
+  --grad-end: var(--surface-2);
+  text-shadow: none;
+}
+.kumo-btn.kumo-btn--neutral:hover::before,
+.kumo-btn.kumo-btn--neutral:hover .kumo-btn__bg {
+  background: linear-gradient(to bottom, var(--surface-2), var(--surface-2));
+}
+
+/* KPI cards (StatCard, MetricTile): soft glow from the top right in the theme's primary; every other card shifts the hue a little. */
+.kpi-glow {
+  isolation: isolate;
+}
+.kpi-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 85% 85% at 78% 0%, color-mix(in oklch, var(--kpi-glow, var(--primary)) 28%, transparent), transparent 75%);
+}
+.kpi-glow:nth-child(even)::before {
+  --kpi-glow: oklch(from var(--primary) l c calc(h + 40));
+}
+.dark .kpi-glow::before {
+  opacity: 0.7;
+}
+
+/* The button's gradient, edge ring and top highlight for fills (progress bars, stepper dots) in any colour: set --fill. */
+.kumo-fill {
+  /* --fill is never set here so a [--fill:…] utility can win; primary is the fallback. */
+  background: linear-gradient(to bottom, color-mix(in oklch, var(--fill, var(--primary)), white 15%), var(--fill, var(--primary)));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--fill, var(--primary)), black 10%),
+    inset 0 1px 0 0 color-mix(in oklch, var(--fill, var(--primary)), white 30%);
 }
 

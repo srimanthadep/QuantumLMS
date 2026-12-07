@@ -21,7 +21,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
+  SkeletonCard,
   Textarea,
   Tooltip,
 } from "@/components/ui"
@@ -259,7 +259,7 @@ export default function MyNotesPage({ onToast }: MyNotesPageProps) {
       ) : !res.data ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3" role="status" aria-label="Loading notes">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-44" />
+            <SkeletonCard key={i} className="h-44" />
           ))}
         </div>
       ) : visible.length === 0 ? (

@@ -18,7 +18,7 @@ export function PanelHeader({
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-primary-text">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             {eyebrow}
           </p>
         )}

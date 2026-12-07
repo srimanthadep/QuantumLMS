@@ -5,7 +5,7 @@ import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/ui/page-header"
 import { CustomSelect } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import { api } from "@/lib/api"
 import { useResource } from "@/lib/resource"
@@ -71,7 +71,7 @@ export default function LiveClassesPage() {
 
       <StaggerItem>
         {view === "calendar" ? (
-          <Suspense fallback={<Skeleton className="h-[600px] w-full" />}>
+          <Suspense fallback={<SkeletonCard className="h-[600px]" />}>
             <ClassCalendar />
           </Suspense>
         ) : (

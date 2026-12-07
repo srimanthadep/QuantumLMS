@@ -8,7 +8,6 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { isDemoStudentEmail, isDemoEvaluatorEmail } from "@/lib/api"
 import CloverAssistantButton from "./CloverAssistantButton"
-import UploadTray from "./UploadTray"
 import { useAiAssistant } from "./AiAssistantDialog"
 import CommandPalette from "./CommandPalette"
 import MobileNav from "./MobileNav"
@@ -167,7 +166,6 @@ export default function AppShell({
           badges={badges}
         />
         <CloverAssistantButton onOpen={openAi} />
-        <UploadTray />
         <CommandPalette
           open={paletteOpen}
           onOpenChange={setPaletteOpen}

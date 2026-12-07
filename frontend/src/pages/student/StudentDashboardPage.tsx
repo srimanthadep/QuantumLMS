@@ -32,7 +32,7 @@ import {
   CardTitle,
   PageHeader,
   SegmentedControl,
-  Skeleton,
+  SkeletonCard,
 } from "@/components/ui"
 import AreaChart, { type AreaSeries } from "@/components/charts/AreaChart"
 import BarChart from "@/components/charts/BarChart"
@@ -138,7 +138,7 @@ function MetricTile({
       whileHover={{ y: -3 }}
       whileTap={{ scale: 0.985 }}
       transition={spring.snappy}
-      className="group relative flex min-h-[142px] w-full flex-col justify-between overflow-hidden rounded-[14px] border border-border/80 bg-surface p-4 sm:p-5 text-left shadow-[var(--elev-xs)] transition-[border-color,box-shadow] duration-200 hover:border-border-strong/70 hover:shadow-[var(--elev-md)]"
+      className="kpi-glow group relative flex min-h-[142px] w-full flex-col justify-between overflow-hidden rounded-[14px] border border-border/80 bg-surface p-4 sm:p-5 text-left shadow-[var(--elev-xs)] transition-[border-color,box-shadow] duration-200 hover:border-border-strong/70 hover:shadow-[var(--elev-md)]"
     >
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] font-semibold text-muted-foreground">{label}</span>
@@ -675,7 +675,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                   <Button variant="link" size="sm" onClick={() => onNavigate("Schedule")}>Open schedule</Button>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-2">
-                  {timetable.loading && [0, 1, 2].map((i) => <Skeleton key={i} className="h-[62px]" />)}
+                  {timetable.loading && [0, 1, 2].map((i) => <SkeletonCard key={i} className="h-[62px]" />)}
                   {timetable.error && <p className="text-sm text-muted-foreground">Your timetable didn't load. {timetable.error.message}</p>}
                   {timetable.week && upcoming.length === 0 && <p className="text-sm text-muted-foreground">No classes scheduled.</p>}
                   {upcoming.map((slot, index) => {

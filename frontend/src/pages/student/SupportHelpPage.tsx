@@ -50,7 +50,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  Skeleton,
+  SkeletonCard,
   Tabs,
   TabsContent,
   TabsList,
@@ -287,7 +287,7 @@ export default function SupportHelpPage({ onToast, onOpenAiModal, onNavigate }: 
           ) : !res.data ? (
             <div className="grid gap-2" role="status" aria-label="Loading help articles">
               {[0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-14" />
+                <SkeletonCard key={i} className="h-14" />
               ))}
             </div>
           ) : faqs.length === 0 ? (
@@ -356,7 +356,7 @@ export default function SupportHelpPage({ onToast, onOpenAiModal, onNavigate }: 
           {!res.data ? (
             <div className="grid gap-2" role="status" aria-label="Loading tickets">
               {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-20" />
+                <SkeletonCard key={i} className="h-20" />
               ))}
             </div>
           ) : tickets.length === 0 ? (

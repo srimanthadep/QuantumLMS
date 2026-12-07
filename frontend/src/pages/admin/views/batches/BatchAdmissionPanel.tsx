@@ -24,7 +24,7 @@ import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { CustomSelect } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonCard } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -192,10 +192,10 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
         ) : (
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]" role="status" aria-label="Loading admissions">
             <div className="space-y-5">
-              <Skeleton className="h-48" />
-              <Skeleton className="h-64" />
+              <SkeletonCard className="h-48" />
+              <SkeletonCard className="h-64" />
             </div>
-            <Skeleton className="h-80" />
+            <SkeletonCard className="h-80" />
           </div>
         )}
       </div>
@@ -388,7 +388,7 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
                 </div>
                 <p className="text-caption text-muted-foreground">A merge keeps registration history. Cancelling requires paid learners to be refunded.</p>
                 <div className="flex justify-end border-t border-border pt-4">
-                  <Button type="button" variant="outline" className="border-danger/30 text-danger hover:bg-danger-soft hover:text-danger" disabled={dirty} leftIcon={<CircleSlash aria-hidden="true" />} onClick={askCancelBatch}>
+                  <Button type="button" variant="danger" disabled={dirty} leftIcon={<CircleSlash aria-hidden="true" />} onClick={askCancelBatch}>
                     Cancel batch
                   </Button>
                 </div>

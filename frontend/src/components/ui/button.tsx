@@ -12,9 +12,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary: "kumo-btn",
-        secondary:
-          "border border-border bg-surface-2 text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.05),inset_0_1px_0_0_rgba(255,255,255,0.08)] hover:bg-surface-3 hover:border-border-strong/40 active:scale-[0.98]",
-        outline: "border border-border bg-transparent text-foreground hover:bg-surface-2 active:scale-[0.98]",
+        // Same gradient, ring and highlight as primary, in neutral greys; ghost stays plain for icon toolbars.
+        secondary: "kumo-btn kumo-btn--neutral text-foreground",
+        outline: "kumo-btn kumo-btn--neutral text-foreground",
         ghost: "text-muted-foreground hover:bg-surface-2 hover:text-foreground active:scale-[0.98]",
         danger: "kumo-btn kumo-btn--danger",
         link: "h-auto px-0 text-primary-text underline-offset-4 hover:underline",
@@ -62,6 +62,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ) => {
     const isKumo =
       variant === "primary" ||
+      variant === "secondary" ||
+      variant === "outline" ||
       variant === "default" ||
       variant === "danger" ||
       variant === "destructive" ||

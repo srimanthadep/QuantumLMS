@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "re
 import AppShell from "@/components/shell/AppShell"
 import type { NotificationSource, ShellNotification } from "@/components/shell/NotificationsMenu"
 import PageTransition from "@/components/motion/PageTransition"
-import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
+import { PageSkeleton } from "@/components/ui/skeleton"
 import EvaluatorDataProvider, { useEvaluator } from "./data/EvaluatorDataProvider"
 import { dueLabel, relTime, shortTitle } from "./data/derive"
 
@@ -28,19 +28,6 @@ function navIdFor(pathname: string): string {
   return segment in NAV_PATHS ? segment : "dashboard"
 }
 
-function PageFallback() {
-  return (
-    <div className="mt-2 space-y-4" role="status" aria-label="Loading">
-      <Skeleton className="h-9 w-64" />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Skeleton className="h-36" />
-        <Skeleton className="h-36" />
-        <Skeleton className="h-36" />
-      </div>
-      <SkeletonText lines={4} />
-    </div>
-  )
-}
 
 /** /evaluator/workspace/:id (old links) -> the submission in the queue. */
 function LegacyWorkspace() {
@@ -126,7 +113,7 @@ function EvaluatorShell() {
       notifications={notifications}
     >
       <PageTransition className="w-full pb-16">
-        <Suspense fallback={<PageFallback />}>
+        <Suspense fallback={<PageSkeleton />}>
           <Routes location={location}>
             <Route index element={<Navigate to="/evaluator/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />

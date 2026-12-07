@@ -54,7 +54,7 @@ export default function PageHeader({ title, description, actions, breadcrumb, ey
       )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 space-y-1">
-          {eyebrow && <div className="text-caption font-medium uppercase tracking-wider text-primary-text">{eyebrow}</div>}
+          {eyebrow && <div className="text-caption font-medium uppercase tracking-wider text-muted-foreground">{eyebrow}</div>}
           <h1 className="text-[24px] font-semibold leading-8 tracking-tight text-foreground sm:text-h2">{title}</h1>
           {description && <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>}
         </div>

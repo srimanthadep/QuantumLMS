@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { PageHeader } from "@/components/ui/page-header"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import { api, toApiError } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -258,9 +258,9 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
       <StaggerItem>
         {loading ? (
           <div className="space-y-3" role="status" aria-label="Loading requests">
-            <Skeleton className="h-[104px]" />
-            <Skeleton className="h-[104px]" />
-            <Skeleton className="h-[104px]" />
+            <SkeletonCard className="h-[104px]" />
+            <SkeletonCard className="h-[104px]" />
+            <SkeletonCard className="h-[104px]" />
           </div>
         ) : visible.length === 0 ? (
           hasSearch ? (

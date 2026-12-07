@@ -180,7 +180,7 @@ function FocusCard({ finished, goal, next, now }: { finished: number; goal: numb
           </span>
         </ProgressRing>
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-caption font-medium uppercase tracking-wider text-primary-text">
+          <p className="flex items-center gap-1.5 text-caption font-medium uppercase tracking-wider text-muted-foreground">
             <Target className="h-3.5 w-3.5" aria-hidden="true" /> Today's goal
           </p>
           <p className="mt-1 text-h3 font-semibold text-foreground">{left === 0 ? "Goal reached. Nice work." : `${left} more to reach today's goal`}</p>

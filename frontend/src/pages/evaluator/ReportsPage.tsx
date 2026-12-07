@@ -3,7 +3,7 @@ import { motion, useInView } from "framer-motion"
 import { CheckCircle2, Clock, Download, FileBarChart2, RotateCcw, Send, TrendingDown } from "lucide-react"
 import { cn, csvCell } from "@/lib/utils"
 import { ease } from "@/lib/motion"
-import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatCard } from "@/components/ui"
+import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, SkeletonCard, StatCard } from "@/components/ui"
 import { useToast } from "@/components/ui/toast"
 import AreaChart from "@/components/charts/AreaChart"
 import BarChart from "@/components/charts/BarChart"
@@ -47,10 +47,10 @@ export default function ReportsPage() {
         <Skeleton className="h-9 w-48" />
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-28" />
+            <SkeletonCard key={i} className="h-28" />
           ))}
         </div>
-        <Skeleton className="h-72" />
+        <SkeletonCard className="h-72" />
       </div>
     )
   }

@@ -119,7 +119,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       }
       aria-label={onClick ? resolvedTitle : undefined}
       className={cn(
-        "@container group relative flex h-full min-h-[112px] flex-col justify-between gap-3 overflow-hidden rounded-lg border border-border bg-surface p-4 shadow-[var(--elev-xs)] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+        "kpi-glow @container group relative flex h-full min-h-[112px] flex-col justify-between gap-3 overflow-hidden rounded-lg border border-border bg-surface p-4 shadow-[var(--elev-xs)] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
         onClick && "cursor-pointer hover:-translate-y-0.5 hover:border-border-strong/60 hover:shadow-[var(--elev-md)]",
         isActive && "border-primary ring-1 ring-primary",
         className,

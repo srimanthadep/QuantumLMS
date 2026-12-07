@@ -4,7 +4,7 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-
 import AppShell from "@/components/shell/AppShell"
 import type { NotificationSource, ShellNotification } from "@/components/shell/NotificationsMenu"
 import PageTransition from "@/components/motion/PageTransition"
-import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
+import { PageSkeleton } from "@/components/ui/skeleton"
 import type { CurrentUser } from "@/types"
 import { getAllTickets, subscribeToTickets, type SupportTicket } from "@/services/ticketService"
 import { api } from "@/lib/api"
@@ -46,28 +46,6 @@ function navIdFor(pathname: string): string {
   return "dashboard"
 }
 
-function SupportPageFallback() {
-  return (
-    <div className="space-y-6 pt-2" role="status" aria-label="Loading support desk">
-      <Skeleton className="h-9 w-64" />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-      </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-8">
-          <Skeleton className="h-72" />
-        </div>
-        <div className="space-y-4 lg:col-span-4">
-          <Skeleton className="h-72" />
-        </div>
-      </div>
-      <SkeletonText lines={4} />
-    </div>
-  )
-}
 
 function useSupportNotifications(tickets: SupportTicket[]): NotificationSource {
   const navigate = useNavigate()
@@ -146,7 +124,7 @@ export default function SupportPortal({ currentUser, onOpenAiModal, onToast }: S
       badges={badges}
     >
       <PageTransition transitionKey={location.pathname}>
-        <Suspense fallback={<SupportPageFallback />}>
+        <Suspense fallback={<PageSkeleton />}>
           <Routes>
             <Route index element={<SupportDashboard onOpenAiModal={onOpenAiModal} />} />
             <Route path="dashboard" element={<SupportDashboard onOpenAiModal={onOpenAiModal} />} />

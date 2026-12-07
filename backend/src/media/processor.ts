@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { createReadStream, createWriteStream } from "node:fs"
+import { createReadStream, createWriteStream, openAsBlob } from "node:fs"
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, statfs } from "node:fs/promises"
 import { availableParallelism, tmpdir } from "node:os"
 import path from "node:path"
@@ -31,11 +31,51 @@ export function runProcess(command: string, args: string[], signal?: AbortSignal
   })
 }
 
+/** Groq accepts up to 25 MB per request. */
+const GROQ_MAX_BYTES = 25 * 1024 * 1024
+
 /**
- * Speech-to-text for one job: ffmpeg pulls the audio out as a small 16 kHz mono WAV (a fraction of a second), then the
- * local Whisper model reads that instead of decoding the whole video. Half the cores go to it, the encodes use two threads.
+ * Groq's hosted Whisper on a small Opus copy of the audio (24 kb/s, so about 2 hours fit in one request).
+ * Returns null whenever it can't be used, so the caller falls back to the local model.
+ * shortcut: longer audio goes to the local model instead of being split into chunks; chunk it if long lessons should use Groq too.
  */
-async function transcribe(config: Config, input: string, format: string, dir: string, signal: AbortSignal, onSeconds: (s: number) => void): Promise<MediaResult["transcript"]> {
+export async function transcribeWithGroq(config: Config, input: string, format: string, dir: string, signal: AbortSignal,
+  request: typeof fetch = fetch): Promise<MediaResult["transcript"] | null> {
+  if (!config.GROQ_API_KEY) return null
+  try {
+    const audio = path.join(dir, "audio.ogg")
+    await runProcess(config.MEDIA_FFMPEG, ["-nostdin", "-y", "-v", "error", "-protocol_whitelist", "file,pipe", "-f", format, "-i", input,
+      "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libopus", "-b:a", "24k", audio], signal)
+    if ((await stat(audio)).size > GROQ_MAX_BYTES) return null
+    const form = new FormData()
+    form.append("file", await openAsBlob(audio, { type: "audio/ogg" }), "audio.ogg")
+    form.append("model", config.GROQ_WHISPER_MODEL)
+    form.append("response_format", "verbose_json")
+    const response = await request("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST", headers: { Authorization: `Bearer ${config.GROQ_API_KEY}` }, body: form,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15 * 60_000)]),
+    })
+    if (!response.ok) { console.warn(`Groq transcription unavailable (HTTP ${response.status}); using the local model`); return null }
+    const body = await response.json() as { segments?: { start: number; end: number; text: string }[] }
+    if (!Array.isArray(body.segments)) return null
+    return body.segments.map(s => ({ start: Number(s.start), end: Number(s.end), text: String(s.text ?? "").trim() }))
+  } catch (e) {
+    if (signal.aborted) throw e // the job was cancelled or timed out: don't start the local model
+    console.warn("Groq transcription unavailable; using the local model")
+    return null
+  }
+}
+
+/**
+ * Speech-to-text for one job: Groq's hosted Whisper when it is configured and answers; otherwise ffmpeg pulls the audio
+ * out as a small 16 kHz mono WAV and the local Whisper model reads that. Half the cores go to it, the encodes use two threads.
+ */
+async function transcribe(config: Config, input: string, format: string, dir: string, signal: AbortSignal, onSeconds: (s: number) => void): Promise<{ transcript: MediaResult["transcript"]; model: string }> {
+  const hosted = await transcribeWithGroq(config, input, format, dir, signal)
+  if (hosted && hosted.every(s => typeof s.text === "string" && Number.isFinite(s.start) && Number.isFinite(s.end))) {
+    console.info(`Transcript made by Groq (${config.GROQ_WHISPER_MODEL})`)
+    return { transcript: hosted, model: `Groq · ${config.GROQ_WHISPER_MODEL}` }
+  }
   const audio = path.join(dir, "audio.wav")
   const transcriptPath = path.join(dir, "transcript.json")
   try {
@@ -48,7 +88,8 @@ async function transcribe(config: Config, input: string, format: string, dir: st
   if ((await stat(transcriptPath)).size > 10 * 1024 * 1024) throw new Error("Transcript too large")
   const transcript = JSON.parse(await readFile(transcriptPath, "utf8")) as MediaResult["transcript"]
   if (!Array.isArray(transcript) || transcript.some(s => typeof s.text !== "string" || !Number.isFinite(s.start) || !Number.isFinite(s.end))) throw new Error("Invalid transcript")
-  return transcript
+  console.info(`Transcript made by the local model (${path.basename(config.MEDIA_MODEL_PATH)})`)
+  return { transcript, model: `Local · ${path.basename(config.MEDIA_MODEL_PATH)}` }
 }
 
 /** One job per worker, one encode at a time, with transcription running alongside. Neither input nor variants are held in RAM. */
@@ -113,7 +154,7 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
     const report = () => onProgress?.(95 * (0.75 * Math.min(1, encoded) + 0.25 * Math.min(1, transcribed)))
     // A video without a sound track has nothing to transcribe; it still gets its variants.
     const transcribing = hasAudio ? transcribe(config, input, format, dir, controller.signal, s => { transcribed = s / duration; report() }).then(t => { transcribed = 1; report(); return t })
-      : Promise.resolve([] as MediaResult["transcript"])
+      : Promise.resolve({ transcript: [] as MediaResult["transcript"], model: undefined })
     // A source that is already web-ready H.264 at 720p or less is copied as the 720p version instead of re-encoded
     // (well under a second instead of minutes). Its audio is copied too when it is already AAC.
     const video = probe.streams.find((s: { codec_type: string }) => s.codec_type === "video") as { codec_name?: string; pix_fmt?: string; height?: number }
@@ -125,8 +166,11 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
         const output = path.join(dir, `${height}.mp4`)
         const copy = copyTop && height === 720
         // Otherwise "veryfast" on every core: about 4x quicker than "fast" on two threads, for slightly larger files.
-        const videoArgs = copy ? ["-c:v", "copy"] : ["-vf", `scale=-2:'min(${height},ih)'`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "24"]
-        const audioArgs = copy && audioCodec === "aac" ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "96k"]
+        // Faster x264 presets barely help here (decode and scaling dominate) and make files 2-4x bigger. Bilinear scaling is
+        // cheaper than the default bicubic and looks the same at these sizes.
+        const videoArgs = copy ? ["-c:v", "copy"] : ["-vf", `scale=-2:'min(${height},ih)':flags=bilinear`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "24"]
+        // AAC sound is copied into every version: re-encoding it took as long as half the video encode.
+        const audioArgs = audioCodec === "aac" ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "96k"]
         await runProcess(config.MEDIA_FFMPEG, ["-nostdin", "-y", "-v", "error", "-protocol_whitelist", "file,pipe", "-f", format, "-i", input,
           "-map", "0:v:0", "-map", "0:a:0?", ...videoArgs,
           ...audioArgs, "-movflags", "+faststart", "-fs", String(config.MEDIA_TEMP_BUDGET_BYTES - source.size), "-progress", "pipe:1", "-nostats", output], controller.signal,
@@ -142,22 +186,22 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
       }
       return variants
     })()
-    pending = [transcribing, encoding]
-    const [transcript, variants] = await Promise.all([transcribing, encoding].map(p => p.catch(e => { abort(); throw e }))) as [MediaResult["transcript"], MediaResult["variants"]]
+    // The cover is picked while the variants encode. It is a bonus: a video without a usable still is still a finished video.
+    const covering = (async () => {
+      const frame = await pickCoverFrame(config, input, duration, dir, controller.signal)
+      if (!frame) return undefined
+      const key = `covers/frame-${assetId}-${Date.now().toString(36)}.jpg`
+      await storage.put(key, frame, "image/jpeg")
+      return key
+    })().catch(() => undefined)
+    pending = [transcribing, encoding, covering]
+    const [{ transcript, model: transcriptModel }, variants] = await Promise.all([transcribing, encoding].map(p => p.catch(e => { abort(); throw e }))) as [{ transcript: MediaResult["transcript"]; model?: string }, MediaResult["variants"]]
     const chapters: MediaResult["chapters"] = []
     for (const segment of transcript) {
       if (!chapters.length || segment.start >= chapters[chapters.length - 1].start + 300) chapters.push({ start: segment.start, title: segment.text.trim().slice(0, 100) || `Chapter ${chapters.length + 1}` })
     }
-    // A cover is a bonus: a video without a usable still is still a finished video.
-    let poster: string | undefined
-    try {
-      const frame = await pickCoverFrame(config, input, duration, dir, controller.signal)
-      if (frame) {
-        poster = `covers/frame-${assetId}-${Date.now().toString(36)}.jpg`
-        await storage.put(poster, frame, "image/jpeg")
-      }
-    } catch { poster = undefined }
-    return { duration, variants, transcript, chapters, poster }
+    const poster = await covering
+    return { duration, variants, transcript, transcriptModel, chapters, poster }
   } finally {
     await Promise.allSettled(pending)
     clearTimeout(timeout); clearInterval(diskCheck); signal?.removeEventListener("abort", abort)

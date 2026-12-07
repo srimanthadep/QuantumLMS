@@ -1,0 +1,1 @@
+ALTER TABLE "lms"."media_assets" ADD COLUMN "transcript_model" text;

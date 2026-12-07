@@ -25,7 +25,18 @@ function ClerkWithRouter({ children }: { children: ReactNode }) {
       routerPush={(to) => navigate(to)}
       routerReplace={(to) => navigate(to, { replace: true })}
       appearance={{
-        variables: { colorPrimary: "#6d4aff", borderRadius: "0.75rem", fontFamily: "inherit" },
+        // The app's tokens, so the sign-in card follows light/dark and the chosen accent.
+        variables: {
+          colorPrimary: "var(--primary)",
+          colorBackground: "var(--surface)",
+          colorInput: "var(--surface-2)",
+          colorForeground: "var(--foreground)",
+          colorMutedForeground: "var(--muted-foreground)",
+          colorBorder: "var(--border)",
+          colorNeutral: "var(--foreground)",
+          borderRadius: "0.75rem",
+          fontFamily: "inherit",
+        },
         elements: { cardBox: "shadow-[var(--elev-md)] border border-border", footer: "bg-transparent" },
       }}
     >

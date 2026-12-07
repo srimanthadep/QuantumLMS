@@ -24,7 +24,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonCard } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api } from "@/lib/api"
 import { cn, formatINR } from "@/lib/utils"
@@ -149,7 +149,7 @@ export default function Student360Sheet({ studentId, preview, focusCourseId, aud
           <div className="flex items-start gap-4">
             <Avatar name={name} src={s?.avatar_url ?? preview?.avatar_url} size="xl" />
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-primary-text">Student 360</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Student 360</p>
               <SheetTitle className="mt-0.5 truncate text-xl">{name}</SheetTitle>
               <SheetDescription className="mt-0.5 truncate text-xs">{email}</SheetDescription>
               <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -201,10 +201,10 @@ export default function Student360Sheet({ studentId, preview, focusCourseId, aud
             <div className="space-y-4" role="status" aria-label="Loading learner">
               <div className="grid grid-cols-3 gap-3">
                 {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <Skeleton key={i} className="h-[72px]" />
+                  <SkeletonCard key={i} className="h-[72px]" />
                 ))}
               </div>
-              <Skeleton className="h-40 w-full" />
+              <SkeletonCard className="h-40" />
             </div>
           )}
 

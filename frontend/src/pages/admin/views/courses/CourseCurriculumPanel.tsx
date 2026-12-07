@@ -313,23 +313,26 @@ export default function CourseCurriculumPanel({ courseId, modules, lessons, muta
                                       {[style.label, formatMinutes(l.minutes) || (l.type === "video" ? "waiting for its video" : null)].filter(Boolean).join(" · ")}
                                     </span>
                                   </span>
+                                  {/* Fixed slot so every badge starts on the same line, whatever its text. */}
+                                  <span className="hidden w-32 shrink-0 sm:flex">
                                   {CONTENT_TYPES.includes(l.type) && (
-                                    <Badge tone={contentReady(l) ? "success" : "warning"} size="sm" dot={contentReady(l)} className="hidden shrink-0 sm:inline-flex">
+                                    <Badge tone={contentReady(l) ? "success" : "warning"} size="sm" dot={contentReady(l)} className="shrink-0">
                                       {contentReady(l) ? (l.type === "code" ? "Exercise ready" : "Uploaded") : l.type === "code" ? "No exercise yet" : "No file yet"}
                                     </Badge>
                                   )}
                                   {l.type === "video" &&
                                     (playable ? (
-                                      <Badge tone="success" size="sm" dot className="hidden shrink-0 sm:inline-flex">
+                                      <Badge tone="success" size="sm" dot className="shrink-0">
                                         Video ready
                                       </Badge>
                                     ) : (
-                                      <Badge tone="warning" size="sm" className="hidden shrink-0 sm:inline-flex">
+                                      <Badge tone="warning" size="sm" className="shrink-0">
                                         No video yet
                                       </Badge>
                                     ))}
+                                  </span>
                                 </button>
-                                <div className="flex shrink-0 items-center gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                                <div className="flex shrink-0 items-center justify-end gap-0.5 sm:w-[168px] sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                                   <Button size="icon-sm" variant="ghost" aria-label={`Move ${l.title} up`} disabled={lIdx === 0 || busyOrder} onClick={() => void move("lesson", l.id, -1)}>
                                     <ArrowUp aria-hidden="true" />
                                   </Button>

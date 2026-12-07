@@ -3,7 +3,7 @@ import { motion } from "framer-motion"
 import { ArrowRight, Briefcase, FileText, Mic, Users } from "lucide-react"
 import PlacementWorkspace from "@/components/placement/PlacementWorkspace"
 import { transition } from "@/lib/motion"
-import { Button, EmptyState, PageHeader, Progress, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui"
+import { Button, EmptyState, PageHeader, Progress, Skeleton, SkeletonCard, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui"
 import ProgressRing from "@/components/charts/ProgressRing"
 import type { StudentNavPage } from "./studentTypes"
 import { atsScore, type ResumeState } from "./career/careerData"
@@ -97,8 +97,8 @@ export default function CareerHubPage({ onToast, onNavigate, initialTab = "jobs"
     return (
       <div className="flex flex-col gap-5" role="status" aria-label="Loading the Career Hub">
         <Skeleton className="h-16 w-1/3" />
-        <Skeleton className="h-48" />
-        <Skeleton className="h-80" />
+        <SkeletonCard className="h-48" />
+        <SkeletonCard className="h-80" />
       </div>
     )
   }

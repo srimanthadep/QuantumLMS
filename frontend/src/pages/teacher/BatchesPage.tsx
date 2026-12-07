@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { PageHeader } from "@/components/ui/page-header"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import { api } from "@/lib/api"
 import { useResource } from "@/lib/resource"
@@ -94,7 +94,7 @@ export default function BatchesPage() {
       <StaggerItem>
         {res.loading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading batches">
-            {[0, 1, 2].map((i) => <Skeleton key={i} className="h-80" />)}
+            {[0, 1, 2].map((i) => <SkeletonCard key={i} className="h-80" />)}
           </div>
         ) : res.error ? (
           <EmptyState title="Batches couldn't be loaded" description={res.error.message} action={<Button variant="outline" onClick={() => void res.reload()}>Try again</Button>} />

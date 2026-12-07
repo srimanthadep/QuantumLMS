@@ -4,7 +4,7 @@ import AppShell from "@/components/shell/AppShell"
 import type { NotificationSource, ShellNotification } from "@/components/shell/NotificationsMenu"
 import PageTransition from "@/components/motion/PageTransition"
 import type { StudentNavPage, CourseItem } from "./studentTypes"
-import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
+import { PageSkeleton } from "@/components/ui/skeleton"
 import StudentDataProvider, { useStudentData } from "./data/StudentDataProvider"
 import { useLiveClassAlerts } from "./data/useLiveClassAlerts"
 import type { SubmissionInput } from "./data/actions"
@@ -96,18 +96,6 @@ function navIdFor(page: StudentNavPage): string {
   }
 }
 
-function StudentPageFallback() {
-  return (
-    <div className="mt-4 space-y-4" role="status" aria-label="Loading">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Skeleton className="h-40" />
-        <Skeleton className="h-40" />
-        <Skeleton className="h-40" />
-      </div>
-      <SkeletonText lines={4} />
-    </div>
-  )
-}
 
 interface StudentPortalProps {
   onOpenAiModal: () => void
@@ -400,7 +388,7 @@ function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalPr
       {enrollmentCourse && <EnrollmentDialog key={enrollmentCourse.id} target={{ kind: "course", id: enrollmentCourse.id, title: enrollmentCourse.title }} onClose={() => setEnrollmentCourse(null)} onEnrolled={async () => { await data.reloadCore(); onToast("Your enrollment is confirmed."); navigateTo("Course Details", enrollmentCourse.id) }} />}
       {enrollmentBatch && <EnrollmentDialog key={enrollmentBatch.id} target={enrollmentBatch} onClose={() => setEnrollmentBatch(null)} onEnrolled={async () => { setBatchRefreshKey((k) => k + 1); onToast("You have joined the batch."); setEnrollmentBatch(null) }} />}
       <PageTransition transitionKey={activeTab === "Course Details" ? `course-${selectedCourseId}` : activeTab} className="w-full">
-        <Suspense fallback={<StudentPageFallback />}>{renderPage()}</Suspense>
+        <Suspense fallback={<PageSkeleton />}>{renderPage()}</Suspense>
       </PageTransition>
     </AppShell>
   )

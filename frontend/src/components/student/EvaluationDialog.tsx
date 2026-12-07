@@ -4,7 +4,7 @@ import { CheckCircle2, Clock, MessageSquareQuote, RotateCcw, Scale, Search } fro
 import { cn } from "@/lib/utils"
 import { ease, transition } from "@/lib/motion"
 import { Badge, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, EmptyState, Field, Textarea } from "@/components/ui"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonCard } from "@/components/ui/skeleton"
 import ProgressRing from "@/components/charts/ProgressRing"
 import type { AssignmentData } from "@/pages/student/studentTypes"
 import { loadEvaluation, type StudentEvaluation, type StudentRequest } from "@/pages/student/data/evaluation"
@@ -76,10 +76,10 @@ export default function EvaluationDialog({ assignment, onClose, onRequest, onToa
               />
             ) : !data ? (
               <div className="grid gap-3" role="status" aria-label="Loading the evaluation">
-                <Skeleton className="h-20" />
-                <Skeleton className="h-14" />
-                <Skeleton className="h-14" />
-                <Skeleton className="h-14" />
+                <SkeletonCard className="h-20" />
+                <SkeletonCard className="h-14" />
+                <SkeletonCard className="h-14" />
+                <SkeletonCard className="h-14" />
               </div>
             ) : (
               <>

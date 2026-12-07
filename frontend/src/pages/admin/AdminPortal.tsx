@@ -3,7 +3,7 @@ import { lazy, Suspense, useState } from "react"
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom"
 import AppShell from "@/components/shell/AppShell"
 import PageTransition from "@/components/motion/PageTransition"
-import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
+import { PageSkeleton } from "@/components/ui/skeleton"
 import type { CurrentUser } from "@/types"
 import { useAdminStore } from "@/data/adminStore"
 import {
@@ -60,20 +60,6 @@ function navIdFor(pathname: string): string {
   return segment in NAV_PATHS ? segment : "overview"
 }
 
-function PageFallback() {
-  return (
-    <div className="mt-2 space-y-4" role="status" aria-label="Loading">
-      <Skeleton className="h-9 w-64" />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-      </div>
-      <SkeletonText lines={6} />
-    </div>
-  )
-}
 
 export default function AdminPortal({
   role = "Admin",
@@ -83,7 +69,7 @@ export default function AdminPortal({
   // If role is Super Admin, redirect/render SuperAdminPortal
   if (role === "Super Admin" || currentUser?.role === "Super Admin") {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense fallback={<PageSkeleton />}>
         <SuperAdminPortal onToast={onToast} currentUser={currentUser} />
       </Suspense>
     )
@@ -141,7 +127,7 @@ export default function AdminPortal({
     >
       {store.error&&<p role="alert" className="mb-4 rounded-xl border border-destructive/30 p-4 text-sm text-destructive">{store.error} Displayed records may be incomplete. Refresh to retry.</p>}
       <PageTransition>
-        <Suspense fallback={<PageFallback />}>
+        <Suspense fallback={<PageSkeleton />}>
           <Routes>
             <Route
               path="/"

@@ -703,16 +703,16 @@
 
 /* Dark constants (--pd-*) and the active palette. */
 .dark {
-  --pd-n-50: #18181b;
-  --pd-n-100: #202024;
-  --pd-n-200: #26262b;
-  --pd-n-300: #34343a;
-  --pd-n-400: #8a8a93;
-  --pd-n-500: #a1a1aa;
-  --pd-n-600: #b4b4bc;
-  --pd-n-700: #d4d4d8;
-  --pd-n-800: #e4e4e7;
-  --pd-n-900: #ededef;
+  --pd-n-50: #161616;
+  --pd-n-100: #1c1c1c;
+  --pd-n-200: #242424;
+  --pd-n-300: #333333;
+  --pd-n-400: #8f8f8f;
+  --pd-n-500: #a1a1a1;
+  --pd-n-600: #b4b4b4;
+  --pd-n-700: #d4d4d4;
+  --pd-n-800: #e5e5e5;
+  --pd-n-900: #ededed;
   --pd-n-950: #fafafa;
   --pd-purple-50: color-mix(in oklab, var(--primary) 10%, var(--surface));
   --pd-purple-100: color-mix(in oklab, var(--primary) 16%, var(--surface));

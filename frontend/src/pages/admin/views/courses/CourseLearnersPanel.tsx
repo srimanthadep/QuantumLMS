@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { useAdminStore } from "@/data/adminStore"
 import { api } from "@/lib/api"
@@ -178,7 +178,7 @@ export default function CourseLearnersPanel({ courseId, courseTitle, store, onTo
       {!learners && loading && (
         <div className="space-y-2" role="status" aria-label="Loading learners">
           {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-16 w-full" />
+            <SkeletonCard key={i} className="h-16" />
           ))}
         </div>
       )}

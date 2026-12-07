@@ -28,7 +28,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import EmptyState from "@/components/ui/empty-state"
 import { PageHeader } from "@/components/ui/page-header"
 import { Progress } from "@/components/ui/progress"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Skeleton, SkeletonCard } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import CourseCover from "@/components/shared/CourseCover"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
@@ -257,7 +257,7 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
         <div className="space-y-4" role="status" aria-label="Loading batch">
           <Skeleton className="h-4 w-48" />
           <Skeleton className="h-9 w-80" />
-          <Skeleton className="h-36 w-full" />
+          <SkeletonCard className="h-36" />
           <Skeleton className="h-10 w-full max-w-xl" />
         </div>
       )
@@ -541,11 +541,11 @@ function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) 
                 const current = i === stageIndex
                 return (
                   <li key={stage} aria-current={current ? "step" : undefined} className="relative flex flex-col items-center gap-1.5 text-center">
-                    {i > 0 && <span className={cn("absolute right-1/2 top-3.5 h-0.5 w-full -translate-y-1/2", i === 3 && "hidden sm:block", i <= stageIndex ? "bg-primary" : "bg-border")} aria-hidden="true" />}
+                    {i > 0 && <span className={cn("absolute right-1/2 top-3.5 h-0.5 w-full -translate-y-1/2", i === 3 && "hidden sm:block", i < stageIndex ? "kumo-fill [--fill:var(--success)]" : i === stageIndex ? "kumo-fill" : "bg-border")} aria-hidden="true" />}
                     <span
                       className={cn(
                         "relative z-[1] flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold",
-                        done && "bg-primary text-primary-foreground",
+                        done && "kumo-fill text-white dark:text-black [--fill:var(--success)]",
                         current && "bg-surface text-primary-text ring-2 ring-primary",
                         !done && !current && "border border-border bg-surface text-muted-foreground",
                       )}

@@ -23,7 +23,7 @@ import { Card } from "@/components/ui/card"
 import EmptyState from "@/components/ui/empty-state"
 import { PageHeader } from "@/components/ui/page-header"
 import { Progress } from "@/components/ui/progress"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Skeleton, SkeletonCard } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import CourseCover from "@/components/shared/CourseCover"
 import AssessmentAuthoringPanel from "@/components/admin/AssessmentAuthoringPanel"
@@ -301,8 +301,8 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
         <div className="space-y-3" role="status" aria-label="Loading course">
           <Skeleton className="h-10 w-full max-w-xl" />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Skeleton className="h-64" />
-            <Skeleton className="h-64" />
+            <SkeletonCard className="h-64" />
+            <SkeletonCard className="h-64" />
           </div>
         </div>
       ) : (

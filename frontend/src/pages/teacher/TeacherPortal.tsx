@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "re
 import AppShell from "@/components/shell/AppShell"
 import type { NotificationSource, ShellNotification } from "@/components/shell/NotificationsMenu"
 import PageTransition from "@/components/motion/PageTransition"
-import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
+import { PageSkeleton } from "@/components/ui/skeleton"
 import { TeacherDataProvider, useTeacherData } from "./teacherStore"
 
 const TeacherDashboardPage = lazy(() => import("./TeacherDashboardPage"))
@@ -57,19 +57,6 @@ function navIdFor(pathname: string): string {
   return SEGMENT_TO_NAV[segment] ?? "dashboard"
 }
 
-function TeacherPageFallback() {
-  return (
-    <div className="mt-2 space-y-4" role="status" aria-label="Loading">
-      <Skeleton className="h-9 w-64" />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Skeleton className="h-36" />
-        <Skeleton className="h-36" />
-        <Skeleton className="h-36" />
-      </div>
-      <SkeletonText lines={4} />
-    </div>
-  )
-}
 
 /** /teacher/live-class/review/:sessionId (old links) -> that session's recording. */
 function LegacyReviewRedirect() {
@@ -149,7 +136,7 @@ function TeacherShell() {
       notifications={notifications}
     >
       <PageTransition className="w-full pb-16">
-        <Suspense fallback={<TeacherPageFallback />}>
+        <Suspense fallback={<PageSkeleton />}>
           <Routes location={location}>
             <Route index element={<TeacherDashboardPage />} />
             <Route path="courses" element={<CoursesPage />} />

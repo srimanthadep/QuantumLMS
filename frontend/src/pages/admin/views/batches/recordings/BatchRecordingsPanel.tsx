@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, Clapperboard, Clock3, FileVideo, Loader2, Pl
 import { Badge, type BadgeTone } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonCard } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
@@ -182,9 +182,9 @@ export default function BatchRecordingsPanel({ batchId, focusSessionId, onFocusH
 
       {loading ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
+          <SkeletonCard className="h-40" />
+          <SkeletonCard className="h-40" />
+          <SkeletonCard className="h-40" />
         </div>
       ) : visible.length === 0 ? (
         <EmptyBlock

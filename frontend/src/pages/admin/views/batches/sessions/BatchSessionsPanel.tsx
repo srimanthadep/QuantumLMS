@@ -27,7 +27,7 @@ import { DateTimePicker } from "@/components/ui/date-picker"
 import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
 import { PROVIDER_LABEL, type Links } from "@/components/live/SessionScheduleForm"
@@ -297,7 +297,7 @@ export default function BatchSessionsPanel({
       {/* Next class hero + counts */}
       <div className="grid grid-cols-3 gap-3 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] [&>*:first-child]:col-span-3 lg:[&>*:first-child]:col-span-1">
         {loading ? (
-          <Skeleton className="h-[116px]" />
+          <SkeletonCard className="h-[116px]" />
         ) : nextClass ? (
           <Card className={cn("flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center", live && "border-success/40")}>
             <div className="min-w-0">
@@ -353,8 +353,8 @@ export default function BatchSessionsPanel({
 
         {loading ? (
           <div className="space-y-2 p-4">
-            <Skeleton className="h-16" />
-            <Skeleton className="h-16" />
+            <SkeletonCard className="h-16" />
+            <SkeletonCard className="h-16" />
           </div>
         ) : list.length === 0 ? (
           <div className="p-4">
@@ -509,7 +509,7 @@ export default function BatchSessionsPanel({
             <div className="space-y-3">
               <p className="text-caption text-muted-foreground">{verified ? "Verified by QuantumLive: time each learner actually spent in the class." : "Link clicks, not verified presence in the meeting."}</p>
               {busy ? (
-                <Skeleton className="h-24" />
+                <SkeletonCard className="h-24" />
               ) : records.length ? (
                 <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-md border border-border">
                   {records.map((r) => (

@@ -28,7 +28,7 @@ import EmptyState from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { PageHeader } from "@/components/ui/page-header"
 import { Progress } from "@/components/ui/progress"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Skeleton, SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import CourseCover from "@/components/shared/CourseCover"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
@@ -80,7 +80,7 @@ export default function TeacherBatchWorkspacePage() {
       <div className="space-y-4" role="status" aria-label="Loading batch">
         <Skeleton className="h-4 w-48" />
         <Skeleton className="h-9 w-80" />
-        <Skeleton className="h-36 w-full" />
+        <SkeletonCard className="h-36" />
         <Skeleton className="h-10 w-full max-w-xl" />
       </div>
     )

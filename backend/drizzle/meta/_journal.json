@@ -225,6 +225,13 @@
       "when": 1796295376032,
       "tag": "0031_support_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796448300508,
+      "tag": "0032_transcript_model",
+      "breakpoints": true
     }
   ]
 }

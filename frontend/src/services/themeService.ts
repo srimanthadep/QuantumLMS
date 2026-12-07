@@ -18,7 +18,7 @@ export interface ThemeAccent {
 
 export const THEME_ACCENTS: ThemeAccent[] = [
   { id: "violet", name: "Violet", colorHex: "#6d4aff" },
-  { id: "blue", name: "Kumo Blue", colorHex: "#1a6dff" },
+  { id: "blue", name: "Kumo Blue", colorHex: "#1766f5" },
   { id: "orange", name: "Kumo Orange", colorHex: "#ff6900" },
   { id: "emerald", name: "Emerald", colorHex: "#047857" },
   { id: "amber", name: "Amber", colorHex: "#b45309" },

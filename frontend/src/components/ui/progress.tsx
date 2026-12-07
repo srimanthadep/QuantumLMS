@@ -12,11 +12,11 @@ export interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const TONES = {
-  primary: "bg-primary",
-  success: "bg-success",
-  warning: "bg-warning",
-  danger: "bg-danger",
-  info: "bg-info",
+  primary: "kumo-fill",
+  success: "kumo-fill [--fill:var(--success)]",
+  warning: "kumo-fill [--fill:var(--warning)]",
+  danger: "kumo-fill [--fill:var(--danger)]",
+  info: "kumo-fill [--fill:var(--info)]",
 }
 
 /** Progress bar; the fill animates with scaleX (transform only). */

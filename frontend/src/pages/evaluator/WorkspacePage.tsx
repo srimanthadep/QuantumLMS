@@ -21,7 +21,7 @@ import {
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { transition } from "@/lib/motion"
-import { Avatar, Badge, Button, Card, CardContent, EmptyState, Field, Kbd, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Textarea, Tooltip } from "@/components/ui"
+import { Avatar, Badge, Button, Card, CardContent, EmptyState, Field, Kbd, Skeleton, SkeletonCard, Tabs, TabsContent, TabsList, TabsTrigger, Textarea, Tooltip } from "@/components/ui"
 import { useToast } from "@/components/ui/toast"
 import ProgressRing from "@/components/charts/ProgressRing"
 import CodeViewer from "@/components/evaluator/CodeViewer"
@@ -796,8 +796,8 @@ function WorkspaceSkeleton() {
         </div>
       </div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(400px,480px)]">
-        <Skeleton className="h-[420px]" />
-        <Skeleton className="h-[560px]" />
+        <SkeletonCard className="h-[420px]" />
+        <SkeletonCard className="h-[560px]" />
       </div>
     </div>
   )

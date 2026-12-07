@@ -1341,6 +1341,8 @@ export const media_assets = lms.table("media_assets", {
   duration_seconds: integer(),
   transcript: jsonb().$type<{ start: number; end: number; text: string }[]>().notNull().default([]),
   draft_chapters: jsonb().$type<{ start: number; title: string }[]>().notNull().default([]),
+  /** Which speech-to-text model made the transcript, e.g. "Groq · whisper-large-v3-turbo" or "Local · whisper-base". Null: no audio, or made before this was recorded. */
+  transcript_model: text(),
   /** The best still from the video (storage key), used as the course cover. */
   poster_key: text(),
   error: text(),

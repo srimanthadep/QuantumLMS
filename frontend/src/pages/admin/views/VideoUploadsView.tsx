@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertCircle, CheckCircle2, Clock, Film, Loader2, RefreshCw, RotateCcw, UploadCloud } from "lucide-react"
-import { Badge, Button, Card, EmptyState, PageHeader, Progress, SegmentedControl, Skeleton } from "@/components/ui"
+import { AlertCircle, Captions, CheckCircle2, Clock, Film, Loader2, RefreshCw, RotateCcw, UploadCloud } from "lucide-react"
+import { Badge, Button, Card, EmptyState, PageHeader, Progress, SegmentedControl, SkeletonCard } from "@/components/ui"
 import type { BadgeTone } from "@/components/ui"
 import { api } from "@/lib/api"
 import { formatDateTime, formatDuration, timeAgo } from "@/lib/utils"
@@ -11,6 +11,9 @@ interface UploadRow {
   error: string | null
   created_at: string
   duration_seconds: number | null
+  /** e.g. "Groq · whisper-large-v3-turbo"; null for silent videos and older uploads. */
+  transcript_model: string | null
+  transcript_empty: boolean
   source_key: string
   course_title: string | null
   batch_name: string | null
@@ -135,8 +138,8 @@ export default function VideoUploadsView({ onToast }: { onToast: (msg: string) =
         <EmptyState icon={<AlertCircle aria-hidden="true" />} title="Uploads didn't load" description={error} action={<Button onClick={() => void load()}>Try again</Button>} />
       ) : !rows ? (
         <div className="space-y-3" role="status" aria-label="Loading uploads">
-          <Skeleton className="h-20" />
-          <Skeleton className="h-20" />
+          <SkeletonCard className="h-20" />
+          <SkeletonCard className="h-20" />
         </div>
       ) : shown.length === 0 ? (
         <EmptyState
@@ -181,6 +184,12 @@ export default function VideoUploadsView({ onToast }: { onToast: (msg: string) =
                     <p className="mt-1 flex items-center gap-1.5 text-caption text-success">
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       Processed in {formatDuration(Date.parse(r.completed_at) - Date.parse(r.started_at ?? r.uploaded_at ?? r.completed_at))} · finished {formatDateTime(r.completed_at)}
+                    </p>
+                  )}
+                  {r.state === "ready" && (
+                    <p className="mt-0.5 flex items-center gap-1.5 text-caption text-muted-foreground">
+                      <Captions className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Transcript: {r.transcript_model ?? (r.transcript_empty ? "no speech to transcribe" : "model not recorded")}
                     </p>
                   )}
                   {r.state === "failed" && reason && <p className="mt-1 flex items-start gap-1.5 text-caption text-danger"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{reason}</p>}

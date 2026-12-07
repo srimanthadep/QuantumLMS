@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { ArrowRight, CheckCircle2, Hand, RotateCcw, Scale } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { spring, transition } from "@/lib/motion"
-import { Avatar, Badge, Button, Card, CardContent, EmptyState, Field, PageHeader, SegmentedControl, Sheet, SheetContent, SheetTitle, Skeleton, Textarea } from "@/components/ui"
+import { Avatar, Badge, Button, Card, CardContent, EmptyState, Field, PageHeader, SegmentedControl, Sheet, SheetContent, SheetTitle, SkeletonCard, Textarea } from "@/components/ui"
 import { useToast } from "@/components/ui/toast"
 import RubricScorer from "@/components/evaluator/RubricScorer"
 import ScoreDial from "@/components/evaluator/ScoreDial"
@@ -255,8 +255,8 @@ function RequestDetail({ request: r }: { request: ReevaluationItem }) {
           </div>
           {!ws.data ? (
             <div className="grid gap-2" role="status" aria-label="Loading the marking">
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
+              <SkeletonCard className="h-24" />
+              <SkeletonCard className="h-24" />
             </div>
           ) : !rubric ? (
             <p className="text-sm text-muted-foreground">This assessment has no rubric.</p>

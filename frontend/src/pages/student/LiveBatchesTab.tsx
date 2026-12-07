@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { CalendarDays, Clock, PlayCircle, Radio, Users, Video } from "lucide-react"
-import { Badge, Button, Card, EmptyState, Skeleton } from "@/components/ui"
+import { Badge, Button, Card, EmptyState, SkeletonCard } from "@/components/ui"
 import { api } from "@/lib/api"
 import type { EnrollmentTarget } from "@/components/student/EnrollmentDialog"
 import type { StudentNavPage } from "./studentTypes"
@@ -77,9 +77,9 @@ export default function LiveBatchesTab({ query, refreshKey, onJoin, onNavigate, 
   if (mine === null) {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading live batches">
-        <Skeleton className="h-44" />
-        <Skeleton className="h-44" />
-        <Skeleton className="h-44" />
+        <SkeletonCard className="h-44" />
+        <SkeletonCard className="h-44" />
+        <SkeletonCard className="h-44" />
       </div>
     )
   }

@@ -44,7 +44,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
+  SkeletonCard,
   Tabs,
   TabsContent,
   TabsList,
@@ -362,7 +362,7 @@ function CourseView({
               ) : materials.loading ? (
                 <div className="grid gap-2" role="status" aria-label="Loading materials">
                   {[0, 1, 2].map((i) => (
-                    <Skeleton key={i} className="h-16" />
+                    <SkeletonCard key={i} className="h-16" />
                   ))}
                 </div>
               ) : (
@@ -761,7 +761,7 @@ function QandA({ course, userName, userAvatar, onToast }: { course: CourseItem; 
       {qa.loading && (
         <div className="grid gap-3" role="status" aria-label="Loading questions">
           {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-24" />
+            <SkeletonCard key={i} className="h-24" />
           ))}
         </div>
       )}

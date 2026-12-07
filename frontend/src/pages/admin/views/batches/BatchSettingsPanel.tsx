@@ -268,7 +268,7 @@ export default function BatchSettingsPanel({
             description="Only an empty batch can be deleted. To keep registration history, cancel it in Admissions & team instead."
             className="border-danger/25"
             actions={
-              <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onDelete} leftIcon={<Trash2 aria-hidden="true" />} className="border-danger/30 text-danger hover:bg-danger-soft hover:text-danger">
+              <Button type="button" variant="danger" size="sm" disabled={saving} onClick={onDelete} leftIcon={<Trash2 aria-hidden="true" />}>
                 Delete batch
               </Button>
             }

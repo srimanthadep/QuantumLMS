@@ -3,7 +3,7 @@ import { CheckCircle2, FileUp, Loader2, Play, Save, Upload, XCircle } from "luci
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Skeleton, SkeletonCard } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import Markdown from "@/components/lesson/Markdown"
@@ -125,7 +125,7 @@ function FileLessonEditor({ courseId, lesson, mutate }: { courseId: string; less
           ) : html ? (
             <NotesViewer html={html} title={lesson.title} />
           ) : (
-            <Skeleton className="h-64 w-full" />
+            <SkeletonCard className="h-64" />
           )}
         </div>
       )}
@@ -191,7 +191,7 @@ function CodeLessonEditor({ courseId, lesson, mutate }: { courseId: string; less
   }
 
   if (loadError) return <p role="alert" className="text-sm text-danger">{loadError}</p>
-  if (!saved) return <Skeleton className="h-96 w-full" />
+  if (!saved) return <SkeletonCard className="h-96" />
 
   return (
     <Tabs defaultValue="problem" variant="underline" onValueChange={(v) => v === "submissions" && !subs && void api.get<{ submissions: SubmissionRow[] }>(`${base}/submissions`, { bypassCache: true }).then((r) => setSubs(r.submissions)).catch(() => setSubs([]))}>
@@ -260,7 +260,7 @@ function CodeLessonEditor({ courseId, lesson, mutate }: { courseId: string; less
 
       <TabsContent value="submissions" className="mt-4">
         {!subs ? (
-          <Skeleton className="h-32 w-full" />
+          <SkeletonCard className="h-32" />
         ) : !subs.length ? (
           <p className="text-sm text-muted-foreground">No learner has submitted this exercise yet.</p>
         ) : (
