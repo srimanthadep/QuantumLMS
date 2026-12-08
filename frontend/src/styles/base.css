@@ -380,3 +380,10 @@
     inset 0 1px 0 0 color-mix(in oklch, var(--fill, var(--primary)), white 30%);
 }
 
+
+/* While the mobile dock is on screen, --dock-space lifts viewport-fixed bottom UI (toasts, Clover, floating bars) above it; unset on desktop. */
+@media (width < 64rem) {
+  :root:has(.shell-dock) {
+    --dock-space: calc(var(--shell-dock-h) + env(safe-area-inset-bottom));
+  }
+}

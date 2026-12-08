@@ -233,7 +233,7 @@ export default function GradesPage({ onToast, initialView = "grades", onNavigate
                     )}
                   </div>
                 </Card>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                   <StatCard
                     title="Term GPA"
                     value={termGpa !== null ? termGpa.toFixed(2) : "–"}
@@ -242,7 +242,7 @@ export default function GradesPage({ onToast, initialView = "grades", onNavigate
                     icon={GraduationCap}
                   />
                   <StatCard title="Average score" value={rows.length ? `${average}%` : "–"} trend={`${term === "All" ? "All terms" : term}`} tone="success" icon={Percent} />
-                  <Card className="p-4 sm:col-span-2 lg:col-span-1 xl:col-span-2">
+                  <Card className="col-span-2 p-4 sm:col-span-2 lg:col-span-1 xl:col-span-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13px] font-medium text-muted-foreground">Degree credits</span>
                       <BookOpen className="h-4 w-4 text-info" aria-hidden="true" />

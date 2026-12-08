@@ -254,7 +254,7 @@ export default function TeacherDashboardPage() {
         )}
 
         <StaggerItem>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key numbers">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key numbers">
             <StatCard
               title="Learners"
               value={students.length}

@@ -148,11 +148,11 @@ function MetricTile({
       </div>
 
       <div className="my-1">
-        <p className="truncate text-[30px] font-bold leading-none tracking-tight text-foreground">{value}</p>
+        <p className="truncate text-[30px] max-sm:text-[24px] font-bold leading-none tracking-tight text-foreground">{value}</p>
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/50">
-        <p className={cn("truncate text-xs font-medium", style.text)}>{detail}</p>
+      <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/50 max-sm:flex-col max-sm:items-start max-sm:gap-1">
+        <p className={cn("max-w-full truncate text-xs font-medium", style.text)}>{detail}</p>
         {badgeText && (
           <Badge
             size="sm"
@@ -166,7 +166,7 @@ function MetricTile({
           <Sparkline
             data={sparkline}
             stroke={style.line}
-            className="h-6 w-16 shrink-0 opacity-80 transition-transform duration-300 group-hover:scale-105"
+            className="h-6 w-16 shrink-0 opacity-80 max-sm:hidden transition-transform duration-300 group-hover:scale-105"
           />
         )}
       </div>
@@ -455,7 +455,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
         <StaggerItem>
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_360px] items-start">
             {/* Left Column: Standardized KPI Cards in a balanced 2x2 Grid */}
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 min-w-0" aria-label="Learning signals">
+            <div className="grid grid-cols-2 gap-3 sm:gap-3.5 sm:grid-cols-2 min-w-0" aria-label="Learning signals">
               <MetricTile
                 label="Learning momentum"
                 value={`${chart.total}h`}
