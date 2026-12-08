@@ -2,8 +2,10 @@ import { buildApp } from "./app.js"
 import { createContext } from "./bootstrap.js"
 import { loadConfig } from "./config.js"
 import { modules, startJobs } from "./modules.js"
+import { initSentry, Sentry } from "./sentry.js"
 
 const config = loadConfig()
+initSentry(config, "api")
 const ctx = createContext(config)
 const app = await buildApp(ctx, { modules })
 const stopJobs = startJobs(ctx, app.log)
@@ -16,6 +18,7 @@ async function shutdown(signal: string, code = 0) {
   stopJobs()
   await app.close().catch(() => undefined)
   await ctx.pool.end().catch(() => undefined)
+  await Sentry.flush(2000).catch(() => undefined)
   process.exit(code)
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"))

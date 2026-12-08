@@ -2,6 +2,7 @@ import React from "react"
 import ReactDOM from "react-dom/client"
 import { BrowserRouter, useNavigate } from "react-router-dom"
 import { ClerkProvider } from "@clerk/react"
+import * as Sentry from "@sentry/react"
 import type { ReactNode } from "react"
 import { MotionConfig } from "framer-motion"
 import App from "./App"
@@ -45,7 +46,23 @@ function ClerkWithRouter({ children }: { children: ReactNode }) {
   )
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+// Error reporting (Sentry project quantumlms-web). Off unless VITE_SENTRY_DSN is set. Errors only: no tracing or replay.
+const sentryDsn = import.meta.env.VITE_SENTRY_DSN as string | undefined
+if (sentryDsn) {
+  Sentry.init({
+    dsn: sentryDsn,
+    environment: (import.meta.env.VITE_SENTRY_ENVIRONMENT as string | undefined) ?? import.meta.env.MODE,
+    // No IP, cookies, headers, bodies or query strings; session.tsx attaches the user id.
+    dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
+  })
+}
+const reportReactError = sentryDsn ? Sentry.reactErrorHandler() : undefined
+
+ReactDOM.createRoot(document.getElementById("root")!, {
+  // Render errors, including ones an error boundary shows a fallback for.
+  onUncaughtError: reportReactError,
+  onCaughtError: reportReactError,
+}).render(
   <React.StrictMode>
     <BrowserRouter>
       <ClerkWithRouter>

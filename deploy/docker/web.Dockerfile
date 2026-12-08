@@ -12,6 +12,9 @@ COPY frontend/ ./
 # Public by design (Clerk publishable key), but baked into the bundle, so it is a build argument.
 ARG VITE_CLERK_PUBLISHABLE_KEY
 RUN test -n "$VITE_CLERK_PUBLISHABLE_KEY" || (echo "VITE_CLERK_PUBLISHABLE_KEY is required" && exit 1)
+# Optional Sentry error reporting (public DSN, also baked into the bundle). Empty leaves Sentry off.
+ARG VITE_SENTRY_DSN
+ARG VITE_SENTRY_ENVIRONMENT=production
 RUN npm run build
 
 FROM nginx:1.27-alpine

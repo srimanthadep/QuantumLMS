@@ -10,6 +10,7 @@ import { audit_events, users } from "./db/schema.js"
 import { AppError, forbidden, fromPgError } from "./errors.js"
 import { authenticate, me } from "./http.js"
 import { fileRoutes } from "./routes/files.js"
+import { Sentry } from "./sentry.js"
 import { wsRoutes } from "./ws.js"
 
 export interface AppOptions {
@@ -84,6 +85,8 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
       return reply.code(status).send({ error: { code: status === 429 ? "rate_limited" : "bad_request", message } })
     }
     req.log.error({ err }, "unhandled error")
+    // Only real 500s: expected 4xx and known app errors returned above never reach Sentry. No-op when Sentry is off.
+    Sentry.captureException(err, { tags: { route: req.routeOptions.url ?? "unknown", method: req.method }, user: req.user ? { id: String(req.user.id) } : undefined })
     return reply.code(500).send({ error: { code: "server_error", message: "Something went wrong on our side. Try again." } })
   })
   app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: { code: "not_found", message: "Not found." } }))

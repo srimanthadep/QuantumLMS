@@ -2,6 +2,7 @@ import { resetPrivateSession } from "@/lib/sessionBoundary"
 import { clearAll } from "@/lib/resource"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useAuth, useUser } from "@clerk/react"
+import * as Sentry from "@sentry/react"
 import type { CurrentUser, UserRole } from "@/types"
 
 /** Home route per role. */
@@ -141,6 +142,12 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
 
   const isLoading = !isLoaded || (Boolean(isSignedIn) && loadedFor !== userId)
   const isAuthenticated = Boolean(isSignedIn) && loadedFor === userId && !error && Boolean(user.id)
+
+  // Tag Sentry errors with who hit them: the id and role only, never the name or email.
+  useEffect(() => {
+    Sentry.setUser(isAuthenticated ? { id: user.id } : null)
+    Sentry.setTag("role", isAuthenticated ? role : "signed-out")
+  }, [isAuthenticated, user.id, role])
 
   const value = useMemo<SessionValue>(
     () => ({ isLoading, isAuthenticated, role, user, error, logout, switchRole, updateUser, refresh, resetDemoData }),

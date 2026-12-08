@@ -7,8 +7,10 @@ import { media_assets } from "../db/schema.js"
 import { claimJob, failJob, finishJob, renewLease, reportProgress } from "./jobs.js"
 import { processMedia } from "./processor.js"
 import { attachAssetToLesson } from "./attach.js"
+import { initSentry, Sentry } from "../sentry.js"
 
 const config = loadConfig()
+initSentry(config, "media-worker")
 const pool = createPool({ ...config, DATABASE_POOL_MAX: 2 })
 const db = createDb(pool)
 const { storage } = createStorage(config)
@@ -52,8 +54,10 @@ try {
       }
     } catch (error) {
       console.error(JSON.stringify({ event: "media_job_failed", job: job.id, attempt: job.attempts, error: (error as Error)?.message }))
+      // A stop (abort) is not a failure worth reporting.
+      if (!controller.signal.aborted) Sentry.captureException(error, { tags: { job: String(job.id), asset: String(job.asset_id) }, extra: { attempt: job.attempts } })
       // If even this write fails, the lease runs out and the job is claimed again later.
       try { await failJob(db, job, error) } catch { console.error(JSON.stringify({ event: "media_fail_record_failed", job: job.id })) }
     } finally { clearInterval(heartbeat); current = undefined }
   }
-} finally { await pool.end() }
+} finally { await pool.end(); await Sentry.flush(2000).catch(() => undefined) }

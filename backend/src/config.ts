@@ -20,6 +20,10 @@ const schema = z.object({
   /** How many proxies sit in front of the API and may set X-Forwarded-For: 1 for the Vite dev proxy, 2 for CloudFront + ALB. */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  /** Sentry error reporting (project quantumlms-api). Unset turns it off. */
+  SENTRY_DSN: z.string().url().optional(),
+  /** Defaults to NODE_ENV; set e.g. "staging" to tell environments apart in Sentry. */
+  SENTRY_ENVIRONMENT: z.string().optional(),
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required (postgres://user:password@host:5432/db)"),
   /** require: TLS without certificate checks; verify: TLS checked against DATABASE_CA_CERT; disable: no TLS. */
