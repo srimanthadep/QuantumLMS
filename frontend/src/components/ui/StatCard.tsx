@@ -126,7 +126,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <span className="min-w-0 truncate text-[13px] font-medium text-muted-foreground">{resolvedTitle}</span>
+        <span className="min-w-0 truncate text-[13px] font-medium text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal">{resolvedTitle}</span>
         {resolvedIcon && (
           <span
             className={cn(
@@ -145,7 +145,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       </div>
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <strong className="block truncate text-[26px] font-semibold leading-8 tracking-tight text-foreground">
+          <strong className="block truncate text-[26px] max-sm:text-[22px] font-semibold leading-8 tracking-tight text-foreground">
             {numeric ? (
               <AnimatedNumber value={numeric.num} decimals={numeric.decimals} prefix={numeric.prefix} suffix={numeric.suffix} />
             ) : (

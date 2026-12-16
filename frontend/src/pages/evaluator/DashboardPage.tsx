@@ -67,7 +67,7 @@ export default function DashboardPage() {
         <StaggerItem>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
             <FocusCard finished={stats.finishedToday} goal={goal} next={toMark.slice(0, 3)} now={now} />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2">
               <StatCard title="To mark" value={String(toMark.length)} trend={stats.late ? `${stats.late} submitted late` : "All on time"} tone="warning" icon={ClipboardCheck} sparkline={stats.arrivals} onClick={() => navigate("/evaluator/queue")} />
               <StatCard title="Ready to release" value={String(ready.length)} trend={ready.length ? "Students can't see these yet" : "Nothing waiting"} tone="primary" icon={Send} onClick={() => navigate("/evaluator/queue?view=ready")} />
               <StatCard title="Re-evaluations" value={String(openRequests.length)} trend={openRequests.length ? "Waiting for an answer" : "None open"} tone="info" icon={RotateCcw} onClick={() => navigate("/evaluator/reevaluations")} />

@@ -302,7 +302,7 @@ export default function AnalyticsPage() {
             </StaggerItem>
 
             <StaggerItem>
-              <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                 {analyticsMetrics.map((m, i) => (
                   <StatCard
                     key={m.label}
@@ -559,7 +559,7 @@ export default function AnalyticsPage() {
         <TabsContent value="reports">
           <Stagger className="flex flex-col gap-5" stagger={0.05}>
             <StaggerItem>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 max-sm:[&>:last-child]:col-span-2">
                 <StatCard title="Reports sent" value={sent.length} trend="this term" tone="success" icon={Mail} />
                 <StatCard title="Read by families" value={`${readRate}%`} trend={{ value: "4% vs last term", isPositive: true }} tone="primary" icon={TrendingUp} sparkline={[88, 90, 91, 92, 96, readRate]} />
                 <StatCard title="Scheduled" value={reports.filter((r) => r.status === "Scheduled").length} trend="next: Mon 8:00 AM" tone="warning" icon={CalendarClock} />

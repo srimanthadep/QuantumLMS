@@ -10,6 +10,7 @@ import { isDemoStudentEmail, isDemoEvaluatorEmail } from "@/lib/api"
 import CloverAssistantButton from "./CloverAssistantButton"
 import { useAiAssistant } from "./AiAssistantDialog"
 import CommandPalette from "./CommandPalette"
+import MobileDock from "./MobileDock"
 import MobileNav from "./MobileNav"
 import Sidebar from "./Sidebar"
 import TopBar from "./TopBar"
@@ -45,7 +46,7 @@ function readCollapsed() {
 
 /**
  * The one app frame for every portal: skip link, sidebar (collapsible rail on
- * desktop, sheet on mobile), sticky top bar, fixed lower-right Clover assistant, <main id="main"> and ⌘K palette.
+ * desktop, sheet and bottom dock below lg), sticky top bar, fixed lower-right Clover assistant, <main id="main"> and ⌘K palette.
  */
 export default function AppShell({
   role,
@@ -154,6 +155,7 @@ export default function AppShell({
           <main id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden focus:outline-none">
             <div className={cn("mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:py-6", contentClassName)}>{children}</div>
           </main>
+          <MobileDock items={items} activeId={activeId} onNavigate={onNavigate} onOpenMore={() => setMobileOpen(true)} badges={badges} />
         </div>
 
         <MobileNav

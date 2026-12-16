@@ -61,7 +61,7 @@ export function BulkActionBar({ count, total, onSelectAll, onClearSelection, onD
       transition={transition.base}
       role="region"
       aria-label="Bulk actions"
-      className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--dock-space,0px)+1rem)] z-40 flex justify-center px-4"
     >
       <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 shadow-[var(--elev-lg)]">
         <span className="px-1 text-sm font-medium tabular-nums text-foreground" aria-live="polite">

@@ -142,7 +142,7 @@ export default function AssessmentsPage({ assignments, onSubmitAssignment, quizz
 
       <Stagger className="flex flex-col gap-5" stagger={0.06}>
         <StaggerItem>
-          <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Stagger className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StaggerItem>
               <StatCard title="To submit" value={String(stats.pending)} trend={deadlines[0] ? dueLabel(deadlines[0].due) : "Nothing due"} tone="warning" icon={ClipboardList} onClick={() => setTab("assignments")} />
             </StaggerItem>

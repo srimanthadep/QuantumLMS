@@ -105,7 +105,7 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
           />
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 max-lg:flex-wrap">
           <span className="text-xs font-medium text-muted-foreground mr-1">Role:</span>
           {["All", "Lead Instructor", "Teaching Assistant", "Evaluator"].map((r) => (
             <Button

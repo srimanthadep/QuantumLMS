@@ -82,7 +82,7 @@ export default function ReportsPage() {
       />
       <Stagger className="flex flex-col gap-5" stagger={0.06}>
         <StaggerItem>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard title="Finished, 30 days" value={String(r.me.finished_30d)} trend={`${r.me.finished_total} in total`} tone="primary" icon={CheckCircle2} sparkline={r.me.by_day.slice(-14).map((d) => d.count)} />
             <StatCard title="Average turnaround" value={hours(r.me.avg_turnaround_hours)} trend="Submission to finished evaluation" tone="info" icon={Clock} />
             <StatCard title="Released, 30 days" value={String(r.me.released_30d)} trend="Results students can see" tone="success" icon={Send} />

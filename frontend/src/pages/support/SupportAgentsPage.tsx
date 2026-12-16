@@ -51,7 +51,7 @@ export default function SupportAgentsPage({ onToast }: SupportAgentsPageProps) {
         breadcrumb={[{ label: "Support", href: "/support" }, { label: "Agents" }]}
       />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard title="Agents" value={agents ? String(agents.length) : "—"} subtitle={`${totals.active} active this week`} />
         <StatCard title="Replies sent" value={String(totals.replies)} subtitle="Tickets and chats, 30 days" />
         <StatCard title="Tickets resolved" value={String(totals.resolved)} subtitle="30 days" />

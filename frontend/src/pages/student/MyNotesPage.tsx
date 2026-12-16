@@ -374,7 +374,7 @@ export default function MyNotesPage({ onToast }: MyNotesPageProps) {
             animate={{ opacity: 1, y: 0, x: "-50%" }}
             exit={{ opacity: 0, y: 16, x: "-50%", transition: transition.fast }}
             transition={spring.soft}
-            className="fixed bottom-6 left-1/2 z-40 flex items-center gap-3 rounded-lg border border-border bg-surface-3 py-2 pl-4 pr-2 text-sm text-foreground shadow-[var(--elev-lg)]"
+            className="fixed bottom-[calc(var(--dock-space,0px)+1.5rem)] left-1/2 z-40 flex items-center gap-3 rounded-lg border border-border bg-surface-3 py-2 pl-4 pr-2 text-sm text-foreground shadow-[var(--elev-lg)]"
           >
             <span>
               Deleted <span className="font-medium">“{trash.note.title.length > 32 ? `${trash.note.title.slice(0, 32)}…` : trash.note.title}”</span>

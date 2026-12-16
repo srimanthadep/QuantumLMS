@@ -86,6 +86,7 @@
   --shell-sidebar-w: 248px;
   --shell-rail-w: 68px;
   --shell-topbar-h: 56px;
+  --shell-dock-h: 60px;
 }
 
 .dark {

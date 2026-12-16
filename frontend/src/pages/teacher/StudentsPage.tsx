@@ -320,7 +320,7 @@ export default function StudentsPage() {
 
       <Stagger className="flex flex-col gap-5" stagger={0.05}>
         <StaggerItem>
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard title="Total Courses" value={courses.length} trend="active cohorts" tone="primary" icon={BookOpen} />
             <StatCard title="Total Learners" value={students.length} trend={`${students.filter((s) => s.status === "Excelling").length} excelling`} tone="success" icon={Users} />
             <StatCard title="Class Average" value={`${avg}%`} trend={{ value: "3 pts this month", isPositive: true }} tone="info" icon={GraduationCap} sparkline={[74, 76, 75, 78, 80, 79, 82, avg]} />

@@ -164,7 +164,7 @@ export function SegmentedControl<T extends string>({
       aria-label={aria["aria-label"]}
       onKeyDown={onKey}
       className={cn(
-        "relative inline-flex items-center gap-0.5 rounded-md border border-border bg-surface-2 p-0.5",
+        "relative inline-flex items-center gap-0.5 rounded-md border border-border bg-surface-2 p-0.5 max-lg:max-w-full max-lg:overflow-x-auto max-lg:[scrollbar-width:none]",
         size === "sm" ? "h-8" : size === "lg" ? "h-11" : "h-9.5",
         block && "flex w-full",
         className,
