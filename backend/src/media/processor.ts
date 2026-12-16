@@ -201,7 +201,9 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
     const covering = (async () => {
       const frame = await pickCoverFrame(config, input, duration, dir, controller.signal)
       if (!frame) return undefined
-      const key = `covers/frame-${assetId}-${Date.now().toString(36)}.jpg`
+      // Readable and flat (the public cover route takes no folders): covers/<course>-<video>-<time>.jpg.
+      const folders = /^videos\/([^/]+)\/([^/]+)\/original\.[a-z0-9]+$/.exec(sourceKey)
+      const key = folders ? `covers/${folders[1]}-${folders[2]}-${Date.now().toString(36)}.jpg` : `covers/frame-${assetId}-${Date.now().toString(36)}.jpg`
       await storage.put(key, frame, "image/jpeg")
       return key
     })().catch(() => undefined)

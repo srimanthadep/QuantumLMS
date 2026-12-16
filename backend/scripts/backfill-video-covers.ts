@@ -13,7 +13,7 @@ import { createDb, createPool } from "../src/db/client.js"
 import { createStorage } from "../src/bootstrap.js"
 import { courses, media_assets } from "../src/db/schema.js"
 import { pickCoverFrame } from "../src/media/cover.js"
-import { VIDEO_COVER_PREFIX } from "../src/media/attach.js"
+import { isVideoCover } from "../src/media/attach.js"
 
 const force = process.argv.includes("--force")
 const config = loadConfig()
@@ -31,7 +31,7 @@ const rows = await db.execute(sql`
   order by c.id, m.position, l.position, (v.quality = '720p') desc`)
 
 for (const r of rows.rows as { course_id: string; title: string; image: string; asset_id: string; duration_seconds: number | null; poster_key: string | null; video_key: string }[]) {
-  if (!force && r.image.startsWith(VIDEO_COVER_PREFIX)) { console.log(`skip  ${r.title}: already has a video cover`); continue }
+  if (!force && isVideoCover(r.image)) { console.log(`skip  ${r.title}: already has a video cover`); continue }
   let poster = r.poster_key
   if (!poster || force) {
     const dir = await mkdtemp(path.join(tmpdir(), "qlms-cover-"))

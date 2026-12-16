@@ -18,6 +18,7 @@ import { badRequest, notFound } from "../../errors.js"
 import { parse, me } from "../../http.js"
 import { assertPublishable } from "../../media/publication.js"
 import { invalidateCatalogCache } from "../student/courses.js"
+import { slug } from "../../storage/storage.js"
 
 export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) {
   const db = ctx.db
@@ -545,7 +546,10 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
     const courseId = req.params.id
     const rawFilename = query.filename || (req.headers["x-filename"] as string) || "document.pdf"
     const safeName = rawFilename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100)
-    const key = `materials/${courseId}/${Date.now()}-${safeName}`
+    const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, courseId))
+    const ext = /\.[a-zA-Z0-9]{1,8}$/.exec(safeName)?.[0].toLowerCase() ?? ""
+    // Readable: materials/<course>/<file name>-<time>.pdf.
+    const key = `materials/${slug(course?.title ?? courseId) || "course"}/${slug(safeName.replace(/\.[^.]*$/, "")) || "file"}-${Date.now().toString(36)}${ext}`
     const contentType = (req.headers["content-type"] as string) || "application/octet-stream"
 
     const data = req.body as Buffer

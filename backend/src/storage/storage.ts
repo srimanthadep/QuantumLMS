@@ -88,7 +88,7 @@ export function objectKey(bucket: Bucket, ownerId: string, folder: string, filen
 }
 
 /** Lowercase words joined by dashes, for folder names people read in the storage console. */
-const slug = (s: string, max = 60) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, max).replace(/-+$/, "")
+export const slug = (s: string, max = 60) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, max).replace(/-+$/, "")
 
 /**
  * One readable folder per video: "videos/<course or batch>/<file name>-<id>/original.mp4". Its encoded versions

@@ -9,7 +9,8 @@ import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../context.js"
 import { assertCourseAccess } from "../auth/access.js"
-import { code_submissions, lessons } from "../db/schema.js"
+import { code_submissions, courses, lessons } from "../db/schema.js"
+import { slug } from "../storage/storage.js"
 import { AppError, badRequest, forbidden, notFound } from "../errors.js"
 import { authenticate, me, parse } from "../http.js"
 import { contentChanged, lessonLength, lockCourse, snapshotLesson } from "./content.js"
@@ -144,7 +145,9 @@ async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         contentType = "text/html; charset=utf-8"
       } else throw badRequest("Only slides and notes lessons take a file. Change the lesson type first.")
 
-      const key = `lessons/${lesson.course_id}/${lesson.id}/${randomUUID()}.${stored}`
+      // Readable: lessons/<course>/<lesson>/<file name>-<time>.pdf. The time keeps a replacement from reusing the old name.
+      const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, lesson.course_id))
+      const key = `lessons/${slug(course?.title ?? lesson.course_id) || "course"}/${slug(lesson.title) || "lesson"}/${slug(fileName.replace(/\.[^.]*$/, "")) || "file"}-${Date.now().toString(36)}.${stored}`
       await ctx.storage.put(key, data, contentType)
       const previous = lesson.content_key
       const updated = await db.transaction(async (tx) => {

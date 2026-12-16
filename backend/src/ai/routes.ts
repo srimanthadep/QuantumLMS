@@ -9,6 +9,7 @@ import { authenticate, me, parse } from "../http.js"
 import type { LessonContent } from "../learning/lesson-content.js"
 import { invalidateCatalogCache } from "../modules/student/courses.js"
 import { createGemini, htmlToText, rateLimiter, safeSvg, spendDailyBudget, type Gemini } from "./gemini.js"
+import { slug } from "../storage/storage.js"
 
 const BRAND = "Quantum School of AI, an online school for AI, machine learning and software engineering"
 
@@ -151,7 +152,7 @@ Rules: no text of any kind, no <text>, <foreignObject>, <image>, <script>, <a> o
         svg = safeSvg(await ai.generate({ system, prompt, temperature: 1, maxOutputTokens: 8192, timeoutMs: 90_000 }))
       }
       if (!svg) throw badRequest("The AI couldn't draw a usable cover this time. Try again.", "ai_cover_failed")
-      const key = `covers/${course.id}-${Date.now().toString(36)}.svg`
+      const key = `covers/${slug(course.title) || "course"}-ai-${Date.now().toString(36)}.svg`
       await ctx.storage.put(key, Buffer.from(svg, "utf8"), "image/svg+xml")
       const image = `/api/files/${key}`
       await db.update(courses).set({ image }).where(eq(courses.id, course.id))

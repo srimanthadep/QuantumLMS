@@ -5,7 +5,8 @@ import { badRequest, notFound } from "../errors.js"
 import { contentChanged, lessonLength, lockCourse, snapshotLesson } from "../learning/content.js"
 
 /** Course covers taken from a course's own video. */
-export const VIDEO_COVER_PREFIX = "/api/files/covers/frame-"
+/** Stills taken from course videos are the only JPEG covers; AI covers are SVG. */
+export const isVideoCover = (image: string | undefined) => Boolean(image?.startsWith("/api/files/covers/") && image.endsWith(".jpg"))
 
 /**
  * Puts a processed video on a course lesson. Used by the "Attach" action and by the worker, which attaches an upload to
@@ -37,7 +38,7 @@ export async function attachAssetToLesson(db: Db, assetId: string, lessonId: str
     // A course with a video wears a still from it. The first video to provide one sets it; later ones keep it.
     if (freshAsset.poster_key) {
       const [course] = await tx.select({ image: courses.image }).from(courses).where(eq(courses.id, courseId))
-      if (!course?.image.startsWith(VIDEO_COVER_PREFIX)) await tx.update(courses).set({ image: `/api/files/${freshAsset.poster_key}` }).where(eq(courses.id, courseId))
+      if (!isVideoCover(course?.image)) await tx.update(courses).set({ image: `/api/files/${freshAsset.poster_key}` }).where(eq(courses.id, courseId))
     }
     return row
   })
