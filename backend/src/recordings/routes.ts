@@ -10,7 +10,7 @@ import { authenticate, me, parse } from "../http.js"
 import { lockBatch } from "../learning/admission.js"
 import { assertBatchAuthor, batchFor, sessionFor, sessionScope } from "../live/access.js"
 import { beginUpload, verifyUpload } from "../storage/uploads.js"
-import { objectKey } from "../storage/storage.js"
+import { videoKey } from "../storage/storage.js"
 import { recordingFor } from "./access.js"
 import { attachBatchVideo, attachRecording, editRecording, publishRecording, recordingPlayback, replaceRecording } from "./service.js"
 import { latestRecordingRequest } from "../approvals/requests.js"
@@ -56,17 +56,17 @@ export async function recordingModule(app: FastifyInstance, ctx: AppContext) {
     // Uploads are scoped to a batch: either to one of its ended classes (a replay) or to the batch itself (a video outside any class).
     scope.post("/recordings/uploads",{ config: { rateLimit: { max: 30, timeWindow: "1 hour" } } }, async req => {
       const b=parse(z.object({ session_id:z.string().optional(),batch_id:z.string().optional(),filename:z.string().min(1).max(200),content_type:z.enum(["video/mp4","video/webm","video/quicktime"]),bytes:z.number().int().positive().max(ctx.config.MEDIA_MAX_UPLOAD_BYTES) }).refine(v=>Boolean(v.session_id)!==Boolean(v.batch_id),"Choose either a class or a batch"),req.body)
-      let sessionId:string|null=null,batchId:string
+      let sessionId:string|null=null,batchId:string,group:string
       if(b.session_id){
         const { session,batch }=await sessionFor(ctx.db,me(req),b.session_id,true)
         if(session.status!=="Ended" || !session.actual_end) throw conflict("End the class before uploading its recording")
-        sessionId=session.id; batchId=batch.id
+        sessionId=session.id; batchId=batch.id; group=batch.name
       } else {
         const { batch }=await batchFor(ctx.db,me(req),b.batch_id!,true)
         if(["Completed","Cancelled"].includes(batch.lifecycle)) throw conflict("This batch is closed")
-        batchId=batch.id
+        batchId=batch.id; group=batch.name
       }
-      const id=randomUUID(),key=objectKey("videos",me(req).id,id,b.filename)
+      const id=randomUUID(),key=videoKey(group,b.filename,id)
       const upload=await beginUpload(ctx,me(req).id,{ key,bucket:"videos",type:b.content_type,size:b.bytes })
       await ctx.db.insert(media_assets).values({ id,session_id:sessionId,batch_id:batchId,owner_id:me(req).id,source_key:key })
       return { asset_id:id,upload }

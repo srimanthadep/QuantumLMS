@@ -18,7 +18,9 @@ export async function beginUpload(ctx: AppContext, owner: string, input: { key: 
 export async function verifyUpload(ctx: AppContext, owner: string, key: string, bucket: Bucket) {
   const o = keyOwner(key)
   const intent = await ctx.db.query.upload_intents.findFirst({ where: eq(upload_intents.key, key) })
-  if (!o || o.owner !== owner || o.bucket !== bucket || !intent || intent.owner_id !== owner) throw forbidden("This upload does not belong to your account.")
+  // Video keys are built by the server without an owner folder (videoKey); every other key must start <bucket>/<owner>/.
+  const pathOk = bucket === "videos" ? key.startsWith("videos/") && !key.includes("..") : Boolean(o && o.owner === owner && o.bucket === bucket)
+  if (!pathOk || !intent || intent.owner_id !== owner || intent.bucket !== bucket) throw forbidden("This upload does not belong to your account.")
   if (intent.state === "quarantined") throw badRequest("This upload failed validation. Upload a valid file.")
   const object = await ctx.storage.head(key)
   if (!object) throw badRequest("The upload has not finished.")

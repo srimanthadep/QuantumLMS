@@ -131,8 +131,11 @@ test("the cleanup sweep deletes expired unverified uploads and superseded video 
   const { variantKey } = await import("../src/media/processor.js")
   // The earlier layout (videos/assets/...) and the current one (beside the original) are both swept.
   const current = `videos/assets/${ready.id}/new/720p.mp4`, superseded = `videos/assets/${ready.id}/old/720p.mp4`, running = `videos/assets/${busy.id}/lease/720p.mp4`
-  const besideCurrent = variantKey(ready.id, ready.source_key, "new2", 480), besideOld = variantKey(ready.id, ready.source_key, "old2", 480), besideRunning = variantKey(busy.id, busy.source_key, "lease", 480)
-  assert.equal(besideCurrent, `${ready.source_key.slice(0, ready.source_key.lastIndexOf("/"))}/480p-new2.mp4`)
+  // Readable folders: videos/<course title>/<file name>-<id>/original.mp4, versions beside it.
+  assert.match(ready.source_key, /^videos\/[a-z0-9-]+\/lesson-[0-9a-f]{8}\/original\.mp4$/)
+  const readyDir = ready.source_key.slice(0, ready.source_key.lastIndexOf("/"))
+  const besideCurrent = variantKey(ready.id, ready.source_key, "attempt", 480), besideOld = `${readyDir}/720p.mp4`, besideRunning = variantKey(busy.id, busy.source_key, "lease", 480)
+  assert.equal(besideCurrent, `${readyDir}/480p.mp4`)
   await h.ctx.db.insert(media_variants).values([{ asset_id: ready.id, quality: "720p", key: current, bytes: 1, height: 720 }, { asset_id: ready.id, quality: "480p", key: besideCurrent, bytes: 1, height: 480 }])
   await h.ctx.db.update(processing_jobs).set({ state: "processing", lease_token: "lease" }).where(eq(processing_jobs.asset_id, busy.id))
   for (const key of [current, superseded, running, besideCurrent, besideOld, besideRunning]) await h.ctx.storage.put(key, Buffer.from("x"), "video/mp4")

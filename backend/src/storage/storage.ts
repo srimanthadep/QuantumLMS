@@ -87,6 +87,19 @@ export function objectKey(bucket: Bucket, ownerId: string, folder: string, filen
   return `${bucket}/${ownerId}/${dir}/${now.toString(36)}-${randomUUID()}-${name}`
 }
 
+/** Lowercase words joined by dashes, for folder names people read in the storage console. */
+const slug = (s: string, max = 60) => s.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, max).replace(/-+$/, "")
+
+/**
+ * One readable folder per video: "videos/<course or batch>/<file name>-<id>/original.mp4". Its encoded versions
+ * (720p.mp4, 480p.mp4) are written beside it. The id's first 8 characters keep two uploads of the same file apart.
+ * Video keys are only ever built here on the server, so they carry no owner: the upload intent records who may finish them.
+ */
+export function videoKey(group: string, filename: string, id: string): string {
+  const ext = /\.(mp4|webm|mov)$/i.exec(filename)?.[0].toLowerCase() ?? ".mp4"
+  return `videos/${slug(group) || "uploads"}/${slug(filename.replace(/\.[^.]*$/, "")) || "video"}-${id.slice(0, 8)}/original${ext}`
+}
+
 export function keyOwner(key: string): { bucket: string; owner: string } | null {
   const [bucket, owner, ...rest] = key.split("/")
   if (!bucket || !owner || rest.length < 2 || key.includes("..")) return null

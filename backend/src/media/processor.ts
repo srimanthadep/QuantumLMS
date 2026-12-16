@@ -94,14 +94,14 @@ async function transcribe(config: Config, input: string, format: string, dir: st
 
 /** One job per worker, one encode at a time, with transcription running alongside. Neither input nor variants are held in RAM. */
 /**
- * Encoded versions sit beside their original, one folder per video: videos/<owner>/<video>/720p-<attempt>.mp4.
- * The attempt in the name keeps a re-encode from overwriting the version being watched. Originals stored anywhere
- * else (older seeds) keep the earlier layout, videos/assets/<asset>/<attempt>/720p.mp4.
+ * Encoded versions sit beside their original: videos/<course>/<video>/original.mp4 gets 720p.mp4 and 480p.mp4 in the
+ * same folder. A retry writes the same names again, which is fine: a stale attempt can't finish (its lease is gone).
+ * Originals from before keep their layouts: videos/<owner>/<video>/720p-<attempt>.mp4, then videos/assets/<asset>/<attempt>/720p.mp4.
  */
 export function variantKey(assetId: string, sourceKey: string, attempt: string, height: number): string {
-  return /^videos\/[^/]+\/[^/]+\/[^/]+$/.test(sourceKey)
-    ? `${sourceKey.slice(0, sourceKey.lastIndexOf("/"))}/${height}p-${attempt}.mp4`
-    : `videos/assets/${assetId}/${attempt}/${height}p.mp4`
+  const dir = sourceKey.slice(0, sourceKey.lastIndexOf("/"))
+  if (/^videos\/[^/]+\/[^/]+\/original\.[a-z0-9]+$/.test(sourceKey)) return `${dir}/${height}p.mp4`
+  return /^videos\/[^/]+\/[^/]+\/[^/]+$/.test(sourceKey) ? `${dir}/${height}p-${attempt}.mp4` : `videos/assets/${assetId}/${attempt}/${height}p.mp4`
 }
 
 export async function processMedia(storage: Storage, config: Config, assetId: string, sourceKey: string, attempt: string, signal?: AbortSignal,

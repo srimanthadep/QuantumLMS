@@ -1,7 +1,7 @@
-import { and, inArray, ne, sql } from "drizzle-orm"
+import { and, eq, inArray, ne, sql } from "drizzle-orm"
 import type { FastifyBaseLogger } from "fastify"
 import type { AppContext } from "../context.js"
-import { media_variants, processing_jobs, upload_intents } from "../db/schema.js"
+import { media_assets, media_variants, processing_jobs, upload_intents } from "../db/schema.js"
 
 /**
  * Deletes what nothing can use any more: uploads never verified (their window closed a day ago) or quarantined, video
@@ -16,18 +16,22 @@ export async function cleanupSweep(ctx: AppContext) {
     await ctx.db.delete(upload_intents).where(and(inArray(upload_intents.key, stale), ne(upload_intents.state, "verified")))
   }
 
-  // Variants live at videos/<owner>/<video>/<height>p-<attempt>.mp4 (videos/assets/<asset>/<attempt>/<height>p.mp4 before),
-  // next to originals, which never match. Listing comes before the database reads, so a file written by a running job
-  // is seen with its attempt still processing (skipped) or already in media_variants (kept).
+  // Variants sit beside their original: videos/<course>/<video>/720p.mp4 (earlier: .../720p-<attempt>.mp4 and
+  // videos/assets/<asset>/<attempt>/720p.mp4). Originals never match. Listing comes before the database reads, so a file
+  // written by a running job is seen with its job still processing (skipped) or already in media_variants (kept).
   // shortcut: lists every video file each run; fine for tens of thousands of files, past that track attempts in the database.
   const files = (await ctx.storage.list("videos/")).flatMap((k) => {
-    const attempt = /^videos\/[^/]+\/[^/]+\/\d{3,4}p-([^/]+)\.mp4$/.exec(k)?.[1] ?? /^videos\/assets\/[^/]+\/([^/]+)\/[^/]+$/.exec(k)?.[1]
-    return attempt ? [{ k, attempt }] : []
+    const legacy = /^videos\/assets\/[^/]+\/([^/]+)\/[^/]+$/.exec(k)
+    if (legacy) return [{ k, attempt: legacy[1], folder: "" }]
+    const m = /^(videos\/[^/]+\/[^/]+)\/\d{3,4}p(?:-([^/]+))?\.mp4$/.exec(k)
+    return m ? [{ k, attempt: m[2] ?? "", folder: m[1] }] : []
   })
   if (files.length) {
     const kept = new Set((await ctx.db.select({ key: media_variants.key }).from(media_variants)).map((r) => r.key))
-    const busy = new Set((await ctx.db.select({ token: processing_jobs.lease_token }).from(processing_jobs).where(sql`${processing_jobs.state} = 'processing'`)).map((r) => r.token))
-    const orphans = files.filter((f) => !kept.has(f.k) && !busy.has(f.attempt)).map((f) => f.k)
+    const running = await ctx.db.select({ token: processing_jobs.lease_token, source: media_assets.source_key }).from(processing_jobs)
+      .innerJoin(media_assets, eq(media_assets.id, processing_jobs.asset_id)).where(sql`${processing_jobs.state} = 'processing'`)
+    const busyAttempts = new Set(running.map((r) => r.token)), busyFolders = new Set(running.map((r) => r.source.slice(0, r.source.lastIndexOf("/"))))
+    const orphans = files.filter((f) => !kept.has(f.k) && !busyFolders.has(f.folder) && !(f.attempt && busyAttempts.has(f.attempt))).map((f) => f.k)
     if (orphans.length) await ctx.storage.remove(orphans)
   }
 

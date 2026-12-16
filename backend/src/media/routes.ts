@@ -6,12 +6,12 @@ import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../context.js"
 import { assertCourseAccess } from "../auth/access.js"
-import { lessons, media_assets, media_variants, processing_jobs } from "../db/schema.js"
+import { courses, lessons, media_assets, media_variants, processing_jobs } from "../db/schema.js"
 import { badRequest, notFound } from "../errors.js"
 import { parse } from "../http.js"
 import { beginUpload, verifyUpload } from "../storage/uploads.js"
 import { attachAssetToLesson } from "./attach.js"
-import { objectKey } from "../storage/storage.js"
+import { videoKey } from "../storage/storage.js"
 import { invalidateCatalogCache } from "../modules/student/courses.js"
 
 /** Registered only inside authenticated author scopes (admin, or teacher with explicit assignment). */
@@ -39,7 +39,8 @@ export async function mediaRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!target || target.archived_at || target.type !== "video") throw badRequest("Select an active video lesson in this course")
     }
     const id = randomUUID()
-    const key = objectKey("videos", req.user!.id, id, input.filename)
+    const [course] = await ctx.db.select({ title: courses.title }).from(courses).where(eq(courses.id, input.courseId))
+    const key = videoKey(course?.title ?? input.courseId, input.filename, id)
     const target = await beginUpload(ctx, req.user!.id, { key, bucket: "videos", type: input.contentType, size: input.bytes })
     const [asset] = await ctx.db.insert(media_assets).values({ id, course_id: input.courseId, owner_id: req.user!.id, source_key: key, target_lesson_id: input.lessonId ?? null }).returning()
     return { asset, upload: target }
