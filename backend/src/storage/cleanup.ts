@@ -16,14 +16,18 @@ export async function cleanupSweep(ctx: AppContext) {
     await ctx.db.delete(upload_intents).where(and(inArray(upload_intents.key, stale), ne(upload_intents.state, "verified")))
   }
 
-  // Variants live at videos/assets/<asset>/<attempt>/<height>p.mp4. Listing comes before the database reads, so a file
-  // written by a running job is seen with its job still processing (skipped) or already in media_variants (kept).
-  // shortcut: lists every variant file each run; fine for tens of thousands of files, past that track attempts in the database.
-  const files = (await ctx.storage.list("videos/assets/")).filter((k) => /^videos\/assets\/[^/]+\/[^/]+\/[^/]+$/.test(k))
+  // Variants live at videos/<owner>/<video>/<height>p-<attempt>.mp4 (videos/assets/<asset>/<attempt>/<height>p.mp4 before),
+  // next to originals, which never match. Listing comes before the database reads, so a file written by a running job
+  // is seen with its attempt still processing (skipped) or already in media_variants (kept).
+  // shortcut: lists every video file each run; fine for tens of thousands of files, past that track attempts in the database.
+  const files = (await ctx.storage.list("videos/")).flatMap((k) => {
+    const attempt = /^videos\/[^/]+\/[^/]+\/\d{3,4}p-([^/]+)\.mp4$/.exec(k)?.[1] ?? /^videos\/assets\/[^/]+\/([^/]+)\/[^/]+$/.exec(k)?.[1]
+    return attempt ? [{ k, attempt }] : []
+  })
   if (files.length) {
     const kept = new Set((await ctx.db.select({ key: media_variants.key }).from(media_variants)).map((r) => r.key))
-    const busy = new Set((await ctx.db.select({ id: processing_jobs.asset_id }).from(processing_jobs).where(sql`${processing_jobs.state} = 'processing'`)).map((r) => r.id))
-    const orphans = files.filter((k) => !kept.has(k) && !busy.has(k.split("/")[2]))
+    const busy = new Set((await ctx.db.select({ token: processing_jobs.lease_token }).from(processing_jobs).where(sql`${processing_jobs.state} = 'processing'`)).map((r) => r.token))
+    const orphans = files.filter((f) => !kept.has(f.k) && !busy.has(f.attempt)).map((f) => f.k)
     if (orphans.length) await ctx.storage.remove(orphans)
   }
 

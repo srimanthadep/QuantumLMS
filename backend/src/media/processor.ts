@@ -93,6 +93,17 @@ async function transcribe(config: Config, input: string, format: string, dir: st
 }
 
 /** One job per worker, one encode at a time, with transcription running alongside. Neither input nor variants are held in RAM. */
+/**
+ * Encoded versions sit beside their original, one folder per video: videos/<owner>/<video>/720p-<attempt>.mp4.
+ * The attempt in the name keeps a re-encode from overwriting the version being watched. Originals stored anywhere
+ * else (older seeds) keep the earlier layout, videos/assets/<asset>/<attempt>/720p.mp4.
+ */
+export function variantKey(assetId: string, sourceKey: string, attempt: string, height: number): string {
+  return /^videos\/[^/]+\/[^/]+\/[^/]+$/.test(sourceKey)
+    ? `${sourceKey.slice(0, sourceKey.lastIndexOf("/"))}/${height}p-${attempt}.mp4`
+    : `videos/assets/${assetId}/${attempt}/${height}p.mp4`
+}
+
 export async function processMedia(storage: Storage, config: Config, assetId: string, sourceKey: string, attempt: string, signal?: AbortSignal,
   onProgress?: (percent: number) => void): Promise<MediaResult> {
   if (!storage.stream || !storage.putStream) throw new Error("Streaming storage is required")
@@ -178,7 +189,7 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
         const info = await stat(output)
         const outputProbe = JSON.parse(await runProcess(config.MEDIA_FFPROBE, ["-v", "error", "-show_format", "-show_streams", "-of", "json", output], controller.signal))
         if (Math.abs(Number(outputProbe.format.duration) - duration) > 2) throw new Error("Output was truncated")
-        const key = `videos/assets/${assetId}/${attempt}/${height}p.mp4`
+        const key = variantKey(assetId, sourceKey, attempt, height)
         await storage.putStream!(key, createReadStream(output), info.size, "video/mp4") // checked at the top
         variants.push({ quality: `${height}p`, key, bytes: info.size, height: Number(outputProbe.streams.find((s: { codec_type: string }) => s.codec_type === "video").height) })
         await rm(output)

@@ -128,10 +128,14 @@ test("the cleanup sweep deletes expired unverified uploads and superseded video 
   for (const u of uploads) await h.ctx.storage.put(u.key, Buffer.from("x"), "text/plain")
 
   const ready = await upload(), busy = await upload()
+  const { variantKey } = await import("../src/media/processor.js")
+  // The earlier layout (videos/assets/...) and the current one (beside the original) are both swept.
   const current = `videos/assets/${ready.id}/new/720p.mp4`, superseded = `videos/assets/${ready.id}/old/720p.mp4`, running = `videos/assets/${busy.id}/lease/720p.mp4`
-  await h.ctx.db.insert(media_variants).values({ asset_id: ready.id, quality: "720p", key: current, bytes: 1, height: 720 })
-  await h.ctx.db.update(processing_jobs).set({ state: "processing" }).where(eq(processing_jobs.asset_id, busy.id))
-  for (const key of [current, superseded, running]) await h.ctx.storage.put(key, Buffer.from("x"), "video/mp4")
+  const besideCurrent = variantKey(ready.id, ready.source_key, "new2", 480), besideOld = variantKey(ready.id, ready.source_key, "old2", 480), besideRunning = variantKey(busy.id, busy.source_key, "lease", 480)
+  assert.equal(besideCurrent, `${ready.source_key.slice(0, ready.source_key.lastIndexOf("/"))}/480p-new2.mp4`)
+  await h.ctx.db.insert(media_variants).values([{ asset_id: ready.id, quality: "720p", key: current, bytes: 1, height: 720 }, { asset_id: ready.id, quality: "480p", key: besideCurrent, bytes: 1, height: 480 }])
+  await h.ctx.db.update(processing_jobs).set({ state: "processing", lease_token: "lease" }).where(eq(processing_jobs.asset_id, busy.id))
+  for (const key of [current, superseded, running, besideCurrent, besideOld, besideRunning]) await h.ctx.storage.put(key, Buffer.from("x"), "video/mp4")
   await h.ctx.db.insert(app_state).values([{ key: "ai:2000-01-01", value: 3, updated_at: new Date(0) }, { key: "ai:cleanup-today", value: 1 }])
 
   await cleanupSweep(h.ctx)
@@ -140,6 +144,7 @@ test("the cleanup sweep deletes expired unverified uploads and superseded video 
   const left = await h.ctx.db.select({ key: upload_intents.key }).from(upload_intents).where(sql`${upload_intents.key} like ${`submissions/${owner}/cleanup/%`}`)
   assert.deepEqual(left.map((r) => r.key).sort(), [uploads[3].key, uploads[2].key].sort())
   assert.deepEqual([await exists(current), await exists(superseded), await exists(running)], [true, false, true])
+  assert.deepEqual([await exists(besideCurrent), await exists(besideOld), await exists(besideRunning), await exists(ready.source_key)], [true, false, true, true])
   const counters = await h.ctx.db.select({ key: app_state.key }).from(app_state).where(sql`${app_state.key} like 'ai:%'`)
   assert.deepEqual(counters.map((r) => r.key), ["ai:cleanup-today"])
 })

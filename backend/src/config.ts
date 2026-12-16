@@ -48,6 +48,8 @@ const schema = z.object({
   S3_ENDPOINT: z.string().url().optional(),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
+  /** Folder for this environment's files, e.g. "dev/" when development shares production's bucket. Empty in production. */
+  S3_KEY_PREFIX: z.string().regex(/^([a-z0-9-]+\/)?$/, "S3_KEY_PREFIX must look like dev/").optional(),
   LOCAL_STORAGE_DIR: z.string().default(".data/uploads"),
   /** Signs local upload and download links. Required with STORAGE_DRIVER=local outside tests. */
   UPLOAD_SIGNING_SECRET: z.string().min(16).optional(),

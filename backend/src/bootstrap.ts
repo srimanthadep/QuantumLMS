@@ -37,6 +37,7 @@ export function createStorage(config: Config): { storage: Storage; localStorage?
       region: config.S3_REGION ?? "auto",
       endpoint: config.S3_ENDPOINT,
       credentials,
+      prefix: config.S3_KEY_PREFIX,
     }),
   }
 }

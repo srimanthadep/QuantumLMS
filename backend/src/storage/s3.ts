@@ -8,6 +8,8 @@ export function createS3Storage(opts: {
   region?: string
   endpoint?: string
   credentials?: { accessKeyId: string; secretAccessKey: string }
+  /** Folder every key lives under (e.g. "dev/"), so environments can share a bucket without seeing each other's files. */
+  prefix?: string
 }): Storage {
   const client = new S3Client({
     region: opts.region ?? "auto",
@@ -17,19 +19,21 @@ export function createS3Storage(opts: {
     ...(opts.credentials ? { credentials: opts.credentials } : {}),
   })
   const Bucket = opts.bucket
+  const P = opts.prefix ?? ""
+  const K = (key: string) => P + key
   return {
     async createUpload({ key, contentType, expectedBytes }) {
       const expiresIn = 600
-      const url = await getSignedUrl(client, new PutObjectCommand({ Bucket, Key: key, ContentType: contentType, ContentLength: expectedBytes }), { expiresIn, signableHeaders: new Set(["content-type", "content-length"]) })
+      const url = await getSignedUrl(client, new PutObjectCommand({ Bucket, Key: K(key), ContentType: contentType, ContentLength: expectedBytes }), { expiresIn, signableHeaders: new Set(["content-type", "content-length"]) })
       return { key, url, method: "PUT", headers: { "Content-Type": contentType }, expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString() }
     },
     async createDownloadUrl(key, o = {}) {
       const disposition = o.filename ? `inline; filename="${o.filename.replace(/["\\]/g, "_")}"` : undefined
-      return getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key, ResponseContentDisposition: disposition }), { expiresIn: o.expiresInSeconds ?? 300 })
+      return getSignedUrl(client, new GetObjectCommand({ Bucket, Key: K(key), ResponseContentDisposition: disposition }), { expiresIn: o.expiresInSeconds ?? 300 })
     },
     async head(key) {
       try {
-        const r = await client.send(new HeadObjectCommand({ Bucket, Key: key }))
+        const r = await client.send(new HeadObjectCommand({ Bucket, Key: K(key) }))
         return { size: Number(r.ContentLength ?? 0), contentType: r.ContentType }
       } catch (e) {
         const status = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode
@@ -40,22 +44,22 @@ export function createS3Storage(opts: {
     async remove(keys) {
       for (let i = 0; i < keys.length; i += 1000) {
         const chunk = keys.slice(i, i + 1000)
-        if (chunk.length) await client.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: true } }))
+        if (chunk.length) await client.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: chunk.map((key) => ({ Key: K(key) })), Quiet: true } }))
       }
     },
     async list(prefix) {
       const keys: string[] = []
       let token: string | undefined
       do {
-        const r = await client.send(new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }))
-        for (const o of r.Contents ?? []) if (o.Key) keys.push(o.Key)
+        const r = await client.send(new ListObjectsV2Command({ Bucket, Prefix: K(prefix), ContinuationToken: token }))
+        for (const o of r.Contents ?? []) if (o.Key) keys.push(o.Key.slice(P.length))
         token = r.IsTruncated ? r.NextContinuationToken : undefined
       } while (token)
       return keys
     },
     async read(key, maxBytes) {
       try {
-        const r = await client.send(new GetObjectCommand({ Bucket, Key: key, Range: `bytes=0-${Math.max(0, maxBytes - 1)}` }))
+        const r = await client.send(new GetObjectCommand({ Bucket, Key: K(key), Range: `bytes=0-${Math.max(0, maxBytes - 1)}` }))
         const data = Buffer.from(await r.Body!.transformToByteArray())
         // ContentRange is "bytes 0-1023/52311": the part after the slash is the object's full size.
         const size = Number(/\/(\d+)$/.exec(r.ContentRange ?? "")?.[1] ?? r.ContentLength ?? data.length)
@@ -69,14 +73,14 @@ export function createS3Storage(opts: {
       }
     },
     async put(key, data, contentType) {
-      await client.send(new PutObjectCommand({ Bucket, Key: key, Body: data, ContentType: contentType }))
+      await client.send(new PutObjectCommand({ Bucket, Key: K(key), Body: data, ContentType: contentType }))
     },
     async putStream(key, data, size, contentType) {
-      await client.send(new PutObjectCommand({ Bucket, Key: key, Body: data as import("node:stream").Readable, ContentLength: size, ContentType: contentType }))
+      await client.send(new PutObjectCommand({ Bucket, Key: K(key), Body: data as import("node:stream").Readable, ContentLength: size, ContentType: contentType }))
     },
     async getBuffer(key) {
       try {
-        const r = await client.send(new GetObjectCommand({ Bucket, Key: key }))
+        const r = await client.send(new GetObjectCommand({ Bucket, Key: K(key) }))
         if (!r.Body) return null
         return Buffer.from(await r.Body.transformToByteArray())
       } catch (e) {
@@ -89,7 +93,7 @@ export function createS3Storage(opts: {
       try {
         const cmd = new GetObjectCommand({
           Bucket,
-          Key: key,
+          Key: K(key),
           ...(range ? { Range: range } : {}),
         })
         const r = await client.send(cmd)
