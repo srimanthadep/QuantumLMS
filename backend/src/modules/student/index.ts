@@ -7,7 +7,7 @@ import { invalidateUserCache, type AuthUser } from "../../auth/users.js"
 import type { AppContext } from "../../context.js"
 import type { Tx } from "../../db/client.js"
 import { courses, profiles, roll_number_seq, upload_intents } from "../../db/schema.js"
-import { openCertificates, seedContent, seedStudentDemo } from "../../db/seed/index.js"
+import { seedContent, seedStudentDemo } from "../../db/seed/index.js"
 import { DEMO_ACCOUNTS } from "../../demo-accounts.js"
 import { badRequest, forbidden } from "../../errors.js"
 import { authenticate, me, parse } from "../../http.js"
@@ -36,10 +36,7 @@ export async function onboardStudent(tx: Tx, user: AuthUser, ctx: Pick<AppContex
     .returning()
   if (!created) return
   const starters = await tx.select({ id: courses.id, offer: course_offers.id }).from(courses).innerJoin(course_offers, eq(course_offers.course_id, courses.id)).where(and(eq(courses.is_starter, true), eq(course_offers.price, 0), eq(course_offers.mode, "self_paced"), eq(course_offers.status, "Published"), eq(courses.status, "Published")))
-  if (starters.length) {
-    for (const starter of starters) await enrollFree(tx, user.id, { offerId: starter.offer })
-    await openCertificates(tx, user.id, starters.map((c) => c.id))
-  }
+  for (const starter of starters) await enrollFree(tx, user.id, { offerId: starter.offer })
   await notify(tx, user.id, "system", "Welcome to Quantum School", "Your learning account is ready.", "courses")
 }
 

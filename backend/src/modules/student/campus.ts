@@ -5,8 +5,8 @@ import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
 import {
-  announcement_reads, announcements, attendance_records, campus_events, certificates, event_registrations, gpa_history,
-  grades, leave_requests, notes, notifications, reminders, study_activity, users,
+  announcement_reads, announcements, attendance_records, campus_events, event_registrations, gpa_history,
+  grades, leave_requests, notes, notifications, reminders, study_activity,
 } from "../../db/schema.js"
 import { badRequest, notFound } from "../../errors.js"
 import { me, parse } from "../../http.js"
@@ -204,13 +204,8 @@ async function findCredential(ctx: AppContext, credentialId: string) {
   const id = credentialId.slice(0, 64)
   const current=await ctx.db.execute(sql`select cc.credential_id,cc.title,cc.course_title,cc.issued_at,cc.grade,cc.skills,u.full_name as recipient,cc.revoked_at
     from lms.completion_credentials cc join lms.users u on u.id=cc.student_id where cc.credential_id=${id}`)
-  if(current.rows.length){const {revoked_at,...credential}=current.rows[0];if(revoked_at)throw notFound("This credential has been revoked. Contact support for its status.");return credential}
-  const [row] = await ctx.db
-    .select({ credential_id: certificates.credential_id, title: certificates.title, course_title: certificates.course_title, issued_at: certificates.issued_at, grade: certificates.grade, skills: certificates.skills, recipient: users.full_name })
-    .from(certificates)
-    .innerJoin(users, eq(users.id, certificates.student_id))
-    .where(and(eq(certificates.credential_id, id), eq(certificates.status, "Earned")))
-    .limit(1)
-  if (!row) throw notFound("No certificate has this credential id.")
-  return row
+  if (!current.rows.length) throw notFound("No certificate has this credential id.")
+  const { revoked_at, ...credential } = current.rows[0]
+  if (revoked_at) throw notFound("This credential has been revoked. Contact support for its status.")
+  return credential
 }

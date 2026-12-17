@@ -1,6 +1,7 @@
 import { api, ApiError, uploadFile as upload, type Json, type Tables } from "@/lib/api"
 import type { AssessmentAttempt, AssessmentQuestion } from "../studentTypes"
 import { toAttempt, type AttemptRow, type Profile } from "./core"
+import type { CertificateRow } from "./grades"
 
 /* --------------------------------- Courses -------------------------------- */
 
@@ -13,7 +14,7 @@ export interface LessonResult {
   course_id: string
   completed: number
   total: number
-  certificate: Tables<"certificates"> | null
+  certificate: CertificateRow | null
 }
 
 /** Records that the learner opened a lesson; the server only lets opened lessons be completed. */

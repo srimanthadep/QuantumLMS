@@ -182,19 +182,6 @@ export interface Rows {
     is_featured: boolean
     description: string
   }
-  certificates: {
-    id: string
-    student_id: string
-    course_id: string | null
-    title: string
-    course_title: string
-    issued_at: string | null
-    expected_label: string | null
-    credential_id: string | null
-    grade: string | null
-    skills: string[]
-    status: string
-  }
   code_submissions: {
     id: string
     lesson_id: string
@@ -1108,18 +1095,6 @@ export interface Rows {
     attachment_name: string | null
     attachment_path: string | null
     created_at: string
-  }
-  timetable_slots: {
-    id: string
-    day: string
-    starts: string
-    ends: string
-    course_code: string
-    course_id: string | null
-    title: string
-    instructor: string
-    room: string
-    is_online: boolean
   }
   upload_intents: {
     key: string

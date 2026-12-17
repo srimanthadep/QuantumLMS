@@ -6,7 +6,7 @@ import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
 import { admit } from "../src/learning/admission.js"
 import { grantAccess } from "../src/learning/entitlements.js"
 import { completionSweep } from "../src/completion/service.js"
-import { assignment_submissions, batch_registrations, certificates, cohort_batches, completion_checks, completion_credentials, completions, course_offers, entitlement_grants, live_sessions, quiz_questions, session_attendance } from "../src/db/schema.js"
+import { assignment_submissions, batch_registrations, cohort_batches, completion_checks, completion_credentials, completions, course_offers, entitlement_grants, live_sessions, quiz_questions, session_attendance } from "../src/db/schema.js"
 
 let h:TestHarness,admin:TestUser,student:TestUser,other:TestUser,evaluator:TestUser,outsider:TestUser,studentId:string,otherId:string,evaluatorId:string,course:string,lesson:string,definition:string,quiz:string,assignment:string,assignmentDefinition:string,credential:string,credentialId:string
 const batch="assessment-batch",otherBatch="assessment-other-batch",offer="assessment-self",liveOffer="assessment-live",future=()=>new Date(Date.now()+86400000).toISOString()
@@ -118,6 +118,6 @@ test("relative self-paced deadlines and revoked access are enforced server-side"
 })
 test("legacy contexts and existing credential IDs remain explicit and unchanged",async()=>{
   const legacy=await h.ctx.db.execute(sql`select count(*)::int as n from lms.assessment_offerings where context='legacy' and definition_id is null and required=false`);assert.ok(Number(legacy.rows[0].n)>0)
-  const id=`LEGACY-${randomUUID()}`;await h.ctx.db.insert(certificates).values({student_id:otherId,course_id:course,title:"Historical achievement",course_title:"Legacy title",status:"Earned",credential_id:id,grade:"Completed",issued_at:new Date("2024-01-01")})
+  const id=`LEGACY-${randomUUID()}`;await h.ctx.db.insert(completion_credentials).values({student_id:otherId,course_id:course,title:"Historical achievement",course_title:"Legacy title",credential_id:id,grade:"Completed",issued_at:new Date("2024-01-01"),issue_reason:"Migrated from legacy certificates"})
   const verified=await h.app.inject({method:"GET",url:`/api/public/certificates/${id}`});assert.equal(verified.statusCode,200);assert.equal(verified.json().credential_id,id)
 })

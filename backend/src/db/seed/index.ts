@@ -40,7 +40,6 @@ export async function seedContent(tx: Tx, anchor: Date, tz: string) {
   await seedRubrics(tx)
   await upsert(tx, t.quizzes, r.quizzes, t.quizzes.id)
   await upsert(tx, t.quiz_questions, r.quiz_questions, [t.quiz_questions.quiz_id, t.quiz_questions.position])
-  await upsert(tx, t.timetable_slots, r.timetable_slots, t.timetable_slots.id)
   await upsert(tx, t.campus_events, r.campus_events, t.campus_events.id)
   await upsert(tx, t.announcements, r.announcements, t.announcements.id)
   await upsert(tx, t.faqs, r.faqs, t.faqs.id)
@@ -60,23 +59,13 @@ export async function clearStudent(tx: Tx, id: string) {
   const owned = [
     t.notifications, t.resumes, t.interview_sessions, t.support_chat_messages,
     t.support_tickets, t.faq_votes, t.notes, t.announcement_reads, t.event_registrations, t.reminders, t.leave_requests,
-    t.attendance_records, t.certificates, t.gpa_history, t.grades, t.quiz_attempts, t.assignment_submissions,
+    t.attendance_records, t.gpa_history, t.grades, t.quiz_attempts, t.assignment_submissions,
     t.study_activity, t.lesson_progress, t.post_likes, t.post_saves, t.squad_members, t.course_question_votes, t.enrollments,
   ] as const
   for (const table of owned) await tx.delete(table).where(eq((table as unknown as { student_id: PgColumn }).student_id, id))
   await tx.delete(t.community_posts).where(eq(t.community_posts.author_id, id))
   await tx.delete(t.post_replies).where(eq(t.post_replies.author_id, id))
   await tx.delete(t.course_questions).where(eq(t.course_questions.author_id, id))
-}
-
-/** Opens an In Progress certificate for each enrolled course that awards one. */
-export async function openCertificates(tx: Tx, studentId: string, courseIds: string[]) {
-  if (!courseIds.length) return
-  await tx.execute(sql`
-    insert into lms.certificates (student_id, course_id, title, course_title, skills, status)
-    select ${studentId}::uuid, c.id, c.certificate_title, c.title, c.certificate_skills, 'In Progress'
-    from lms.courses c where c.id = any(${sql.param(courseIds)}::text[]) and c.certificate_title is not null
-    on conflict (student_id, course_id) do nothing`)
 }
 
 /** Restores the demo student's history with dates relative to the anchor. */
@@ -131,7 +120,6 @@ export async function seedStudentDemo(tx: Tx, studentId: string, anchor: Date, t
   )
   // Course access is decided by entitlement grants; an enrollment row alone no longer opens a course.
   for (const course of ["c-1", "c-2", "c-3", "c-4"]) await grantAccess(tx, { student: studentId, course, sourceType: "seed", sourceId: "demo" })
-  await openCertificates(tx, studentId, ["c-1", "c-2", "c-3", "c-4"])
 
   // Completed lessons in course order; the last one per course is the most recent study session.
   const progress: [string[], number, number][] = [
@@ -175,11 +163,14 @@ export async function seedStudentDemo(tx: Tx, studentId: string, anchor: Date, t
   await tx.insert(t.grades).values(r.grades)
   await tx.insert(t.gpa_history).values(r.gpa_history)
 
-  // Certificates: mark the earned ones and label when the others are expected.
-  await tx.execute(sql`update lms.certificates set status = 'Earned', issued_at = ${time.past(time.at(-3, "10:00"))}, credential_id = 'QAI-88392-PY', grade = 'Grade: A+ (With Distinction)' where student_id = ${studentId}::uuid and course_id = 'c-2'`)
-  await tx.execute(sql`update lms.certificates set status = 'Earned', issued_at = ${time.past(time.at(-11, "10:00"))}, credential_id = 'QAI-77401-AG', grade = 'Grade: A+ (Honors)' where student_id = ${studentId}::uuid and course_id = 'c-4'`)
-  await tx.execute(sql`update lms.certificates set expected_label = 'Expected ' || to_char(${d}::date + 30, 'Mon YYYY') where student_id = ${studentId}::uuid and course_id = 'c-1'`)
-  await tx.execute(sql`update lms.certificates set expected_label = 'Expected ' || to_char(${d}::date + 60, 'Mon YYYY') where student_id = ${studentId}::uuid and course_id = 'c-3'`)
+  // Earned certificates; the other enrolled courses show as in progress.
+  await tx.execute(sql`
+    insert into lms.completion_credentials (student_id, course_id, credential_id, title, course_title, grade, skills, issued_at, issue_reason)
+    select ${studentId}::uuid, c.id, v.credential, coalesce(c.certificate_title, c.title), c.title, v.grade, c.certificate_skills, v.issued::timestamptz, 'Demo data'
+    from (values ('c-2', 'QAI-88392-PY', 'Grade: A+ (With Distinction)', ${time.past(time.at(-3, "10:00"))}),
+                 ('c-4', 'QAI-77401-AG', 'Grade: A+ (Honors)', ${time.past(time.at(-11, "10:00"))})) v(course, credential, grade, issued)
+    join lms.courses c on c.id = v.course
+    on conflict (credential_id) do update set issued_at = excluded.issued_at, revoked_at = null`)
 
   // Attendance for the most recent classes of each course.
   const attendance: [string, string, number[], number, string | null, number | null][] = [

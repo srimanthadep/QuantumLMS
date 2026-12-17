@@ -11,7 +11,6 @@ import type { AppContext } from "../../context.js"
 import type { Db } from "../../db/client.js"
 import { invalidateUserCache } from "../../auth/users.js"
 import { assignment_submissions, assignments, course_materials, course_modules, course_question_votes, course_questions, courses, enrollments, lesson_opens, lesson_progress, lessons, profiles, quiz_attempts, quizzes, study_activity, users } from "../../db/schema.js"
-import { openCertificates } from "../../db/seed/index.js"
 import { badRequest, conflict, forbidden, notFound } from "../../errors.js"
 import { me, parse } from "../../http.js"
 import { localDay } from "../../lib/time.js"
@@ -170,7 +169,6 @@ export async function courseRoutes(app: FastifyInstance, ctx: AppContext) {
       const offer = await enrollFree(tx, s.id, { courseId: input.course_id, offerId: input.offer_id })
       const courseId = offer.course_id
       if (!courseId) throw forbidden("Choose a published self-paced offer")
-      await openCertificates(tx, s.id, [courseId])
       const [row] = await tx.select().from(enrollments).where(and(eq(enrollments.student_id, s.id), eq(enrollments.course_id, courseId)))
       return { enrolled_at: row.enrolled_at, offer_id: offer.id }
     })

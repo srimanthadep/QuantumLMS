@@ -236,27 +236,6 @@ export const quizzes = lms.table("quizzes", {
   check("quizzes_passing_pct_check", sql`(passing_pct >= 0) AND (passing_pct <= 100)`),
 ]);
 
-export const timetable_slots = lms.table("timetable_slots", {
-  id: text().primaryKey().notNull(),
-  day: text().notNull(),
-  starts: time().notNull(),
-  ends: time().notNull(),
-  course_code: text().notNull(),
-  course_id: text(),
-  title: text().notNull(),
-  instructor: text().notNull(),
-  room: text().notNull(),
-  is_online: boolean().default(false).notNull(),
-}, (table) => [
-  foreignKey({
-      columns: [table.course_id],
-      foreignColumns: [courses.id],
-      name: "timetable_slots_course_id_fkey"
-    }).onDelete("set null"),
-  check("timetable_slots_check", sql`ends > starts`),
-  check("timetable_slots_day_check", sql`day = ANY (ARRAY['Monday'::text, 'Tuesday'::text, 'Wednesday'::text, 'Thursday'::text, 'Friday'::text, 'Saturday'::text])`),
-]);
-
 export const campus_events = lms.table("campus_events", {
   id: text().primaryKey().notNull(),
   title: text().notNull(),
@@ -405,35 +384,6 @@ export const grades = lms.table("grades", {
     }).onDelete("cascade"),
   check("grades_letter_grade_check", sql`letter_grade = ANY (ARRAY['A+'::text, 'A'::text, 'A-'::text, 'B+'::text, 'B'::text])`),
   check("grades_status_check", sql`status = ANY (ARRAY['Passed with Honors'::text, 'Passed'::text, 'In Progress'::text])`),
-]);
-
-export const certificates = lms.table("certificates", {
-  id: uuid().defaultRandom().primaryKey().notNull(),
-  student_id: uuid().notNull(),
-  course_id: text(),
-  title: text().notNull(),
-  course_title: text().notNull(),
-  issued_at: timestamp({ withTimezone: true, mode: "date" }),
-  expected_label: text(),
-  credential_id: text(),
-  grade: text(),
-  skills: text().array().default(sql`'{}'::text[]`).notNull(),
-  status: text().notNull(),
-}, (table) => [
-  foreignKey({
-      columns: [table.course_id],
-      foreignColumns: [courses.id],
-      name: "certificates_course_id_fkey"
-    }).onDelete("set null"),
-  foreignKey({
-      columns: [table.student_id],
-      foreignColumns: [profiles.id],
-      name: "certificates_student_id_fkey"
-    }).onDelete("cascade"),
-  unique("certificates_student_id_course_id_key").on(table.student_id, table.course_id),
-  unique("certificates_credential_id_key").on(table.credential_id),
-  check("certificates_check", sql`(status = 'In Progress'::text) OR ((issued_at IS NOT NULL) AND (credential_id IS NOT NULL) AND (grade IS NOT NULL))`),
-  check("certificates_status_check", sql`status = ANY (ARRAY['Earned'::text, 'In Progress'::text])`),
 ]);
 
 export const attendance_records = lms.table("attendance_records", {

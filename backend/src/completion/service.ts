@@ -3,7 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Db, Tx } from "../db/client.js"
 import type { AuthUser } from "../auth/users.js"
-import { audit_events, certificates, cohort_batches, completion_checks, completion_credentials, completion_events, completion_policies, completions, course_offers, courses } from "../db/schema.js"
+import { audit_events, cohort_batches, completion_checks, completion_credentials, completion_events, completion_policies, completions, course_offers, courses } from "../db/schema.js"
 import { badRequest, conflict, forbidden, notFound } from "../errors.js"
 import { notify } from "../modules/student/notify.js"
 import { parse } from "../http.js"
@@ -130,10 +130,13 @@ export async function reissueCredential(tx:Tx,actor:AuthUser,id:string,reason:st
   await tx.insert(audit_events).values({actor_id:actor.id,actor_role:actor.role,action:"certificate.reissue-approved",target:result.credential.credential_id,outcome:reason})
   return result.credential
 }
+export type CertificateRow={id:string;course_id:string|null;title:string;course_title:string;issued_at:Date|null;expected_label:string|null;credential_id:string|null;grade:string|null;skills:string[];status:"Earned"|"In Progress"}
+/** Earned: the learner's live credentials. In progress: enrolled courses that award a certificate and have issued none yet. */
 export async function studentCertificates(tx:Tx,student:string) {
-  const result=await tx.execute(sql`select id,student_id,course_id,title,course_title,issued_at,null::text as expected_label,credential_id,grade,skills,'Earned'::text as status
+  const result=await tx.execute(sql`select id::text,course_id,title,course_title,issued_at,null::text as expected_label,credential_id,grade,skills,'Earned'::text as status
     from lms.completion_credentials where student_id=${student}::uuid and revoked_at is null
-    union all select id,student_id,course_id,title,course_title,issued_at,expected_label,credential_id,grade,skills,status from lms.certificates c where student_id=${student}::uuid
-      and not exists(select 1 from lms.completion_credentials cc where cc.credential_id=c.credential_id or (cc.student_id=c.student_id and cc.course_id=c.course_id and c.status='In Progress')) order by issued_at desc nulls last`)
-  return result.rows as unknown as typeof certificates.$inferSelect[]
+    union all select 'pending-'||c.id,c.id,c.certificate_title,c.title,null::timestamptz,null::text,null::text,null::text,c.certificate_skills,'In Progress'
+    from lms.enrollments e join lms.courses c on c.id=e.course_id where e.student_id=${student}::uuid and c.certificate_title is not null
+      and not exists(select 1 from lms.completion_credentials cc where cc.student_id=e.student_id and cc.course_id=e.course_id) order by issued_at desc nulls last`)
+  return result.rows as unknown as CertificateRow[]
 }

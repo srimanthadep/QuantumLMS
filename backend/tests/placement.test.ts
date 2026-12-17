@@ -6,7 +6,7 @@ import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
 import { admit } from "../src/learning/admission.js"
 import { placementSweep } from "../src/placement/service.js"
 import { grantAccess } from "../src/learning/entitlements.js"
-import { batch_registrations, certificates, cohort_batches, completion_events, course_offers, job_application_events, job_applications, placement_jobs, placement_memberships, placement_support_requests, placement_tracks } from "../src/db/schema.js"
+import { batch_registrations, cohort_batches, completion_credentials, completion_events, course_offers, job_application_events, job_applications, placement_jobs, placement_memberships, placement_support_requests, placement_tracks } from "../src/db/schema.js"
 
 let h:TestHarness,admin:TestUser,student:TestUser,other:TestUser,mentor:TestUser,outsider:TestUser,studentId:string,otherId:string,mentorId:string,course:string,lesson:string,memberId:string,trackId:string,jobId:string,applicationId:string,credentialId:string
 const batch="placement-cohort",offer="placement-live-offer",resumeData={name:"Placement Learner",email:"learner@example.test",skills:["TypeScript"],summary:"I build tested applications.",experience:[],projects:[],education:[]}
@@ -111,6 +111,6 @@ test("track mode and active flags are configurable and enforced server-side; leg
   const changed=await admin.call("POST","/api/staff/placement/tracks",{...track,expected_version:track.version,eligible_modes:["self_paced"]});assert.equal(changed.status,200,JSON.stringify(changed.body));assert.equal((await member()).eligibility,"Revoked")
   const restored=await admin.call("POST","/api/staff/placement/tracks",{...track,expected_version:changed.body.track.version,eligible_modes:["live"],active:false});assert.equal(restored.status,200)
   assert.equal((await student.call("GET","/api/student/placement/jobs")).body.jobs.length,0)
-  await h.ctx.db.insert(certificates).values({student_id:otherId,course_id:course,title:"Legacy certificate",course_title:"Old learning",status:"Earned",issued_at:new Date(),credential_id:`OLD-${randomUUID()}`,grade:"Completed"});await placementSweep(h.ctx.db)
+  await h.ctx.db.insert(completion_credentials).values({student_id:otherId,course_id:course,title:"Legacy certificate",course_title:"Old learning",issued_at:new Date(),credential_id:`OLD-${randomUUID()}`,grade:"Completed",issue_reason:"Migrated from legacy certificates"});await placementSweep(h.ctx.db)
   assert.equal((await other.call("GET","/api/placement/memberships")).body.memberships.length,0)
 })

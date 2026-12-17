@@ -23,8 +23,6 @@ const courseTables = [
   "course_modules",
   "course_question_votes",
   "course_questions",
-  "timetable_slots",
-  "certificates",
   "enrollments",
   "courses",
 ]
