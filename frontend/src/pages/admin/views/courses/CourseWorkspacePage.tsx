@@ -35,6 +35,7 @@ import { useTabParam } from "../shared/useTabParam"
 import CourseCurriculumPanel from "./CourseCurriculumPanel"
 import CourseLearnersPanel from "./CourseLearnersPanel"
 import CourseMaterialsPanel from "./CourseMaterialsPanel"
+import { batchInstructorNames } from "../batches/batchTheme"
 import CourseSettingsPanel, { type CourseSettingsValues } from "./CourseSettingsPanel"
 import { compactINR, formatINR, seatPercent, STATUS_TONE } from "./courseTheme"
 import { formatRuntime, lessonHasPlayableVideo, type CourseDetailResponse, type MaterialItem } from "./courseContent"
@@ -373,7 +374,7 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
           </TabsContent>
           {/* Settings stays mounted so unsaved edits survive switching tabs. */}
           <TabsContent value="settings" forceMount className="mt-5 data-[state=inactive]:hidden">
-            {record && <CourseSettingsPanel record={record} onSave={saveSettings} onDirtyChange={setSettingsDirty} />}
+            {record && <CourseSettingsPanel record={record} onSave={saveSettings} onDirtyChange={setSettingsDirty} instructors={batchInstructorNames(store.teachers)} />}
           </TabsContent>
         </Tabs>
       )}

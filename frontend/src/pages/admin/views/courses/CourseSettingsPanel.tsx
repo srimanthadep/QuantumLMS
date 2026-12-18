@@ -45,6 +45,8 @@ interface CourseSettingsPanelProps {
   record: CourseDetailRecord
   onSave: (values: CourseSettingsValues) => Promise<boolean>
   onDirtyChange: (dirty: boolean) => void
+  /** Active lead instructors from Teachers. */
+  instructors: string[]
 }
 
 const STATUS_HELP: Record<AdminCourse["status"], string> = {
@@ -54,7 +56,7 @@ const STATUS_HELP: Record<AdminCourse["status"], string> = {
 }
 
 /** Course details form. Unsaved edits survive tab switches; the save bar sticks to the bottom of the page. */
-export default function CourseSettingsPanel({ record, onSave, onDirtyChange }: CourseSettingsPanelProps) {
+export default function CourseSettingsPanel({ record, onSave, onDirtyChange, instructors }: CourseSettingsPanelProps) {
   const initial = useMemo(() => settingsFromRecord(record), [record])
   const [values, setValues] = useState<CourseSettingsValues>(initial)
   const [saving, setSaving] = useState(false)
@@ -133,8 +135,18 @@ export default function CourseSettingsPanel({ record, onSave, onDirtyChange }: C
               <Field label="Category">
                 <CustomSelect value={values.category} onChange={(v) => set("category", v)} options={categoryOptions} />
               </Field>
-              <Field label="Lead instructor" required error={show(errors.instructor)}>
-                <Input value={values.instructor} onChange={(e) => set("instructor", e.target.value)} />
+              <Field label="Lead instructor" required error={show(errors.instructor)} hint={instructors.length ? undefined : "Add an active lead instructor in Teachers first."}>
+                <CustomSelect
+                  aria-label="Lead instructor"
+                  value={values.instructor}
+                  onChange={(v) => set("instructor", v)}
+                  placeholder={instructors.length ? "Select a teacher" : "No teachers available"}
+                  options={[
+                    // Keep a name that is no longer an active lead instructor visible instead of blanking it.
+                    ...(values.instructor && !instructors.includes(values.instructor) ? [{ value: values.instructor, label: `${values.instructor} (current)`, disabled: true }] : []),
+                    ...instructors.map((n) => ({ value: n, label: n })),
+                  ]}
+                />
               </Field>
             </div>
             <Field
