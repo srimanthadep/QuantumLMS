@@ -202,14 +202,15 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
                 <div className="rounded-lg bg-surface-2 p-2">
                   <div className="text-[11px] text-muted-foreground">Learners</div>
                   <div className="text-sm font-bold text-foreground font-mono">
-                    {teacher.studentCount > 0 ? teacher.studentCount : "380+"}
+                    {teacher.studentCount}
                   </div>
                 </div>
 
                 <div className="rounded-lg bg-surface-2 p-2">
-                  <div className="text-[11px] text-muted-foreground">Attendance</div>
-                  <div className="text-sm font-bold text-success font-mono">
-                    {teacher.attendanceRate}%
+                  {/* Real numbers only: per-teacher attendance isn't tracked, so this shows their courses instead. */}
+                  <div className="text-[11px] text-muted-foreground">Courses</div>
+                  <div className="text-sm font-bold text-foreground font-mono">
+                    {teacher.assignedCourses.length}
                   </div>
                 </div>
               </div>

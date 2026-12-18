@@ -27,6 +27,13 @@ function livekit(ctx: AppContext) {
   return { url, key, secret, rooms: new RoomServiceClient(url.replace(/^ws/, "http"), key, secret) }
 }
 
+/** Disconnects everyone from a QuantumLive class. Ending or cancelling a class from anywhere must close its room, or people stay in a class nobody can rejoin. */
+export async function closeRoom(ctx: AppContext, sessionId: string) {
+  const { LIVEKIT_URL: url, LIVEKIT_API_KEY: key, LIVEKIT_API_SECRET: secret } = ctx.config
+  if (!url || !key || !secret) return
+  try { await livekit(ctx).rooms.deleteRoom(roomName(sessionId)) } catch { /* nobody was in the room */ }
+}
+
 /** Learners publish camera and microphone; screen sharing is the host's unless the host lets someone present. */
 export const LEARNER_SOURCES = [TrackSource.CAMERA, TrackSource.MICROPHONE]
 const HOST_SOURCES = [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
@@ -152,7 +159,7 @@ export async function quantumLiveRoutes(scope: FastifyInstance, ctx: AppContext)
     } else {
       // The class is marked ended first (so the host's recording can be saved the moment they're disconnected), then everyone leaves.
       if (session.status === "Live") await changeSession(ctx, u, session.id, { action: "end" }).catch(() => {})
-      try { await lk.rooms.deleteRoom(room) } catch { /* nobody was in the room */ }
+      await closeRoom(ctx, session.id)
     }
     await ctx.db.insert(audit_events).values({ actor_id: u.id, actor_role: u.role, action: `quantumlive.${input.action}`, target: session.id, outcome: "identity" in input ? input.identity : "room" })
     return { ok: true }

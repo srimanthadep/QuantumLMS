@@ -421,7 +421,7 @@ export default function BatchSessionsPanel({
                         </div>
                         <div className="flex shrink-0 items-center justify-end gap-1.5 pl-[84px] sm:pl-0">
                           {s.status === "Live" && (
-                            <Button size="sm" variant="outline" leftIcon={<Square aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => void run(s.id, async () => { await api.post(`/sessions/${s.id}/action`, { action: "end" }); setMessage("Class ended. Upload the recording when it's ready.") })}>
+                            <Button size="sm" variant="outline" leftIcon={<Square aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => window.confirm("End this class for everyone? Everyone in the class is disconnected and it can't be reopened.") && void run(s.id, async () => { await api.post(`/sessions/${s.id}/action`, { action: "end" }); setMessage("Class ended. Upload the recording when it's ready.") })}>
                               End class
                             </Button>
                           )}

@@ -374,6 +374,7 @@ export default function AlumniPage({ onNavigate: _onNavigate, onToast, hideHeade
       {/* =========================================================================
           METRICS BANNER: Standard QuantumLMS Surface & Border Design Tokens
       ========================================================================= */}
+      {(adminControls || Object.values(metrics).some((v) => v.trim())) && (
       <section
         aria-label="Placement Statistics"
         className="relative rounded-xl border border-border bg-surface shadow-2xs overflow-hidden grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-border"
@@ -396,7 +397,7 @@ export default function AlumniPage({ onNavigate: _onNavigate, onToast, hideHeade
             Students placed
           </span>
           <p className="mt-1.5 text-2xl sm:text-[28px] font-bold tracking-tight text-foreground tabular-nums">
-            {metrics.studentsPlaced}
+            {metrics.studentsPlaced || "—"}
           </p>
         </div>
 
@@ -405,7 +406,7 @@ export default function AlumniPage({ onNavigate: _onNavigate, onToast, hideHeade
             Highest hike
           </span>
           <p className="mt-1.5 text-2xl sm:text-[28px] font-bold tracking-tight text-foreground tabular-nums">
-            {metrics.highestHike}
+            {metrics.highestHike || "—"}
           </p>
         </div>
 
@@ -414,7 +415,7 @@ export default function AlumniPage({ onNavigate: _onNavigate, onToast, hideHeade
             Highest package
           </span>
           <p className="mt-1.5 text-2xl sm:text-[28px] font-bold tracking-tight text-foreground tabular-nums">
-            {metrics.highestPackage}
+            {metrics.highestPackage || "—"}
           </p>
         </div>
 
@@ -423,10 +424,11 @@ export default function AlumniPage({ onNavigate: _onNavigate, onToast, hideHeade
             Hiring partners
           </span>
           <p className="mt-1.5 text-2xl sm:text-[28px] font-bold tracking-tight text-foreground tabular-nums">
-            {metrics.hiringPartners}
+            {metrics.hiringPartners || "—"}
           </p>
         </div>
       </section>
+      )}
 
       {/* =========================================================================
           ALUMNI SECTION: Heading + Filters Row + Quick Filter Pills

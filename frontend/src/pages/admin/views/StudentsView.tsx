@@ -507,9 +507,11 @@ export default function StudentsView({
             trend={`${metrics.total} total · ${metrics.disabled} disabled`}
             tone="primary"
             isActive={accountFilter === "Active"}
-            onClick={() =>
+            onClick={() => {
+              // One card filter at a time, so only the card you tapped is highlighted.
+              setEnrollmentFilter("all")
               setAccountFilter((prev) => (prev === "Active" ? "All" : "Active"))
-            }
+            }}
           />
           <StatCard
             icon={BookOpen}
@@ -518,11 +520,10 @@ export default function StudentsView({
             trend={`${metrics.accessShare}% of all learners`}
             tone="success"
             isActive={enrollmentFilter === "access"}
-            onClick={() =>
-              setEnrollmentFilter((prev) =>
-                prev === "access" ? "all" : "access",
-              )
-            }
+            onClick={() => {
+              setAccountFilter("All")
+              setEnrollmentFilter((prev) => (prev === "access" ? "all" : "access"))
+            }}
           />
           <StatCard
             icon={Layers}
@@ -531,9 +532,10 @@ export default function StudentsView({
             trend={`${metrics.total - metrics.inBatch} not in a batch`}
             tone="info"
             isActive={enrollmentFilter === "batch"}
-            onClick={() =>
+            onClick={() => {
+              setAccountFilter("All")
               setEnrollmentFilter((prev) => (prev === "batch" ? "all" : "batch"))
-            }
+            }}
           />
           <StatCard
             icon={UserPlus}

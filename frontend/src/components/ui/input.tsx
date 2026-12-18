@@ -80,7 +80,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         onChange={handleChange}
         className={cn(
           fieldClasses,
-          "h-9 py-2 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
+          "h-9 py-2 file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-border file:bg-surface-2 file:px-2.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-surface-3 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
           leading ? "pl-9" : undefined,
           trailing ? "pr-9" : undefined,
           className,

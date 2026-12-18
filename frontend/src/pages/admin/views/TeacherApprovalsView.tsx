@@ -175,7 +175,6 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
             value={counts.Pending}
             trend={counts.Pending ? "Recordings to review" : "All caught up"}
             tone="warning"
-            isActive={filter === "Pending"}
             onClick={() => setFilter("Pending")}
           />
           <StatCard icon={Clock3} title="Oldest request" value={oldest ? waitLength(oldest) : "—"} trend={oldest ? `Since ${shortDate(oldest)}` : "Nothing waiting"} tone="primary" />

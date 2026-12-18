@@ -131,13 +131,14 @@ export function mapRecentPlacementRow(row: typeof recent_placements.$inferSelect
 }
 
 function normalizeMetrics(raw: unknown): AlumniMetricsData {
-  if (!raw || typeof raw !== "object") return { ...DEFAULT_ALUMNI_METRICS }
+  // No made-up numbers: a metric shows only once an admin enters it.
+  if (!raw || typeof raw !== "object") return { studentsPlaced: "", highestHike: "", highestPackage: "", hiringPartners: "" }
   const obj = raw as Record<string, unknown>
   return {
-    studentsPlaced: typeof obj.studentsPlaced === "string" && obj.studentsPlaced.trim() ? obj.studentsPlaced : DEFAULT_ALUMNI_METRICS.studentsPlaced,
-    highestHike: typeof obj.highestHike === "string" && obj.highestHike.trim() ? obj.highestHike : DEFAULT_ALUMNI_METRICS.highestHike,
-    highestPackage: typeof obj.highestPackage === "string" && obj.highestPackage.trim() ? obj.highestPackage : DEFAULT_ALUMNI_METRICS.highestPackage,
-    hiringPartners: typeof obj.hiringPartners === "string" && obj.hiringPartners.trim() ? obj.hiringPartners : DEFAULT_ALUMNI_METRICS.hiringPartners,
+    studentsPlaced: typeof obj.studentsPlaced === "string" && obj.studentsPlaced.trim() ? obj.studentsPlaced : "",
+    highestHike: typeof obj.highestHike === "string" && obj.highestHike.trim() ? obj.highestHike : "",
+    highestPackage: typeof obj.highestPackage === "string" && obj.highestPackage.trim() ? obj.highestPackage : "",
+    hiringPartners: typeof obj.hiringPartners === "string" && obj.hiringPartners.trim() ? obj.hiringPartners : "",
   }
 }
 

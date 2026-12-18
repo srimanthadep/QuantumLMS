@@ -176,11 +176,12 @@ export function resolveCompanyLogo(company: string, explicitLogo?: string): stri
   return match?.logo ?? ""
 }
 
+/** Empty until an admin enters real numbers; the student page hides the strip until then. */
 export const DEFAULT_ALUMNI_METRICS: AlumniMetrics = {
-  studentsPlaced: "4,500+",
-  highestHike: "500%",
-  highestPackage: "₹1.5 Cr",
-  hiringPartners: "800+",
+  studentsPlaced: "",
+  highestHike: "",
+  highestPackage: "",
+  hiringPartners: "",
 }
 
 export const INITIAL_ALUMNI_DIRECTORY: AlumniProfile[] = [
@@ -554,14 +555,15 @@ export const INITIAL_RECENT_PLACEMENTS: PlacementItem[] = [
   },
 ]
 
-const STORAGE_KEY = "quantum_alumni_network_v1"
+// v2: v1 snapshots in browsers still hold the old demo numbers and profiles.
+const STORAGE_KEY = "quantum_alumni_network_v2"
 const SYNC_EVENT = "quantum:alumni-updated"
 
 function initialState(): AlumniNetworkState {
   return {
-    profiles: INITIAL_ALUMNI_DIRECTORY,
-    stories: INITIAL_PLACEMENT_STORIES,
-    recentPlacements: INITIAL_RECENT_PLACEMENTS,
+    profiles: [],
+    stories: [],
+    recentPlacements: [],
     metrics: DEFAULT_ALUMNI_METRICS,
   }
 }
@@ -572,9 +574,9 @@ function readLocalState(): AlumniNetworkState {
     if (!raw) return initialState()
     const parsed = JSON.parse(raw) as Partial<AlumniNetworkState>
     return {
-      profiles: Array.isArray(parsed.profiles) ? parsed.profiles : INITIAL_ALUMNI_DIRECTORY,
-      stories: Array.isArray(parsed.stories) ? parsed.stories : INITIAL_PLACEMENT_STORIES,
-      recentPlacements: Array.isArray(parsed.recentPlacements) ? parsed.recentPlacements : INITIAL_RECENT_PLACEMENTS,
+      profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
+      stories: Array.isArray(parsed.stories) ? parsed.stories : [],
+      recentPlacements: Array.isArray(parsed.recentPlacements) ? parsed.recentPlacements : [],
       metrics: parsed.metrics ? { ...DEFAULT_ALUMNI_METRICS, ...parsed.metrics } : DEFAULT_ALUMNI_METRICS,
     }
   } catch {
@@ -624,8 +626,8 @@ export function useAlumniNetwork(mode: "admin" | "student") {
       if (data && Array.isArray(data.profiles)) {
         const synced: AlumniNetworkState = {
           profiles: data.profiles,
-          stories: Array.isArray(data.stories) ? data.stories : INITIAL_PLACEMENT_STORIES,
-          recentPlacements: Array.isArray(data.recentPlacements) ? data.recentPlacements : INITIAL_RECENT_PLACEMENTS,
+          stories: Array.isArray(data.stories) ? data.stories : [],
+          recentPlacements: Array.isArray(data.recentPlacements) ? data.recentPlacements : [],
           metrics: data.metrics ? { ...DEFAULT_ALUMNI_METRICS, ...data.metrics } : DEFAULT_ALUMNI_METRICS,
         }
         setState(synced)

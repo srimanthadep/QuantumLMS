@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   CarouselLayout,
-  Chat,
   ConnectionStateToast,
   FocusLayout,
   FocusLayoutContainer,
@@ -12,15 +11,17 @@ import {
   RoomAudioRenderer,
   StartAudio,
   useLocalParticipant,
+  useChat,
   useLocalParticipantPermissions,
   useParticipants,
+  usePinnedTracks,
   useRoomContext,
   useTrackToggle,
   useTracks,
   type LocalUserChoices,
 } from "@livekit/components-react"
-import { DisconnectReason, RoomEvent, Track, VideoPresets, type Participant, type ScreenShareCaptureOptions } from "livekit-client"
-import { Circle, Hand, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Power, Square, UserMinus, Users, Video, VideoOff, X, type LucideIcon } from "lucide-react"
+import { DisconnectReason, RoomEvent, Track, VideoPresets, type Participant, type Room, type ScreenShareCaptureOptions } from "livekit-client"
+import { Circle, Hand, Lock, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Power, Square, UserMinus, Users, Video, VideoOff, X, type LucideIcon } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/components/ui/toast"
@@ -29,6 +30,16 @@ import { startClassRecording, type ClassRecorder } from "./recorder"
 
 /** LiveKit's protocol number for screen sharing in a participant's publish permissions. */
 const SCREEN_SHARE_SOURCE = 3
+/** Private messages: LiveKit routes these only to the named recipient. */
+const DM_TOPIC = "qlive-dm"
+
+function roleOf(p: Participant) {
+  try {
+    return (JSON.parse(p.metadata || "{}") as { role?: string }).role
+  } catch {
+    return undefined
+  }
+}
 
 export default function Classroom({ pass, choices, onLeft, onRecording }: { pass: RoomPass; choices: LocalUserChoices; onLeft: (reason?: DisconnectReason) => void; onRecording: (file: Blob) => void }) {
   const options = useMemo(
@@ -36,6 +47,8 @@ export default function Classroom({ pass, choices, onLeft, onRecording }: { pass
       adaptiveStream: true,
       dynacast: true,
       videoCaptureDefaults: { resolution: VideoPresets.h720.resolution, deviceId: choices.videoDeviceId || undefined },
+      // Three quality layers: each viewer gets the one their connection and tile size can take, and it changes as the network does.
+      publishDefaults: { simulcast: true, videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360] },
       audioCaptureDefaults: { deviceId: choices.audioDeviceId || undefined, echoCancellation: true, noiseSuppression: true },
     }),
     [choices.videoDeviceId, choices.audioDeviceId],
@@ -70,7 +83,14 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
   const permissions = useLocalParticipantPermissions()
   const participants = useParticipants()
   const [panel, setPanel] = useState<Panel>(null)
-  const [unread, setUnread] = useState(0)
+  const chat = useClassChat(room)
+  // Unread messages while the chat panel is closed. The history lives here, so closing the panel keeps it.
+  const incoming = chat.messages.filter((m) => !m.mine).length
+  const [readCount, setReadCount] = useState(0)
+  useEffect(() => {
+    if (panel === "chat") setReadCount(incoming)
+  }, [panel, incoming])
+  const unread = panel === "chat" ? 0 : incoming - readCount
   const canShare = host || Boolean(permissions?.canPublishSources?.includes(SCREEN_SHARE_SOURCE))
 
   const tracks = useTracks(
@@ -82,20 +102,11 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
   )
   const screen = tracks.find((t) => t.source === Track.Source.ScreenShare && t.publication)
   const cameras = tracks.filter((t) => t.source === Track.Source.Camera)
-
-  // Unread chat badge while the chat panel is closed.
-  useEffect(() => {
-    const onData = (_: Uint8Array, __?: Participant, ___?: unknown, topic?: string) => {
-      if (topic === "lk-chat-topic" && panel !== "chat") setUnread((n) => n + 1)
-    }
-    const onChat = () => panel !== "chat" && setUnread((n) => n + 1)
-    room.on(RoomEvent.DataReceived, onData)
-    room.on(RoomEvent.ChatMessage, onChat)
-    return () => {
-      room.off(RoomEvent.DataReceived, onData)
-      room.off(RoomEvent.ChatMessage, onChat)
-    }
-  }, [room, panel])
+  // A tile's expand button pins it; otherwise a shared screen takes the stage.
+  const same = (a: { participant: Participant; source: Track.Source }, b: { participant: Participant; source: Track.Source }) => a.participant.identity === b.participant.identity && a.source === b.source
+  const pinned = usePinnedTracks().find((p) => tracks.some((t) => same(t, p)))
+  const focus = pinned ?? screen
+  const others = focus ? tracks.filter((t) => !same(t, focus) && (t.source === Track.Source.Camera || t.publication)) : cameras
 
   // Hosts hear about raised hands.
   const raised = participants.filter((p) => p.attributes?.hand)
@@ -154,6 +165,10 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
 
   const myHand = Boolean(localParticipant.attributes?.hand)
   // Through the API: learners can't change their own attributes (or name) in the room.
+  const askToPresent = () => {
+    toast.show("The host has to let you share your screen. Your hand is up so they know you're asking.")
+    if (!myHand) toggleHand()
+  }
   const toggleHand = () => void api.post(`/sessions/${pass.session.id}/live-room/hand`, { raised: !myHand }).catch(() => toast.error("Couldn't raise your hand. Try again."))
 
   const endForAll = async () => {
@@ -173,12 +188,12 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 gap-3 px-2 pt-2 sm:px-4 sm:pt-4">
         <main className="qlive-stage relative min-w-0 flex-1">
-          {screen ? (
+          {focus ? (
             <FocusLayoutContainer className="h-full">
-              <CarouselLayout tracks={cameras}>
+              <CarouselLayout tracks={others}>
                 <ParticipantTile />
               </CarouselLayout>
-              <FocusLayout trackRef={screen} />
+              <FocusLayout trackRef={focus} />
             </FocusLayoutContainer>
           ) : (
             <GridLayout tracks={cameras} className="h-full">
@@ -215,7 +230,7 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
               </button>
             </div>
             {panel === "people" && <p className="px-5 pb-2 text-[11px] font-medium uppercase tracking-wider text-white/45">In class · {participants.length}</p>}
-            {panel === "chat" ? <Chat /> : <People participants={participants} pass={pass} />}
+            {panel === "chat" ? <ClassChat chat={chat} participants={participants} host={host} /> : <People participants={participants} pass={pass} />}
           </aside>
         )}
       </div>
@@ -238,6 +253,11 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
               label={(on) => (on ? "Stop presenting" : "Present your screen")}
               captureOptions={{ audio: true, selfBrowserSurface: "exclude" }}
             />
+          )}
+          {!canShare && (
+            <button type="button" onClick={askToPresent} className="qlive-btn" aria-label="Ask to share your screen" title="Ask to share your screen">
+              <MonitorUp className="h-5 w-5" aria-hidden="true" />
+            </button>
           )}
           {host && (
             <button
@@ -282,13 +302,10 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
           <button
             type="button"
             aria-pressed={panel === "chat"}
-            onClick={() => {
-              setPanel(panel === "chat" ? null : "chat")
-              setUnread(0)
-            }}
+            onClick={() => setPanel(panel === "chat" ? null : "chat")}
             className="qlive-side-btn"
             aria-label={unread ? `Chat, ${unread} unread` : "Chat"}
-            title="Chat with everyone"
+            title="Chat"
           >
             <MessageSquare className="h-5 w-5" aria-hidden="true" />
             {unread > 0 && panel !== "chat" && <span className="qlive-dot bg-[var(--lk-accent-bg)]" aria-hidden="true" />}
@@ -399,13 +416,6 @@ function People({ participants, pass }: { participants: Participant[]; pass: Roo
   const toast = useToast()
   const host = pass.role === "host"
   const [busy, setBusy] = useState<string | null>(null)
-  const roleOf = (p: Participant) => {
-    try {
-      return (JSON.parse(p.metadata || "{}") as { role?: string }).role
-    } catch {
-      return undefined
-    }
-  }
   // Raised hands first (oldest first), then hosts, then everyone else by name.
   const sorted = [...participants].sort((a, b) => {
     const ha = Number(a.attributes?.hand || 0), hb = Number(b.attributes?.hand || 0)
@@ -485,5 +495,111 @@ function People({ participants, pass }: { participants: Participant[]; pass: Roo
         )
       })}
     </ul>
+  )
+}
+
+interface ClassMessage {
+  id: string
+  at: number
+  text: string
+  from?: Participant
+  mine: boolean
+  /** Set for a private message: the other person. */
+  privateWith?: string
+}
+
+/** Messages to everyone (LiveKit chat) and private ones, kept for as long as you are in the class. */
+function useClassChat(room: Room) {
+  const everyone = useChat()
+  const [direct, setDirect] = useState<ClassMessage[]>([])
+  useEffect(() => {
+    room.registerTextStreamHandler(DM_TOPIC, async (reader, info) => {
+      const text = await reader.readAll()
+      const from = room.getParticipantByIdentity(info.identity)
+      setDirect((list) => [...list, { id: reader.info.id, at: reader.info.timestamp, text, from, mine: false, privateWith: from?.name || "someone" }])
+    })
+    return () => room.unregisterTextStreamHandler(DM_TOPIC)
+  }, [room])
+  const messages = useMemo(
+    () =>
+      [
+        ...everyone.chatMessages.map((m): ClassMessage => ({ id: m.id, at: m.timestamp, text: m.message, from: m.from, mine: Boolean(m.from?.isLocal) })),
+        ...direct,
+      ].sort((a, b) => a.at - b.at),
+    [everyone.chatMessages, direct],
+  )
+  const send = async (text: string, to?: Participant) => {
+    if (!to) return void (await everyone.send(text))
+    const info = await room.localParticipant.sendText(text, { topic: DM_TOPIC, destinationIdentities: [to.identity] })
+    setDirect((list) => [...list, { id: info.id, at: Date.now(), text, from: room.localParticipant, mine: true, privateWith: to.name || "them" }])
+  }
+  return { messages, send }
+}
+
+/** In-call messages. Learners can message everyone or a host privately; hosts can message anyone privately. */
+function ClassChat({ chat, participants, host }: { chat: ReturnType<typeof useClassChat>; participants: Participant[]; host: boolean }) {
+  const toast = useToast()
+  const [draft, setDraft] = useState("")
+  const [to, setTo] = useState("")
+  const [sending, setSending] = useState(false)
+  const list = useRef<HTMLUListElement>(null)
+  const recipients = participants.filter((p) => !p.isLocal && (host || roleOf(p) === "host"))
+  const recipient = recipients.find((p) => p.identity === to)
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight })
+  }, [chat.messages.length])
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const text = draft.trim()
+    if (!text || sending) return
+    setSending(true)
+    try {
+      await chat.send(text, recipient)
+      setDraft("")
+    } catch {
+      toast.error("Couldn't send your message. Try again.")
+    } finally {
+      setSending(false)
+    }
+  }
+  return (
+    <div className="lk-chat">
+      <ul ref={list} className="lk-chat-messages" aria-live="polite">
+        {chat.messages.length === 0 && <li className="py-6 text-center text-sm text-white/45">No messages yet</li>}
+        {chat.messages.map((m) => (
+          <li key={m.id} className="lk-chat-entry" data-lk-message-origin={m.mine ? "local" : "remote"}>
+            <span className="lk-meta-data">
+              <strong className="lk-participant-name">{m.mine ? "You" : m.from?.name || "Someone"}</strong>
+              {m.privateWith && (
+                <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] text-amber-200">
+                  <Lock className="h-3 w-3" aria-hidden="true" /> {m.mine ? `Private to ${m.privateWith}` : "Private to you"}
+                </span>
+              )}
+              <span className="lk-timestamp">{new Date(m.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+            </span>
+            <span className="lk-message-body">{m.text}</span>
+          </li>
+        ))}
+      </ul>
+      <form className="lk-chat-form flex-col items-stretch" onSubmit={(e) => void submit(e)}>
+        <label className="flex items-center gap-2 text-[12px] text-white/60">
+          To
+          <select value={recipient ? to : ""} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 rounded-md bg-white/10 px-2 py-1 text-[12px] text-white">
+            <option value="">Everyone</option>
+            {recipients.map((p) => (
+              <option key={p.identity} value={p.identity}>
+                {p.name || "Guest"} (private)
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="flex items-center gap-2">
+          <input className="lk-form-control lk-chat-form-input min-w-0 flex-1" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} placeholder={recipient ? `Message ${recipient.name || "them"} privately` : "Send a message to everyone"} aria-label="Message" />
+          <button type="submit" className="lk-button lk-chat-form-button" disabled={!draft.trim() || sending}>
+            Send
+          </button>
+        </div>
+      </form>
+    </div>
   )
 }

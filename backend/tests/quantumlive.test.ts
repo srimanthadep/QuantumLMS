@@ -119,3 +119,26 @@ test("verified attendance comes from the media server's signed reports; unsigned
   assert.ok(Math.abs(me.present_seconds - 600) < 30, `about ten minutes in class, got ${me.present_seconds}s`)
   assert.equal(me.in_class, false)
 })
+
+test("ending a QuantumLive class from the sessions list also closes its room, so nobody is left in a class they can't rejoin", async () => {
+  const { createServer } = await import("node:http")
+  const calls: string[] = []
+  const fake = createServer((req, res) => {
+    calls.push(req.url ?? "")
+    res.writeHead(200, { "content-type": "application/json" }).end("{}")
+  })
+  await new Promise<void>((done) => fake.listen(0, "127.0.0.1", done))
+  const previous = h.ctx.config.LIVEKIT_URL
+  h.ctx.config.LIVEKIT_URL = `ws://127.0.0.1:${(fake.address() as { port: number }).port}`
+  try {
+    const id = await session("own_stream")
+    assert.equal((await teacher.call("POST", `/api/sessions/${id}/live-room`)).status, 200)
+    const ended = await teacher.call("POST", `/api/sessions/${id}/action`, { action: "end" })
+    assert.equal(ended.status, 200, JSON.stringify(ended.body))
+    assert.equal(ended.body.status, "Ended")
+    assert.ok(calls.some((u) => u.includes("DeleteRoom")), `the room was closed (calls: ${calls.join(", ")})`)
+  } finally {
+    h.ctx.config.LIVEKIT_URL = previous
+    fake.close()
+  }
+})

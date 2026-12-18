@@ -12,7 +12,7 @@ import { occurrences, timezoneSchema } from "./calendar.js"
 import { validatedLinks } from "./providers.js"
 import { saveRule } from "./schedules.js"
 import { changeSession, createSession, joinSession } from "./sessions.js"
-import { quantumLiveRoutes, quantumLiveWebhook } from "./quantumlive.js"
+import { closeRoom, quantumLiveRoutes, quantumLiveWebhook } from "./quantumlive.js"
 
 const links = z.object({ provider: z.enum(["zoom_link","meet_link","own_stream"]), join_url: z.string().max(4096).nullable().optional(), host_url: z.string().max(4096).nullable().optional(), passcode: z.string().max(100).nullable().optional() })
 export const sessionInput = links.partial().extend({ id: z.string().uuid().optional(), batch_id: z.string().min(1), title: z.string().trim().min(3).max(200), teacher_id: z.string().uuid().nullable().optional(),
@@ -39,6 +39,7 @@ export async function liveModule(app: FastifyInstance, ctx: AppContext) {
     scope.post<{ Params: { id: string } }>("/sessions/:id/action", async req => {
       const input = parse(z.object({ action: z.enum(["start","end","cancel","reschedule","override"]), status: z.enum(["Scheduled","Live","Ended","Cancelled"]).optional(), reason: z.string().trim().max(1000).optional(), starts_at: z.string().datetime({ offset: true }).optional(), ends_at: z.string().datetime({ offset: true }).optional() }), req.body)
       const session = await changeSession(ctx, me(req), req.params.id, input)
+      if (session.provider === "own_stream" && ["Ended", "Cancelled"].includes(session.status)) await closeRoom(ctx, session.id)
       return { id: session.id, status: session.status, starts_at: session.starts_at, ends_at: session.ends_at, actual_start: session.actual_start, actual_end: session.actual_end }
     })
     scope.get<{ Params: { id: string } }>("/sessions/:id/settings", async req => ({ session: (await sessionFor(ctx.db, me(req), req.params.id, true)).session }))

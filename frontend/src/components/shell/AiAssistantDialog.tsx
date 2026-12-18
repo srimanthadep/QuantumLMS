@@ -11,6 +11,17 @@ import { BotAvatar } from "./CloverAssistantButton"
 
 const Markdown = lazy(() => import("@/components/lesson/Markdown"))
 
+/** Clover's chat is kept in this browser per account so it survives reloads; sign-out clears it (lib/sessionBoundary.ts). */
+const CHAT_PREFIX = "clover-chat:"
+function loadChat(userId: string): { messages: Message[]; context?: AiContext } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAT_PREFIX + userId) || "null") as { messages?: Message[]; context?: AiContext } | null
+    return { messages: Array.isArray(saved?.messages) ? saved.messages : [], context: saved?.context }
+  } catch {
+    return { messages: [] }
+  }
+}
+
 interface Message {
   id: number
   from: "user" | "ai"
@@ -71,12 +82,21 @@ export function useAiAssistant() {
 
 /** Clover: the role-aware assistant, answered by the AI on the server. */
 export default function AiAssistantDialog({ open, onOpenChange, request }: { open: boolean; onOpenChange: (o: boolean) => void; request: OpenRequest }) {
-  const { role } = useSession()
-  const [messages, setMessages] = useState<Message[]>([])
+  const { role, user } = useSession()
+  const [saved] = useState(() => loadChat(user.id))
+  const [messages, setMessages] = useState<Message[]>(saved.messages)
   const [input, setInput] = useState("")
   const [thinking, setThinking] = useState(false)
-  const [context, setContext] = useState<AiContext | undefined>()
-  const idRef = useRef(0)
+  const [context, setContext] = useState<AiContext | undefined>(saved.context)
+  const idRef = useRef(saved.messages.reduce((max, m) => Math.max(max, m.id), 0))
+  useEffect(() => {
+    try {
+      if (messages.length) localStorage.setItem(CHAT_PREFIX + user.id, JSON.stringify({ messages: messages.slice(-60), context }))
+      else localStorage.removeItem(CHAT_PREFIX + user.id)
+    } catch {
+      /* storage full or blocked: the chat still works for this visit */
+    }
+  }, [messages, context, user.id])
   const listRef = useRef<HTMLDivElement>(null)
   const history = useRef<Message[]>([])
   history.current = messages

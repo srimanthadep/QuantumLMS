@@ -246,7 +246,11 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
             trend={`${statusCounts.Upcoming} upcoming · ${batches.length} total`}
             tone="primary"
             isActive={statusFilter === "Active"}
-            onClick={() => setStatusFilter((prev) => (prev === "Active" ? "All" : "Active"))}
+            onClick={() => {
+              // One card filter at a time, so only the card you tapped is highlighted.
+              setCapacityFilter("All")
+              setStatusFilter((prev) => (prev === "Active" ? "All" : "Active"))
+            }}
           />
           <StatCard icon={Users} title="Learners" value={metrics.enrolled.toLocaleString("en-IN")} trend="Across all batches" tone="info" />
           <StatCard
@@ -256,7 +260,10 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
             trend="Running and upcoming"
             tone="success"
             isActive={capacityFilter === "near-full"}
-            onClick={() => setCapacityFilter((prev) => (prev === "near-full" ? "All" : "near-full"))}
+            onClick={() => {
+              setStatusFilter("All")
+              setCapacityFilter((prev) => (prev === "near-full" ? "All" : "near-full"))
+            }}
           />
           <StatCard
             icon={Clock3}
@@ -265,7 +272,10 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
             trend={metrics.waitlisted ? "Learners waiting for a seat" : "Nobody waiting"}
             tone="warning"
             isActive={capacityFilter === "waitlist"}
-            onClick={() => setCapacityFilter((prev) => (prev === "waitlist" ? "All" : "waitlist"))}
+            onClick={() => {
+              setStatusFilter("All")
+              setCapacityFilter((prev) => (prev === "waitlist" ? "All" : "waitlist"))
+            }}
           />
         </div>
       </StaggerItem>

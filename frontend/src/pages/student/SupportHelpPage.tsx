@@ -553,14 +553,14 @@ function TicketSheet({
               </SheetDescription>
             </SheetHeader>
             <div className="min-h-0 flex-1 overflow-y-auto p-6">
-              <ol className="relative grid gap-5 border-l border-border pl-5">
+              <ol className="grid gap-5">
                 {t.replies.map((r) => {
                   const mine = r.role === "Student"
                   return (
-                    <motion.li key={r.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={transition.base} className="relative">
-                      <span className="absolute -left-[33px] top-0">
-                        <Avatar src={mine ? (userAvatar ?? r.avatar) : r.avatar} name={mine ? userName : r.author} size="sm" className="ring-4 ring-surface" />
-                      </span>
+                    <motion.li key={r.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={transition.base} className="flex gap-3">
+                      {/* Beside the text, not over a timeline line: the avatar's ring used to cover the start of the name. */}
+                      <Avatar src={mine ? (userAvatar ?? r.avatar) : r.avatar} name={mine ? userName : r.author} size="sm" className="shrink-0" />
+                      <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
                         <span className="font-semibold text-foreground">{mine ? userName : r.author}</span>
                         {!mine && <Badge tone={r.role === "Faculty" ? "primary" : "info"} size="sm">{r.role}</Badge>}
@@ -581,6 +581,7 @@ function TicketSheet({
                             <Paperclip className="h-3 w-3" aria-hidden="true" /> {r.attachmentName}
                           </span>
                         ))}
+                      </div>
                     </motion.li>
                   )
                 })}
