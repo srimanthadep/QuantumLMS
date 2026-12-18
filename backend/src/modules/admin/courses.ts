@@ -5,9 +5,11 @@ import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
+import type { Tx } from "../../db/client.js"
 import {
   courses,
   course_modules,
+  course_teachers,
   lessons,
   lesson_revisions,
   course_materials,
@@ -19,6 +21,13 @@ import { parse, me } from "../../http.js"
 import { assertPublishable } from "../../media/publication.js"
 import { invalidateCatalogCache } from "../student/courses.js"
 import { slug } from "../../storage/storage.js"
+
+/** A teacher sees a course through course_teachers, so naming them lead instructor also gives them the course. Earlier links stay. */
+export async function linkLeadInstructor(tx: Tx, courseId: string, name: string) {
+  // shortcut: matched by name, and two active teachers with the same name link neither; store the teacher id on the course if that happens.
+  const found = await tx.execute(sql`select id from lms.users where role = 'Teacher' and disabled_at is null and lower(btrim(full_name)) = lower(btrim(${name}))`)
+  if (found.rows.length === 1) await tx.insert(course_teachers).values({ course_id: courseId, teacher_id: String(found.rows[0].id) }).onConflictDoNothing()
+}
 
 export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) {
   const db = ctx.db
@@ -246,6 +255,7 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
       })
       .returning()
       await syncCourseOffer(tx, row.id)
+      await linkLeadInstructor(tx, row.id, row.instructor)
       return row
     })
 
@@ -294,6 +304,7 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
       const [row] = await tx.update(courses).set(patch).where(eq(courses.id, req.params.id)).returning()
       // Price, title and publication flow straight into the course's single offer so the catalog never disagrees with the editor.
       await syncCourseOffer(tx, req.params.id)
+      if (patch.instructor) await linkLeadInstructor(tx, req.params.id, patch.instructor)
       return row
     })
     invalidateCatalogCache()

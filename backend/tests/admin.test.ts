@@ -139,3 +139,19 @@ describe("admin course management and stats workflow", () => {
   })
 })
 
+
+describe("lead instructor gets the course", () => {
+  test("naming a teacher as lead instructor puts the course on their Courses page", async () => {
+    const teacher = await h.user({ name: "Lead Teacher Priya", groups: ["teachers"] })
+    const course = await admin.call("POST", "/api/admin/courses", { title: "Lead Link Course", category: "AI", instructor: "Someone Else", level: "Beginner", credits: 1, duration: "1 Week", is_starter: false })
+    assert.equal(course.status, 201, JSON.stringify(course.body))
+    const id = course.body.course.id
+    const before = await teacher.call("GET", "/api/teacher/courses")
+    assert.ok(!before.body.courses.some((c: { id: string }) => c.id === id))
+
+    const saved = await admin.call("PATCH", `/api/admin/courses/${id}`, { instructor: " lead teacher priya " })
+    assert.equal(saved.status, 200, JSON.stringify(saved.body))
+    const after = await teacher.call("GET", "/api/teacher/courses")
+    assert.ok(after.body.courses.some((c: { id: string }) => c.id === id))
+  })
+})

@@ -239,6 +239,13 @@
       "when": 1797484530987,
       "tag": "0033_drop_timetable_and_legacy_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797588764396,
+      "tag": "0034_link_lead_instructors",
+      "breakpoints": true
     }
   ]
 }
