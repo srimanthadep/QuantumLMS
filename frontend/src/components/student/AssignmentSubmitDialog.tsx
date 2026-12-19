@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { FileArchive, GitBranch, UploadCloud, X } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { FileArchive, GitBranch } from "lucide-react"
 import { transition } from "@/lib/motion"
-import { Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, Textarea } from "@/components/ui"
+import { Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FileDropZone, Field, Input, Textarea } from "@/components/ui"
 import type { AssignmentData } from "@/pages/student/studentTypes"
 import { fileSize, MAX_SUBMISSION_BYTES, type SubmissionInput } from "@/pages/student/data/actions"
 
@@ -25,7 +24,6 @@ export default function AssignmentSubmitDialog({ assignment, onClose, onSubmit }
   const [repo, setRepo] = useState("")
   const [comments, setComments] = useState("")
   const [file, setFile] = useState<File | null>(null)
-  const [dragging, setDragging] = useState(false)
   const [repoError, setRepoError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -109,59 +107,15 @@ export default function AssignmentSubmitDialog({ assignment, onClose, onSubmit }
               <span className="text-sm font-medium text-foreground" id="attach-label">
                 Attachment
               </span>
-              <label
-                aria-labelledby="attach-label"
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  setDragging(true)
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  setDragging(false)
-                  takeFile(e.dataTransfer.files?.[0])
-                }}
-                className={cn(
-                  "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-[border-color,background-color] duration-150",
-                  dragging ? "border-primary bg-primary-soft" : "border-border-strong/60 hover:border-primary-border hover:bg-surface-2",
-                )}
-              >
-                <motion.span animate={{ y: dragging ? -3 : 0, scale: dragging ? 1.08 : 1 }} transition={transition.fast} className="flex text-primary-text">
-                  <UploadCloud className="h-6 w-6" aria-hidden="true" />
-                </motion.span>
-                <span className="text-sm text-foreground">
-                  Drop a file here or <span className="font-medium text-primary-text">browse</span>
-                </span>
-                <span className="text-caption text-muted-foreground">.zip, .ipynb, .pdf or .py up to 50 MB</span>
-                <input
-                  type="file"
-                  className="sr-only"
-                  accept=".zip,.ipynb,.pdf,.py,.tar,.gz"
-                  disabled={loading}
-                  onChange={(e) => {
-                    takeFile(e.target.files?.[0])
-                    e.target.value = ""
-                  }}
-                />
-              </label>
-              <AnimatePresence initial={false}>
-                {file && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={transition.fast}
-                    className="flex items-center gap-3 rounded-md border border-border bg-surface-2 px-3 py-2"
-                  >
-                    <FileArchive className="h-4 w-4 shrink-0 text-primary-text" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate text-sm text-foreground">{file.name}</span>
-                    <span className="text-caption tabular-nums text-muted-foreground">{fileSize(file.size)}</span>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove file" onClick={() => setFile(null)} disabled={loading}>
-                      <X aria-hidden="true" />
-                    </Button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <FileDropZone
+                file={file}
+                onClear={() => setFile(null)}
+                onFiles={([f]) => takeFile(f)}
+                disabled={loading}
+                fileIcon={FileArchive}
+                accept=".zip,.ipynb,.pdf,.py,.tar,.gz"
+                hint=".zip, .ipynb, .pdf or .py up to 50 MB"
+              />
               {!file && shown.status !== "Graded" && shown.uploadedFileName && (
                 <p className="flex items-center gap-1.5 text-caption text-muted-foreground">
                   <FileArchive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { BookOpenText, CheckCircle2, Code2, FileText, FileUp, Loader2, Presentation, Video, X } from "lucide-react"
+import { BookOpenText, CheckCircle2, Code2, FileText, Loader2, Presentation, Video } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import Field from "@/components/ui/field"
+import { FileDropZone } from "@/components/ui/file-drop-zone"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
@@ -24,7 +25,6 @@ const ACCEPT: Partial<Record<LessonType, string>> = {
   notes: ".html,.htm",
 }
 
-const sizeLabel = (bytes: number) => (bytes > 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`)
 
 interface Props {
   courseId: string
@@ -50,7 +50,6 @@ export default function LessonDialog({ courseId, target, moduleTitle, onClose, m
   const [exercise, setExercise] = useState<{ statement?: File; starter?: File; solution?: File }>({})
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null)
   // A lesson created before its upload failed is reused on retry, so it isn't created twice.
   const created = useRef<string | null>(null)
 
@@ -175,54 +174,16 @@ export default function LessonDialog({ courseId, target, moduleTitle, onClose, m
                 {kind.label === "Video" ? "Video file" : kind.label === "Slides" ? "Presentation" : "HTML file"}
                 {needsFile ? <span className="text-danger"> *</span> : editing && hasContent ? <span className="font-normal text-muted-foreground"> · optional, replaces the current one</span> : null}
               </p>
-              <div
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  const f = e.dataTransfer.files[0]
-                  if (f && !busy) setFile(f)
-                }}
-                className={cn("flex items-center gap-3 rounded-lg border-2 border-dashed p-4", file ? "border-primary/50 bg-primary-soft/40" : "border-border-strong bg-surface-2/40")}
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-primary-text shadow-[var(--elev-xs)]">
-                  <kind.icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  {file ? (
-                    <>
-                      <p className="truncate text-sm font-medium text-foreground">{file.name}</p>
-                      <p className="text-caption text-muted-foreground">{sizeLabel(file.size)}</p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm font-medium text-foreground">{editing && hasContent ? "Drop a new file to replace it" : "Drop a file here, or choose one"}</p>
-                      <p className="text-caption text-muted-foreground">
-                        {type === "video" ? "The lesson's length is read from the video." : type === "slides" ? "PowerPoint is converted to slides. Length: about a minute per slide." : "Its scripts keep working for learners. Length: reading time."}
-                      </p>
-                    </>
-                  )}
-                </div>
-                {file ? (
-                  <Button type="button" size="icon-sm" variant="ghost" aria-label="Remove the file" onClick={() => setFile(null)} disabled={busy}>
-                    <X aria-hidden="true" />
-                  </Button>
-                ) : (
-                  <Button type="button" size="sm" variant="outline" leftIcon={<FileUp aria-hidden="true" />} onClick={() => input.current?.click()} disabled={busy}>
-                    Choose
-                  </Button>
-                )}
-                <input
-                  ref={input}
-                  type="file"
-                  hidden
-                  accept={ACCEPT[type]}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    e.target.value = ""
-                    if (f) setFile(f)
-                  }}
-                />
-              </div>
+              <FileDropZone
+                file={file}
+                onClear={() => setFile(null)}
+                onFiles={([f]) => setFile(f)}
+                disabled={busy}
+                fileIcon={kind.icon}
+                accept={ACCEPT[type]}
+                title={editing && hasContent ? "Drop a new file to replace it, or choose one" : "Drop a file here or choose one"}
+                hint={type === "video" ? "The lesson's length is read from the video." : type === "slides" ? "PowerPoint is converted to slides. Length: about a minute per slide." : "Its scripts keep working for learners. Length: reading time."}
+              />
             </div>
           )}
 

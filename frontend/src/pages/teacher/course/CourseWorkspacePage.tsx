@@ -52,6 +52,7 @@ import {
   Field,
   Input,
   DatePicker,
+  FileDropZone,
   PageHeader,
   Progress,
   SegmentedControl,
@@ -288,10 +289,8 @@ function AddAssignmentDialog({
   const [attachedFiles, setAttachedFiles] = useState<{ name: string; size: string; type: string }[]>([])
   const [error, setError] = useState<string | null>(null)
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files || !files.length) return
-    const newItems = Array.from(files).map((f) => {
+  const handleFileUpload = (files: File[]) => {
+    const newItems = files.map((f) => {
       const sizeKb = Math.round(f.size / 1024)
       const sizeFormatted = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`
       return {
@@ -366,26 +365,11 @@ function AddAssignmentDialog({
 
           {/* Assignment Files / Starter Code Upload */}
           <div className="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                <Paperclip className="h-3.5 w-3.5 text-primary" />
-                Upload Assignment Brief & Starter Code
-              </label>
-              <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-white hover:bg-primary-hover transition-colors">
-                <Upload className="h-3 w-3" />
-                Browse
-                <input
-                  type="file"
-                  multiple
-                  className="hidden"
-                  onChange={handleFileUpload}
-                  accept=".pdf,.docx,.doc,.zip,.py,.ipynb,.csv,.txt"
-                />
-              </label>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Attach PDFs, starter notebooks (.ipynb, .py), data files, or project ZIP archives for learners.
+            <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+              <Paperclip className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              Upload Assignment Brief & Starter Code
             </p>
+            <FileDropZone multiple onFiles={handleFileUpload} accept=".pdf,.docx,.doc,.zip,.py,.ipynb,.csv,.txt" title="Drop files here or choose them" hint="Attach PDFs, starter notebooks (.ipynb, .py), data files, or project ZIP archives for learners." className="bg-surface py-5" />
 
             {attachedFiles.length > 0 && (
               <ul className="mt-2 divide-y divide-border rounded-md border border-border bg-surface">
@@ -447,10 +431,8 @@ function AddQuizDialog({
   const [questionsCount, setQuestionsCount] = useState("10")
   const [error, setError] = useState<string | null>(null)
 
-  const handleQuizFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files || !files.length) return
-    const newItems = Array.from(files).map((f) => {
+  const handleQuizFileUpload = (files: File[]) => {
+    const newItems = files.map((f) => {
       const sizeKb = Math.round(f.size / 1024)
       const sizeFormatted = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`
       return {
@@ -514,26 +496,11 @@ function AddQuizDialog({
 
           {/* Question Bank File Upload */}
           <div className="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
-                Upload Questions / Question Bank
-              </label>
-              <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-white hover:bg-primary-hover transition-colors">
-                <Upload className="h-3 w-3" />
-                Upload Questions
-                <input
-                  type="file"
-                  multiple
-                  className="hidden"
-                  onChange={handleQuizFileUpload}
-                  accept=".csv,.json,.xlsx,.txt,.docx,.pdf"
-                />
-              </label>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Upload questions via CSV, JSON, Excel sheet, or question bank document.
+            <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+              <FileSpreadsheet className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              Upload Questions / Question Bank
             </p>
+            <FileDropZone multiple onFiles={handleQuizFileUpload} accept=".csv,.json,.xlsx,.txt,.docx,.pdf" title="Drop question files here or choose them" hint="Upload questions via CSV, JSON, Excel sheet, or question bank document." className="bg-surface py-5" />
 
             {attachedFiles.length > 0 ? (
               <div className="space-y-2">

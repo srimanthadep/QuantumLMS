@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
-import { CheckCircle2, FileUp, Loader2, Play, Save, Upload, XCircle } from "lucide-react"
+import { lazy, Suspense, useEffect, useState } from "react"
+import { CheckCircle2, FileUp, Loader2, Play, Save, XCircle } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { FileDropZone } from "@/components/ui/file-drop-zone"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Skeleton, SkeletonCard } from "@/components/ui/skeleton"
@@ -51,7 +52,6 @@ export default function LessonContentDialog({ courseId, lesson, onClose, mutate 
 
 function FileLessonEditor({ courseId, lesson, mutate }: { courseId: string; lesson: LessonRowItem; mutate: Props["mutate"] }) {
   const slides = lesson.type === "slides"
-  const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
@@ -90,30 +90,17 @@ function FileLessonEditor({ courseId, lesson, mutate }: { courseId: string; less
 
   return (
     <div className="space-y-4">
-      <div
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault()
-          const f = e.dataTransfer.files[0]
-          if (f && !busy) void upload(f)
-        }}
-        className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-border-strong bg-surface-2/40 px-6 py-8 text-center"
-      >
-        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary-soft text-primary-text">
-          {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <FileUp className="h-5 w-5" aria-hidden="true" />}
-        </span>
-        <div>
-          <p className="text-sm font-medium text-foreground">{busy ?? (hasFile ? "Replace the file" : slides ? "Drop a .pptx, .ppt or .pdf here" : "Drop an .html file here")}</p>
-          <p className="mt-0.5 text-caption text-muted-foreground">
-            {slides ? "PowerPoint files are converted to slides on the server. Up to 60 MB." : "The page's own scripts and styles keep working. Up to 15 MB."}
-            {lesson.content?.file_name && !busy && <> Current file: <b className="font-medium text-foreground">{lesson.content.file_name}</b></>}
-          </p>
-        </div>
-        <input ref={input} type="file" hidden accept={slides ? ".pdf,.ppt,.pptx,.odp" : ".html,.htm"} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f) }} />
-        <Button size="sm" leftIcon={<Upload aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => input.current?.click()}>
-          Choose file
-        </Button>
-      </div>
+      <FileDropZone
+        onFiles={([f]) => void upload(f)}
+        disabled={Boolean(busy)}
+        accept={slides ? ".pdf,.ppt,.pptx,.odp" : ".html,.htm"}
+        title={busy ?? (hasFile ? "Drop a new file to replace it, or choose one" : slides ? "Drop a .pptx, .ppt or .pdf here, or choose one" : "Drop an .html file here, or choose one")}
+        hint={<>
+          {slides ? "PowerPoint files are converted to slides on the server. Up to 60 MB." : "The page's own scripts and styles keep working. Up to 15 MB."}
+          {lesson.content?.file_name && !busy && <> Current file: <b className="font-medium text-foreground">{lesson.content.file_name}</b></>}
+        </>}
+        className="py-8"
+      />
       {error && <p role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
       {hasFile && !busy && (
         <div className="space-y-2">

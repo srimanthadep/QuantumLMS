@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
-import { Button, CustomSelect, DateTimePicker, Input } from "@/components/ui"
+import { Button, CustomSelect, DateTimePicker, FileDropZone, Input } from "@/components/ui"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
-import { FileVideo, Upload, X } from "lucide-react"
+import { FileVideo } from "lucide-react"
 import type { DatedSession } from "./LiveSessionsPanel"
 import { ScheduleField } from "./SessionScheduleForm"
 import RecordingPlayer, { type ReplayChapter } from "./RecordingPlayer"
@@ -20,7 +19,7 @@ export default function RecordingLibrary({role,batchId,courseId,sessionId,record
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[file,setFile]=useState<File|null>(null),[progress,setProgress]=useState(0),[assets,setAssets]=useState<Asset[]>([]),[assetId,setAssetId]=useState("")
   const [globalEnabled,setGlobalEnabled]=useState(true),[batchEnabled,setBatchEnabled]=useState(true),[noticeId,setNoticeId]=useState(""),[notices,setNotices]=useState<{id:string;title:string;meeting_id:string;recording_start:string|null}[]>([])
   const [title,setTitle]=useState(""),[summary,setSummary]=useState(""),[release,setRelease]=useState(""),[expires,setExpires]=useState(""),[chapters,setChapters]=useState<ReplayChapter[]>([]),[playerKey,setPlayerKey]=useState(0)
-  const [requestNote,setRequestNote]=useState(""),[dragOver,setDragOver]=useState(false)
+  const [requestNote,setRequestNote]=useState("")
   const [history,setHistory]=useState<{version:number;created_at:string;snapshot:{status:string;title:string}}[]>([])
   useEffect(()=>{setSelected(recordingId??"");setDetail(null);setError("")},[recordingId,batchId,courseId,sessionId])
   const currentSession=sessions.find(s=>s.id===selectedSession), targetBatch=batchId??currentSession?.batch_id
@@ -87,25 +86,7 @@ export default function RecordingLibrary({role,batchId,courseId,sessionId,record
         <span className="text-xs font-normal text-muted-foreground">Verify the session match. Notices do not download or publish recordings automatically.</span>
       </ScheduleField>}
       <div className="grid gap-1.5"><p className="text-sm font-medium">Recording file</p>
-        {file ? (
-          <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-2 px-3 py-3">
-            <FileVideo className="h-5 w-5 shrink-0 text-primary-text" aria-hidden="true" />
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-foreground">{file.name}</p><p className="text-caption text-muted-foreground">{(file.size/(1024*1024)).toFixed(1)} MB</p></div>
-            {!busy && <button type="button" aria-label="Remove file" className="rounded p-1 text-muted-foreground hover:text-foreground" onClick={()=>setFile(null)}><X className="h-4 w-4" /></button>}
-          </div>
-        ) : (
-          <label
-            onDragOver={e=>{e.preventDefault();setDragOver(true)}}
-            onDragLeave={()=>setDragOver(false)}
-            onDrop={e=>{e.preventDefault();setDragOver(false);const f=e.dataTransfer.files?.[0];if(f)setFile(f)}}
-            className={cn("flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center transition-colors focus-within:border-primary", dragOver ? "border-primary bg-primary-soft/60" : "border-border-strong hover:border-primary-border hover:bg-primary-soft/40")}
-          >
-            <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={e=>setFile(e.target.files?.[0]??null)} />
-            <Upload className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-            <span className="text-sm font-medium text-foreground">Drop the video here or choose a file</span>
-            <span className="text-caption text-muted-foreground">MP4, WebM or MOV</span>
-          </label>
-        )}
+        <FileDropZone file={file} onClear={()=>setFile(null)} onFiles={([f])=>setFile(f)} disabled={busy} fileIcon={FileVideo} accept="video/mp4,video/webm,video/quicktime" title="Drop the video here or choose a file" hint="MP4, WebM or MOV" />
       </div>
       <Button type="button" disabled={!file||!selectedSession} onClick={()=>void upload()}>{busy?`Uploading ${progress}%…`:"Upload to processing"}</Button>
       <div className="border-t border-border pt-4"><div className="mb-3 flex items-center justify-between"><h4 className="text-sm font-medium">Existing media assets</h4><Button type="button" size="sm" variant="ghost" onClick={()=>void loadAssets().catch(e=>setError(e.message))}>Refresh assets</Button></div><ScheduleField label="Asset for this class">

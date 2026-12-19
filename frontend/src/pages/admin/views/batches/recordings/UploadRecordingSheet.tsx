@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react"
-import { FileVideo, Link2, RefreshCw, Upload, X } from "lucide-react"
+import { useEffect, useState } from "react"
+import { FileVideo, Link2, RefreshCw, Upload } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { FileDropZone } from "@/components/ui/file-drop-zone"
 import { Progress } from "@/components/ui/progress"
 import { CustomSelect } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
@@ -48,8 +49,6 @@ export default function UploadRecordingSheet({ open, onOpenChange, batchId, init
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [note, setNote] = useState("")
-  const [dragOver, setDragOver] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -224,51 +223,7 @@ export default function UploadRecordingSheet({ open, onOpenChange, batchId, init
 
             {mode === "upload" || isVideo ? (
               <div className="space-y-3">
-                <input ref={input} id="recording-file" type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(e) => pickFile(e.target.files?.[0])} />
-                {file ? (
-                  <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-2 px-3 py-3">
-                    <FileVideo className="h-5 w-5 shrink-0 text-primary-text" aria-hidden="true" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-foreground">{file.name}</p>
-                      <p className="text-caption text-muted-foreground">{(file.size / (1024 * 1024)).toFixed(1)} MB</p>
-                    </div>
-                    {!busy && (
-                      <button
-                        type="button"
-                        aria-label="Remove file"
-                        className="rounded p-1 text-muted-foreground hover:text-foreground"
-                        onClick={() => {
-                          setFile(null)
-                          if (input.current) input.current.value = ""
-                        }}
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <label
-                    htmlFor="recording-file"
-                    onDragOver={(e) => {
-                      e.preventDefault()
-                      setDragOver(true)
-                    }}
-                    onDragLeave={() => setDragOver(false)}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      setDragOver(false)
-                      pickFile(e.dataTransfer.files?.[0])
-                    }}
-                    className={cn(
-                      "flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center transition-colors",
-                      dragOver ? "border-primary bg-primary-soft/60" : "border-border-strong hover:border-primary-border hover:bg-primary-soft/40",
-                    )}
-                  >
-                    <Upload className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-                    <span className="text-sm font-medium text-foreground">Drop the video here or choose a file</span>
-                    <span className="text-caption text-muted-foreground">MP4, WebM or MOV</span>
-                  </label>
-                )}
+                <FileDropZone file={file} onClear={() => setFile(null)} onFiles={([f]) => pickFile(f)} disabled={busy} fileIcon={FileVideo} accept="video/mp4,video/webm,video/quicktime" title="Drop the video here or choose a file" hint="MP4, WebM or MOV" />
                 {busy && progress > 0 && (
                   <div className="space-y-1">
                     <Progress value={progress} size="sm" label="Upload progress" />

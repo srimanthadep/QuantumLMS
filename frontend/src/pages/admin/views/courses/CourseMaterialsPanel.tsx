@@ -1,10 +1,11 @@
-import { useRef, useState, type FormEvent } from "react"
-import { Database, Download, FileCode, FileText, Paperclip, Presentation, Trash2, Upload, X } from "lucide-react"
+import { useState, type FormEvent } from "react"
+import { Database, Download, FileCode, FileText, Paperclip, Presentation, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { FileDropZone } from "@/components/ui/file-drop-zone"
 import { CustomSelect } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
@@ -37,7 +38,6 @@ export default function CourseMaterialsPanel({ courseId, materials, onMaterialsC
   const [url, setUrl] = useState("")
   const [file, setFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
-  const fileInput = useRef<HTMLInputElement>(null)
 
   const reset = () => {
     setTitle("")
@@ -179,41 +179,7 @@ export default function CourseMaterialsPanel({ courseId, materials, onMaterialsC
             </Field>
             <div className="space-y-1.5">
               <p className="text-sm font-medium text-foreground">File</p>
-              <input
-                ref={fileInput}
-                type="file"
-                className="sr-only"
-                id="material-file"
-                accept=".pdf,.ppt,.pptx,.ipynb,.zip,.csv,.json,.h5"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              />
-              {file ? (
-                <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-sm">
-                  <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate text-foreground">{file.name}</span>
-                  <span className="shrink-0 text-caption tabular-nums text-muted-foreground">{(file.size / (1024 * 1024)).toFixed(1)} MB</span>
-                  <button
-                    type="button"
-                    aria-label="Remove selected file"
-                    className="rounded p-0.5 text-muted-foreground hover:text-foreground"
-                    onClick={() => {
-                      setFile(null)
-                      if (fileInput.current) fileInput.current.value = ""
-                    }}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ) : (
-                <label
-                  htmlFor="material-file"
-                  className="flex cursor-pointer flex-col items-center gap-1 rounded-md border border-dashed border-border-strong px-4 py-5 text-center transition-colors hover:border-primary-border hover:bg-primary-soft/40"
-                >
-                  <Upload className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                  <span className="text-sm font-medium text-foreground">Choose a file</span>
-                  <span className="text-caption text-muted-foreground">PDF, PPTX, IPYNB, ZIP, CSV or JSON</span>
-                </label>
-              )}
+              <FileDropZone file={file} onClear={() => setFile(null)} onFiles={([f]) => setFile(f)} disabled={uploading} fileIcon={Paperclip} accept=".pdf,.ppt,.pptx,.ipynb,.zip,.csv,.json,.h5" hint="PDF, PPTX, IPYNB, ZIP, CSV or JSON" />
             </div>
             <Field label="Or a link" hint={file ? "The uploaded file is used instead of this link." : undefined}>
               <Input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" disabled={!!file} />

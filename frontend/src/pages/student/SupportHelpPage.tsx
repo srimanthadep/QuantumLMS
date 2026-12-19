@@ -37,6 +37,7 @@ import {
   DialogTitle,
   EmptyState,
   Field,
+  FileDropZone,
   Input,
   PageHeader,
   SegmentedControl,
@@ -704,34 +705,22 @@ function NewTicketDialog({ open, onClose, onCreate }: { open: boolean; onClose: 
           <Field label="Description" required error={errors.description}>
             <Textarea value={description} maxLength={5000} onChange={(e) => setDescription(e.target.value)} placeholder="What happened, what you expected, and any error messages" className="min-h-[110px]" />
           </Field>
-          <div className="flex items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-surface-2">
-              <Paperclip className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              {file ? "Change file" : "Attach a file"}
-              <input
-                type="file"
-                className="sr-only"
-                onChange={(e) => {
-                  const f = e.target.files?.[0] ?? null
-                  e.target.value = ""
-                  if (f && f.size > MAX_TICKET_FILE_BYTES) {
-                    setErrors((x) => ({ ...x, form: `${f.name} is larger than 10 MB.` }))
-                    return
-                  }
-                  setErrors((x) => ({ ...x, form: undefined }))
-                  setFile(f)
-                }}
-              />
-            </label>
-            {file && (
-              <span className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
-                <span className="truncate">{file.name}</span>
-                <button type="button" aria-label="Remove attachment" onClick={() => setFile(null)} className="flex rounded p-0.5 hover:text-foreground">
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </span>
-            )}
-          </div>
+          <FileDropZone
+            file={file}
+            onClear={() => setFile(null)}
+            fileIcon={Paperclip}
+            title="Attach a file (optional)"
+            hint="Drop it here or choose one. Up to 10 MB."
+            className="py-4"
+            onFiles={([f]) => {
+              if (f.size > MAX_TICKET_FILE_BYTES) {
+                setErrors((x) => ({ ...x, form: `${f.name} is larger than 10 MB.` }))
+                return
+              }
+              setErrors((x) => ({ ...x, form: undefined }))
+              setFile(f)
+            }}
+          />
           {errors.form && (
             <p role="alert" className="text-caption font-medium text-danger">
               {errors.form}
