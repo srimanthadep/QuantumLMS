@@ -84,7 +84,7 @@ describe("access control", () => {
 })
 
 describe("courses", () => {
-  test("lesson completion updates progress and today's study time, and can be undone", async () => {
+  test("lesson completion updates progress and today's lesson count, and can be undone", async () => {
     const unopened = await a.call("POST", "/api/student/lessons/l-1-1/complete", { done: true })
     assert.equal(unopened.status, 409, "a lesson must be opened before it can be completed")
     await a.call("POST", "/api/student/lessons/l-1-1/open")
@@ -92,11 +92,19 @@ describe("courses", () => {
     assert.equal(done.status, 200, JSON.stringify(done.body))
     assert.deepEqual([done.body.completed, done.body.total], [1, 29])
     const today = (await a.call("GET", "/api/student/activity")).body.at(-1)
-    assert.deepEqual([today.minutes, today.lessons], [45, 1])
+    assert.deepEqual([today.minutes, today.lessons], [0, 1], "minutes are real active time, not the lesson's length")
     const undone = await a.call("POST", "/api/student/lessons/l-1-1/complete", { done: false })
     assert.equal(undone.body.completed, 0)
     const after = (await a.call("GET", "/api/student/activity")).body.at(-1)
     assert.deepEqual([after.minutes, after.lessons], [0, 0])
+  })
+
+  test("the portal's activity ping adds a minute of active time, once per minute", async () => {
+    const before = (await a.call("GET", "/api/student/activity")).body.at(-1)?.minutes ?? 0
+    assert.equal((await a.call("POST", "/api/student/activity/ping")).status, 204)
+    assert.equal((await a.call("POST", "/api/student/activity/ping")).status, 204)
+    const today = (await a.call("GET", "/api/student/activity")).body.at(-1)
+    assert.equal(today.minutes, before + 1, "a second ping within the minute is not counted")
   })
 
   test("progress needs an enrollment; policy checks issue a certificate separately", async () => {

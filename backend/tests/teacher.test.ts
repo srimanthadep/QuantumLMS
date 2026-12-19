@@ -121,6 +121,7 @@ describe("teacher workflow", () => {
     const res = await teacher.call("GET", "/api/teacher/students")
     assert.equal(res.status, 200)
     assert.ok(Array.isArray(res.body.students))
+    for (const s of res.body.students) assert.equal(typeof s.pending_assignments, "number")
   })
 
   test("teacher can fetch teaching analytics KPIs", async () => {

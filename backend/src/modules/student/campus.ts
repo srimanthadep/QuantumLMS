@@ -14,6 +14,9 @@ import { addDays, localDay } from "../../lib/time.js"
 import { getAlumniNetwork } from "../alumni/shared.js"
 
 /** Schedule, attendance, campus feed, grades, notes and notifications: the student's own rows plus shared content. */
+const PING_EVERY_MS = 50_000
+const lastPing = new Map<string, number>()
+
 export async function campusRoutes(app: FastifyInstance, ctx: AppContext) {
   const db = ctx.db
 
@@ -107,6 +110,20 @@ export async function campusRoutes(app: FastifyInstance, ctx: AppContext) {
       .from(study_activity)
       .where(and(eq(study_activity.student_id, me(req).id), gte(study_activity.day, since)))
       .orderBy(asc(study_activity.day))
+  })
+
+  // Active time: the portal pings once a minute while the learner is using it (tab visible, recent input or a playing video).
+  // Each ping is one minute; pings closer than 50 s apart (two tabs, retries) count once.
+  // shortcut: the throttle lives in this process's memory, move it to the database if the API ever runs more than one instance.
+  app.post("/api/student/activity/ping", async (req, reply) => {
+    const id = me(req).id, now = Date.now()
+    if (now - (lastPing.get(id) ?? 0) < PING_EVERY_MS) return reply.code(204).send()
+    lastPing.set(id, now)
+    await db
+      .insert(study_activity)
+      .values({ student_id: id, day: localDay(new Date(), ctx.config.CAMPUS_TZ), minutes: 1 })
+      .onConflictDoUpdate({ target: [study_activity.student_id, study_activity.day], set: { minutes: sql`${study_activity.minutes} + 1` } })
+    return reply.code(204).send()
   })
 
   /* ---------------------------------- Grades ---------------------------------- */

@@ -7,6 +7,7 @@ import type { StudentNavPage, CourseItem } from "./studentTypes"
 import { PageSkeleton } from "@/components/ui/skeleton"
 import StudentDataProvider, { useStudentData } from "./data/StudentDataProvider"
 import { useLiveClassAlerts } from "./data/useLiveClassAlerts"
+import { useActiveTimePing } from "./data/useActiveTimePing"
 import type { SubmissionInput } from "./data/actions"
 import { relTime } from "./studentUtils"
 const StudentDashboardPage = lazy(() => import("./StudentDashboardPage"))
@@ -246,6 +247,8 @@ function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalPr
 
   // Toasts when a class is about to start or has started.
   useLiveClassAlerts(useCallback(() => navigateTo("Timetable"), [navigateTo]))
+  // Counts the minutes the learner is actually using the portal (their teachers see it as active time).
+  useActiveTimePing()
 
   useEffect(() => {
     const handlePopState = () => {

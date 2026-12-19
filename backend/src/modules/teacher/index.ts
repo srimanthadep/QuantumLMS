@@ -212,7 +212,7 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
         const rows = (
           await db.execute(sql`
             select
-              u.id, u.full_name as name, u.email, u.avatar_url,
+              u.id, u.full_name as name, u.email, u.avatar_url, u.last_seen_at,
               coalesce(p.batch, '') as batch_name,
               coalesce(p.roll_number, '') as roll_number,
               coalesce(p.program, 'Artificial Intelligence') as program,
@@ -221,12 +221,17 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
               (select round(100.0 * count(a.joined_at) / nullif(count(*), 0))::int
                  from lms.live_sessions s join lms.batch_registrations r on r.batch_id = s.batch_id and r.student_id = u.id and r.state = 'confirmed'
                  left join lms.session_attendance a on a.session_id = s.id and a.student_id = u.id
-                 where s.status = 'Ended') as attendance_rate
+                 where s.status = 'Ended') as attendance_rate,
+              -- Assignments in this teacher's courses the learner is enrolled in and hasn't submitted yet.
+              (select count(*)::int from lms.assignments a
+                 join lms.enrollments ae on ae.course_id = a.course_id and ae.student_id = u.id
+                 where a.course_id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))
+                   and not exists (select 1 from lms.assignment_submissions sub where sub.assignment_id = a.id and sub.student_id = u.id)) as pending_assignments
             from lms.users u
             left join lms.profiles p on p.id = u.id
             left join lms.enrollments e on e.student_id = u.id and e.course_id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))
             where u.role = 'Student' and ${teacherStudentPredicate(me(req))}
-            group by u.id, u.full_name, u.email, u.avatar_url, p.batch, p.roll_number, p.program
+            group by u.id, u.full_name, u.email, u.avatar_url, u.last_seen_at, p.batch, p.roll_number, p.program
             order by u.full_name asc
           `)
         ).rows

@@ -1,25 +1,25 @@
 import { useEffect, useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import {
+  Award,
   BellRing,
+  BookOpen,
   Check,
   CheckCircle2,
   FileText,
   Flame,
-  ListChecks,
   Mail,
   NotebookPen,
   PlayCircle,
-  Upload,
   type LucideIcon,
 } from "lucide-react"
 import { Avatar, Badge, Button, Progress, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Textarea } from "@/components/ui"
 import ProgressRing from "@/components/charts/ProgressRing"
 import CopyButton from "@/components/student/CopyButton"
-import { getStudentActivityHeatmap } from "@/data/studentActivityData"
-import { cn } from "@/lib/utils"
+import { api } from "@/lib/api"
+import { cn, timeAgo } from "@/lib/utils"
 import { transition } from "@/lib/motion"
-import type { ActivityEventType, StudentActivitySummary, StudentDayActivity } from "@/types"
+import type { StudentActivitySummary, StudentDayActivity } from "@/types"
 import { useTeacherData } from "@/pages/teacher/teacherStore"
 import { firstName, STUDENT_STATUS_TONE, toDate } from "@/pages/teacher/teacherUtils"
 
@@ -39,13 +39,54 @@ const SUBJECTS = [
 const LEVEL = ["bg-surface-2 ring-1 ring-inset ring-border", "bg-primary/25", "bg-primary/45", "bg-primary/70", "bg-primary"]
 const WEEKDAY_LABELS = ["Mon", "", "Wed", "", "Fri", "", ""]
 
-const EVENT_ICON: Record<ActivityEventType, LucideIcon> = {
-  lesson_completed: CheckCircle2,
-  video_watched: PlayCircle,
-  material_opened: FileText,
-  assignment_submitted: Upload,
-  quiz_attempted: ListChecks,
+/** What GET /teacher/students/:id/360 returns that this drawer uses. */
+interface Learner360 {
+  heatmap: { day: string; minutes: number; lessons: number; events: number }[]
+  courses: { progress: number }[]
+  timeline: { kind: string; title: string; detail: string | null; at: string | null }[]
 }
+
+const TIMELINE_ICON: Record<string, LucideIcon> = { lesson: CheckCircle2, session: PlayCircle, certificate: Award, enrolled: BookOpen }
+const TIMELINE_VERB: Record<string, string> = { lesson: "Completed", session: "Joined class", certificate: "Earned", enrolled: "Enrolled in" }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const dayDate = (day: string) => new Date(`${day}T00:00:00`)
+
+/** Turns the server's 84 days into Monday-first week columns, with totals and streaks. */
+function buildSummary(studentId: string, heatmap: Learner360["heatmap"]): StudentActivitySummary {
+  const weeks: StudentActivitySummary["weeks"] = []
+  let lastMonth = -1
+  for (const h of heatmap) {
+    const date = dayDate(h.day), dayOfWeek = date.getDay()
+    // An activity is worth a step; every 10 active minutes adds one more.
+    const score = h.events + Math.floor(h.minutes / 10)
+    const level = (score === 0 ? 0 : score <= 2 ? 1 : score <= 4 ? 2 : score <= 6 ? 3 : 4) as StudentDayActivity["level"]
+    if (!weeks.length || dayOfWeek === 1) {
+      const month = date.getMonth()
+      weeks.push({ weekIndex: weeks.length + 1, monthLabel: month !== lastMonth ? MONTHS[month] : undefined, days: [] })
+      lastMonth = month
+    }
+    weeks[weeks.length - 1].days.push({ date: h.day, dayOfWeek, level, count: h.events, minutes: h.minutes, events: [] })
+  }
+  const active = heatmap.map((h) => h.events > 0 || h.minutes > 0)
+  let longest = 0, run = 0
+  for (const a of active) longest = Math.max(longest, (run = a ? run + 1 : 0))
+  let current = 0
+  for (let i = active.length - 1; i >= 0 && active[i]; i--) current++
+  return {
+    studentId,
+    totalActiveDays: active.filter(Boolean).length,
+    totalActivities: heatmap.reduce((n, h) => n + h.events, 0),
+    totalMinutes: heatmap.reduce((n, h) => n + h.minutes, 0),
+    mostRecentDate: heatmap.at(-1)?.day ?? "",
+    currentStreakDays: current,
+    longestStreakDays: longest,
+    isDemoData: false,
+    weeks,
+  }
+}
+
+const activeTime = (minutes: number) => (minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`)
 
 const scoreTone = (v: number) => (v >= 85 ? "success" : v >= 70 ? "primary" : "warning") as "success" | "primary" | "warning"
 
@@ -105,7 +146,7 @@ function ActivityGrid({ summary }: { summary: StudentActivitySummary }) {
       <div className="mt-2 flex items-center justify-between gap-3 text-caption text-muted-foreground" aria-live="polite">
         <span className="min-w-0 truncate">
           {hover
-            ? `${toDate(hover.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}: ${hover.count} ${hover.count === 1 ? "activity" : "activities"}`
+            ? `${toDate(hover.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}: ${hover.count} ${hover.count === 1 ? "activity" : "activities"} · ${activeTime(hover.minutes ?? 0)} active`
             : "Hover a day to see its activity"}
         </span>
         <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
@@ -146,16 +187,24 @@ export default function StudentDrawer({ studentId, open, onOpenChange }: Student
     return () => clearTimeout(t)
   }, [saved])
 
-  const summary = useMemo(() => (student ? getStudentActivityHeatmap(student) : null), [student])
-  const recent = useMemo(() => {
-    if (!summary) return []
-    return summary.weeks
-      .flatMap((w) => w.days)
-      .filter((d) => d.events.length > 0)
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .flatMap((d) => d.events.map((e) => ({ ...e, date: d.date })))
-      .slice(0, 4)
-  }, [summary])
+  // The learner's real activity, read each time the drawer opens for them.
+  const [profile, setProfile] = useState<{ id: string; data: Learner360 | null; error: boolean } | null>(null)
+  useEffect(() => {
+    if (!open || !studentId) return
+    let live = true
+    api
+      .get<Learner360>(`/teacher/students/${studentId}/360`, { bypassCache: true })
+      .then((data) => live && setProfile({ id: studentId, data, error: false }))
+      .catch(() => live && setProfile({ id: studentId, data: null, error: true }))
+    return () => {
+      live = false
+    }
+  }, [open, studentId])
+  const loaded = profile?.id === studentId ? profile : null
+  const summary = useMemo(() => (student ? buildSummary(student.id, loaded?.data?.heatmap ?? []) : null), [student, loaded])
+  const recent = (loaded?.data?.timeline ?? []).slice(0, 4)
+  const courses = loaded?.data?.courses ?? []
+  const completion = courses.length ? Math.round(courses.reduce((n, c) => n + c.progress, 0) / courses.length) : student?.completion ?? 0
 
   const name = student ? firstName(student.name) : ""
   const dirty = !!student && notes.trim() !== (student.teacherNotes ?? "").trim()
@@ -179,7 +228,7 @@ export default function StudentDrawer({ studentId, open, onOpenChange }: Student
                         {student.status}
                       </Badge>
                       {student.grade && <Badge tone="primary">Grade {student.grade}</Badge>}
-                      <span className="text-caption text-muted-foreground">Active {student.lastActivity?.toLowerCase() ?? "recently"}</span>
+                      <span className="text-caption text-muted-foreground">{student.lastActivity ? `Active ${student.lastActivity.toLowerCase()}` : "Hasn't signed in yet"}</span>
                     </div>
                   </div>
                 </div>
@@ -187,7 +236,7 @@ export default function StudentDrawer({ studentId, open, onOpenChange }: Student
 
               <section aria-label="Progress" className="grid grid-cols-3 gap-3 rounded-lg border border-border bg-surface-2/60 p-4">
                 {[
-                  { label: "Completion", value: student.completion, tone: "primary" as const },
+                  { label: "Completion", value: completion, tone: "primary" as const },
                   { label: "Average", value: student.average, tone: scoreTone(student.average) === "warning" ? ("warning" as const) : ("success" as const) },
                   { label: "Attendance", value: student.attendance, tone: student.attendance < 80 ? ("danger" as const) : ("success" as const) },
                 ].map((r) => (
@@ -244,11 +293,17 @@ export default function StudentDrawer({ studentId, open, onOpenChange }: Student
                     Best streak {summary.longestStreakDays} days
                   </span>
                 </div>
+                {!loaded ? (
+                  <p className="text-caption text-muted-foreground" aria-live="polite">Loading activity…</p>
+                ) : loaded.error ? (
+                  <p role="alert" className="text-caption text-danger">Couldn't load this learner's activity. Close and reopen to try again.</p>
+                ) : null}
                 <ActivityGrid summary={summary} />
-                <dl className="grid grid-cols-3 gap-2 text-center">
+                <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
                   {[
                     { label: "Active days", value: summary.totalActiveDays },
                     { label: "Activities", value: summary.totalActivities },
+                    { label: "Active time", value: activeTime(summary.totalMinutes ?? 0) },
                     { label: "Pending work", value: student.pendingAssignments ?? 0 },
                   ].map((s) => (
                     <div key={s.label} className="rounded-md border border-border px-2 py-2">
@@ -259,17 +314,20 @@ export default function StudentDrawer({ studentId, open, onOpenChange }: Student
                 </dl>
                 {recent.length > 0 && (
                   <ul className="space-y-2">
-                    {recent.map((e) => {
-                      const Icon = EVENT_ICON[e.type]
+                    {recent.map((e, i) => {
+                      const Icon = TIMELINE_ICON[e.kind] ?? FileText
                       return (
-                        <li key={e.id} className="flex items-start gap-2.5">
+                        <li key={`${e.kind}-${e.at}-${i}`} className="flex items-start gap-2.5">
                           <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-surface-2 text-muted-foreground">
                             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                           </span>
                           <div className="min-w-0">
-                            <p className="truncate text-sm text-foreground">{e.title}</p>
-                            <p className="text-caption text-muted-foreground">
-                              {toDate(e.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · {e.timestamp}
+                            <p className="truncate text-sm text-foreground">
+                              {TIMELINE_VERB[e.kind] ? `${TIMELINE_VERB[e.kind]} ` : ""}
+                              {e.title}
+                            </p>
+                            <p className="truncate text-caption text-muted-foreground">
+                              {[e.detail, timeAgo(e.at)].filter(Boolean).join(" · ")}
                             </p>
                           </div>
                         </li>

@@ -202,16 +202,16 @@ export async function courseRoutes(app: FastifyInstance, ctx: AppContext) {
         if (added) {
           await tx
             .insert(study_activity)
-            .values({ student_id: s.id, day: today, minutes: l.minutes, lessons: 1 })
-            .onConflictDoUpdate({ target: [study_activity.student_id, study_activity.day], set: { minutes: sql`${study_activity.minutes} + ${l.minutes}`, lessons: sql`${study_activity.lessons} + 1` } })
+            .values({ student_id: s.id, day: today, lessons: 1 })
+            .onConflictDoUpdate({ target: [study_activity.student_id, study_activity.day], set: { lessons: sql`${study_activity.lessons} + 1` } })
         }
       } else {
         const [removed] = await tx.delete(lesson_progress).where(and(eq(lesson_progress.student_id, s.id), eq(lesson_progress.lesson_id, l.id))).returning()
-        // Undoing a lesson completed today takes its minutes back off today's total.
+        // Undoing a lesson completed today takes it back off today's count. Minutes are real active time (the ping), so they stay.
         if (removed && localDay(removed.completed_at, tz) === today) {
           await tx
             .update(study_activity)
-            .set({ minutes: sql`greatest(0, ${study_activity.minutes} - ${l.minutes})`, lessons: sql`greatest(0, ${study_activity.lessons} - 1)` })
+            .set({ lessons: sql`greatest(0, ${study_activity.lessons} - 1)` })
             .where(and(eq(study_activity.student_id, s.id), eq(study_activity.day, today)))
         }
       }

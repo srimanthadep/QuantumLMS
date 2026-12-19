@@ -245,7 +245,7 @@ export async function student360(db: AppContext["db"], tz: string, id: string, s
     where u.id = ${id}::uuid and u.role = 'Student'`)
   const student = who.rows[0] as { id: string; name: string; email: string; avatar_url: string | null; created_at: Date | string; disabled_at: Date | string | null; roll_number: string; phone: string; location: string } | undefined
   if (!student) throw notFound("Student not found")
-  const [courseRes, batchRes, payRes, timelineRes, activityRes] = await Promise.all([
+  const [courseRes, batchRes, payRes, timelineRes, activityRes, eventRes] = await Promise.all([
     db.execute(sql`
       select c.id, c.title, c.category, e.enrolled_at,
         (select count(*)::int from lms.lessons l where l.course_id = e.course_id and l.archived_at is null) as total_lessons,
@@ -274,7 +274,16 @@ export async function student360(db: AppContext["db"], tz: string, id: string, s
         union all select 'payment', o.offer_title, null, pay.captured_at from lms.orders o join lms.payments pay on pay.order_id = o.id where o.student_id = ${id}::uuid and pay.captured_at is not null ${scope ? sql`and false` : sql``}
         union all select 'enrolled', c.title, null, e.enrolled_at from lms.enrollments e join lms.courses c on c.id = e.course_id where e.student_id = ${id}::uuid ${scope ? sql`and e.course_id in (select jsonb_array_elements_text(${JSON.stringify(scope.courseIds)}::jsonb))` : sql``}
       ) t order by at desc limit 15`),
-    db.execute(sql`select to_char(day, 'YYYY-MM-DD') as day, minutes, lessons from lms.study_activity where student_id = ${id}::uuid and day >= ${addDays(localDay(new Date(), tz), -13)}::date`),
+    db.execute(sql`select to_char(day, 'YYYY-MM-DD') as day, minutes, lessons from lms.study_activity where student_id = ${id}::uuid and day >= ${addDays(localDay(new Date(), tz), -83)}::date`),
+    // Everything the learner did, per day: first lesson opens, completions, quiz and assignment submissions, class joins.
+    db.execute(sql`
+      select to_char(at at time zone ${tz}, 'YYYY-MM-DD') as day, count(*)::int as events from (
+        select opened_at as at from lms.lesson_opens where student_id = ${id}::uuid
+        union all select completed_at from lms.lesson_progress where student_id = ${id}::uuid
+        union all select submitted_at from lms.quiz_attempts where student_id = ${id}::uuid and submitted_at is not null
+        union all select submitted_at from lms.assignment_submissions where student_id = ${id}::uuid
+        union all select joined_at from lms.session_attendance where student_id = ${id}::uuid
+      ) t where at >= ${addDays(localDay(new Date(), tz), -84)}::date group by 1`),
   ])
   const iso = (v: Date | string | null | undefined) => (v ? new Date(v).toISOString() : null)
   const courseRows = (courseRes.rows as { id: string; title: string; category: string; enrolled_at: Date | string; total_lessons: number; completed_lessons: number; last_activity: Date | string | null; certified: boolean; paid: boolean }[]).map((r) => {
@@ -289,12 +298,15 @@ export async function student360(db: AppContext["db"], tz: string, id: string, s
     id: r.id, title: r.title, kind: r.is_batch ? "batch" : "course", amount: Number(r.amount) / 100, refunded: Number(r.refunded) / 100, status: r.captured_at ? (Number(r.refunded) > 0 ? "refunded" : "paid") : r.status, method: r.method, at: iso(r.captured_at ?? r.created_at),
   }))
   const byDay = new Map((activityRes.rows as { day: string; minutes: number; lessons: number }[]).map((r) => [r.day, r]))
-  const activity: { day: string; minutes: number; lessons: number }[] = []
+  const eventsByDay = new Map((eventRes.rows as { day: string; events: number }[]).map((r) => [r.day, Number(r.events)]))
+  // 12 weeks, oldest first; `activity` is the last 14 of them.
+  const heatmap: { day: string; minutes: number; lessons: number; events: number }[] = []
   const today = localDay(new Date(), tz)
-  for (let i = 13; i >= 0; i--) {
+  for (let i = 83; i >= 0; i--) {
     const key = addDays(today, -i), hit = byDay.get(key)
-    activity.push({ day: key, minutes: Number(hit?.minutes ?? 0), lessons: Number(hit?.lessons ?? 0) })
+    heatmap.push({ day: key, minutes: Number(hit?.minutes ?? 0), lessons: Number(hit?.lessons ?? 0), events: eventsByDay.get(key) ?? 0 })
   }
+  const activity = heatmap.slice(-14).map(({ day, minutes, lessons }) => ({ day, minutes, lessons }))
   const held = batchRows.reduce((n, b) => n + b.sessions_held, 0), attended = batchRows.reduce((n, b) => n + b.sessions_attended, 0)
   return {
     student: { id: student.id, name: student.name, email: student.email, avatar_url: student.avatar_url, roll_number: student.roll_number, phone: student.phone, location: student.location, joined_at: iso(student.created_at), disabled: Boolean(student.disabled_at) },
@@ -305,7 +317,7 @@ export async function student360(db: AppContext["db"], tz: string, id: string, s
       attendance: held > 0 ? Math.round((attended / held) * 100) : null,
       paid: payments.filter((p) => p.status === "paid" || p.status === "refunded").reduce((n, p) => n + p.amount - p.refunded, 0),
     },
-    courses: courseRows, batches: batchRows, payments, activity,
+    courses: courseRows, batches: batchRows, payments, activity, heatmap,
     timeline: (timelineRes.rows as { kind: string; title: string; detail: string | null; at: Date | string }[]).map((r) => ({ kind: r.kind, title: r.title, detail: r.detail, at: iso(r.at) })),
   }
 }

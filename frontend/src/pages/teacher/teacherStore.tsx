@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { api } from "@/lib/api"
+import { timeAgo } from "@/lib/utils"
 import type {
   AIMonitoringData,
   CalendarEventItem,
@@ -17,6 +18,14 @@ import type {
 } from "@/types"
 import { useSession } from "@/app/session"
 import { isoDate } from "./teacherUtils"
+
+// last_seen_at is refreshed at most every 5 minutes while someone uses the app, so within 10 minutes counts as online.
+const seenLabel = (iso: string | null | undefined) => {
+  if (!iso) return undefined
+  if (Date.now() - Date.parse(iso) < 10 * 60_000) return "Just now"
+  const ago = timeAgo(iso)
+  return ago.charAt(0).toUpperCase() + ago.slice(1)
+}
 
 const KEYS = {
   sessions: "quantum_teacher_sessions_v2",
@@ -272,7 +281,8 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
             tags: [],
             assignedCourse: "",
             grade: "A",
-            pendingAssignments: 0,
+            pendingAssignments: Number(s.pending_assignments ?? 0),
+            lastActivity: seenLabel(s.last_seen_at),
           }))
           setStudents(apiStudents)
         }

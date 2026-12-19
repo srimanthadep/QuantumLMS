@@ -138,6 +138,8 @@ export interface StudentDayActivity {
   dayOfWeek: number // 0-6 (0=Sun, 1=Mon, ..., 6=Sat)
   level: 0 | 1 | 2 | 3 | 4 // 0: none, 1: low (1-2), 2: medium (3-4), 3: high (5-6), 4: very high (7+)
   count: number
+  /** Minutes of active time that day. */
+  minutes?: number
   events: StudentActivityEvent[]
 }
 
@@ -145,6 +147,7 @@ export interface StudentActivitySummary {
   studentId: string
   totalActiveDays: number
   totalActivities: number
+  totalMinutes?: number
   mostRecentDate: string
   currentStreakDays: number
   longestStreakDays: number
