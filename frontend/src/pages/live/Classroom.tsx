@@ -25,6 +25,7 @@ import { Circle, Hand, Lock, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Po
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/components/ui/toast"
+import { CustomSelect } from "@/components/ui/select"
 import type { RoomPass } from "./QuantumLiveRoom"
 import { startClassRecording, type ClassRecorder } from "./recorder"
 
@@ -582,17 +583,21 @@ function ClassChat({ chat, participants, host }: { chat: ReturnType<typeof useCl
         ))}
       </ul>
       <form className="lk-chat-form flex-col items-stretch" onSubmit={(e) => void submit(e)}>
-        <label className="flex items-center gap-2 text-[12px] text-white/60">
-          To
-          <select value={recipient ? to : ""} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 rounded-md bg-white/10 px-2 py-1 text-[12px] text-white">
-            <option value="">Everyone</option>
-            {recipients.map((p) => (
-              <option key={p.identity} value={p.identity}>
-                {p.name || "Guest"} (private)
-              </option>
-            ))}
-          </select>
-        </label>
+        {/* Only offered when there is someone to message privately; "Everyone" alone is no choice. */}
+        {recipients.length > 0 && (
+          <div className="dark flex items-center gap-2 text-[12px] text-white/60">
+            To
+            <CustomSelect
+              value={recipient ? to : ""}
+              onValueChange={setTo}
+              aria-label="Send to"
+              options={[{ value: "", label: "Everyone" }, ...recipients.map((p) => ({ value: p.identity, label: `${p.name || "Guest"} (private)` }))]}
+              className="min-w-0 flex-1"
+              triggerClassName="h-8 border-white/10 bg-white/5 text-[13px] shadow-none"
+              contentClassName="dark"
+            />
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <input className="lk-form-control lk-chat-form-input min-w-0 flex-1" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} placeholder={recipient ? `Message ${recipient.name || "them"} privately` : "Send a message to everyone"} aria-label="Message" />
           <button type="submit" className="lk-button lk-chat-form-button" disabled={!draft.trim() || sending}>

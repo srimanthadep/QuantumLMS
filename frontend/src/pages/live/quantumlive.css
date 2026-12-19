@@ -262,6 +262,12 @@
   background: transparent;
   border: 0;
   padding: 0;
+  outline: none;
+  box-shadow: none;
+}
+/* The focus ring goes round the whole message box, not tight round the text. */
+.qlive-panel .lk-chat-form:has(.lk-chat-form-input:focus-visible) {
+  box-shadow: 0 0 0 1px var(--lk-accent-bg);
 }
 /* Send uses the app's primary button (the "kumo" tactile style in styles/base.css: ring, top highlight, gradient).
    LiveKit renders this button itself, so the look is repeated here rather than applied as a class. */
