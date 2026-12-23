@@ -81,16 +81,3 @@
   --text-caption: 12px;
   --text-caption--line-height: 16px;
 }
-
-@media (max-height: 700px) {
-  .auth-page .auth-learning-preview,
-  .auth-page .auth-security-note,
-  .auth-page .auth-footer {
-    display: none !important;
-  }
-
-  .auth-page > div > section {
-    padding-top: 0.75rem !important;
-    padding-bottom: 0.75rem !important;
-  }
-}

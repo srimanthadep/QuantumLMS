@@ -25,10 +25,15 @@ function ClerkWithRouter({ children }: { children: ReactNode }) {
       signUpUrl="/sign-up"
       routerPush={(to) => navigate(to)}
       routerReplace={(to) => navigate(to, { replace: true })}
+      localization={{
+        signIn: { start: { title: "Welcome back", subtitle: "Sign in to continue learning." } },
+        signUp: { start: { title: "Create your account", subtitle: "Join Quantum School of AI." } },
+      }}
       appearance={{
         // The app's tokens, so the sign-in card follows light/dark and the chosen accent.
         variables: {
           colorPrimary: "var(--primary)",
+          colorPrimaryForeground: "var(--primary-foreground)",
           colorBackground: "var(--surface)",
           colorInput: "var(--surface-2)",
           colorForeground: "var(--foreground)",

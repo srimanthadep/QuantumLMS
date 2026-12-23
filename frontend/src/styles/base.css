@@ -186,6 +186,13 @@
   }
 }
 
+/* A light travelling along an offset-path (sign-in panel). */
+@keyframes q-orbit {
+  to {
+    offset-distance: 100%;
+  }
+}
+
 @keyframes q-spin {
   to {
     transform: rotate(360deg);

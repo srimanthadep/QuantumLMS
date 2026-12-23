@@ -1,19 +1,82 @@
 import { Navigate, useSearchParams } from "react-router-dom"
 import { SignIn, SignUp, useAuth } from "@clerk/react"
-import { BookOpen, Radio, Sparkles, ShieldAlert } from "lucide-react"
+import { motion } from "framer-motion"
+import { ShieldAlert } from "lucide-react"
 import { Button } from "@/components/ui"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ROLE_HOME, useSession } from "@/app/session"
 import { isAuthConfigured } from "@/lib/auth"
+import { fadeUp, transition } from "@/lib/motion"
+import AuthShowcase from "./AuthShowcase"
 
-const POINTS = [
-  { icon: BookOpen, text: "Courses, notes and coding labs in one place" },
-  { icon: Radio, text: "Live classes streamed right inside the app" },
-  { icon: Sparkles, text: "Clover, your AI study companion" },
-]
+// "&&" outranks the styles Clerk adds per state, which draw borders as shadows.
+const field = {
+  "&&": { height: "2.75rem", borderRadius: "var(--radius-md)", color: "var(--foreground)", boxShadow: "0 0 0 1px var(--auth-line)", transition: "box-shadow 150ms, background-color 150ms" },
+  "&&:hover": { boxShadow: "0 0 0 1px color-mix(in srgb, var(--border-strong) 60%, transparent)" },
+  "&&:focus-visible": { boxShadow: "0 0 0 1px var(--ring), 0 0 0 4px var(--primary-soft) !important" },
+  "&&[data-feedback=error]": { boxShadow: "0 0 0 1px var(--danger) !important" },
+  "&&[data-feedback=error]:focus-visible": { boxShadow: "0 0 0 1px var(--danger), 0 0 0 4px var(--danger-soft) !important" },
+}
+const link = { color: "var(--primary-text)", "&:hover": { color: "var(--primary-text)" } }
+const tactile = "0 0 0 1px var(--btn-ring), 0 1px 2px rgb(0 0 0 / 0.06), inset 0 1px 0 0 var(--btn-bg)"
+
+/** Clerk's form without its card, using the app's fields and primary button. Objects, because Clerk's own styles beat utility classes. */
+const appearance = {
+  elements: {
+    // Clerk's buttons redefine --border for themselves, so the hairline colour is read here.
+    rootBox: { width: "100%", "--auth-line": "var(--border)" },
+    cardBox: { width: "100%", maxWidth: "none", border: 0, borderRadius: 0, boxShadow: "none", overflow: "visible" },
+    card: { padding: 0, gap: "1.75rem", background: "transparent", border: 0, borderRadius: 0, boxShadow: "none" },
+    header: { textAlign: "left", alignItems: "flex-start", gap: "0.375rem" },
+    headerTitle: { fontSize: "1.75rem", lineHeight: "2.125rem", letterSpacing: "-0.02em", fontWeight: 600 },
+    headerSubtitle: { fontSize: "0.875rem" },
+    socialButtonsBlockButton: { ...field, background: "var(--surface)", "&:hover": { background: "var(--surface-2)" } },
+    socialButtonsBlockButtonText: { color: "var(--foreground)", fontSize: "0.875rem" },
+    dividerLine: { background: "var(--border)" },
+    formFieldInput: field,
+    formFieldAction: link,
+    formButtonPrimary: {
+      "&&": {
+        height: "2.75rem",
+        fontSize: "0.875rem",
+        borderRadius: "var(--radius-md)",
+        background: "linear-gradient(to bottom, var(--btn-grad-start), var(--btn-grad-end))",
+        boxShadow: tactile,
+        transition: "filter 150ms, transform 150ms",
+      },
+      "&&::after": { display: "none" },
+      "&&:hover": { filter: "brightness(1.08)" },
+      "&&:active": { transform: "scale(0.985)" },
+      "&&:focus-visible": { boxShadow: "0 0 0 2px var(--background), 0 0 0 4px var(--ring)" },
+    },
+    buttonArrowIcon: { transition: "transform 200ms", "button:hover &": { transform: "translateX(3px)" } },
+    footer: { background: "none", "& > *": { padding: "1.25rem 0 0", border: 0 } },
+    footerAction: { margin: 0 },
+    footerActionLink: link,
+  },
+} as const
 
 /** Only same-site paths are followed after sign-in. */
 const safeRedirect = (raw: string | null) => (raw && raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/auth") ? raw : null)
+
+/** Shaped like Clerk's form, so nothing jumps when it arrives. */
+function FormSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading sign-in" className="w-full space-y-7">
+      <div className="space-y-3">
+        <Skeleton className="h-7 w-44" />
+        <Skeleton className="h-3.5 w-60" />
+      </div>
+      <Skeleton className="h-11 w-full rounded-md" />
+      <Skeleton className="h-px w-full" />
+      <div className="space-y-2">
+        <Skeleton className="h-3.5 w-32" />
+        <Skeleton className="h-11 w-full rounded-md" />
+      </div>
+      <Skeleton className="h-11 w-full rounded-md" />
+    </div>
+  )
+}
 
 /** Sign-in and sign-up, handled by Clerk inside the Quantum School of AI layout. */
 export default function ClerkAuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
@@ -26,57 +89,24 @@ export default function ClerkAuthPage({ mode }: { mode: "sign-in" | "sign-up" })
   const loading = isAuthConfigured && (!isLoaded || (isSignedIn && session.isLoading))
 
   return (
-    <div className="grid min-h-dvh bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <aside className="relative hidden overflow-hidden bg-[#050505] p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-primary/40 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-fuchsia-500/20 blur-3xl" />
-        <div className="relative flex items-center gap-3">
-          <img src="/assets/logo.png" alt="" className="h-9 w-auto shrink-0 object-contain" />
-          <div>
-            <p className="text-base font-semibold">Quantum School of AI</p>
-            <p className="text-caption text-white/60">Learning platform</p>
-          </div>
-        </div>
-        <div className="relative max-w-md">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/60">Your learning space</p>
-          <h1 className="mt-3 text-4xl font-semibold leading-tight">
-            Learn with focus. <span className="text-white/55">Build what's next.</span>
-          </h1>
-          <ul className="mt-8 space-y-3">
-            {POINTS.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-center gap-3 text-sm text-white/80">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10">
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </span>
-                {text}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p className="relative text-caption text-white/40">Secure sign-in by Clerk</p>
-      </aside>
+    <div className="grid min-h-dvh bg-background lg:grid-cols-2">
+      <AuthShowcase />
 
       <main className="flex items-center justify-center p-6 sm:p-10">
-        <div className="flex w-full max-w-md flex-col items-center gap-6">
+        <motion.div
+          key={mode}
+          variants={fadeUp}
+          initial="hidden"
+          animate="show"
+          transition={transition.slow}
+          className="flex w-full max-w-sm flex-col gap-10"
+        >
           <div className="flex items-center gap-3 lg:hidden">
-            <img src="/assets/logo.png" alt="" className="h-8 w-auto shrink-0 object-contain" />
-            <p className="text-base font-semibold text-foreground">Quantum School of AI</p>
+            <img src="/assets/logo.png" alt="" className="h-7 w-auto shrink-0" />
+            <p className="text-sm font-semibold text-foreground">Quantum School of AI</p>
           </div>
           {loading ? (
-            // Same split layout as the loaded page, with a card shaped like Clerk's form, so nothing jumps.
-            <div aria-busy="true" aria-label="Loading sign-in" className="w-full space-y-5 rounded-2xl border border-border bg-surface p-8 shadow-[var(--elev-sm)]">
-              <div className="space-y-2 text-center">
-                <Skeleton className="mx-auto h-5 w-44" />
-                <Skeleton className="mx-auto h-3 w-56" />
-              </div>
-              <Skeleton className="h-10 w-full rounded-md" />
-              <Skeleton className="mx-auto h-3 w-6" />
-              <div className="space-y-2">
-                <Skeleton className="h-3 w-32" />
-                <Skeleton className="h-10 w-full rounded-md" />
-              </div>
-              <Skeleton className="h-10 w-full rounded-md" />
-            </div>
+            <FormSkeleton />
           ) : !isAuthConfigured ? (
             <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft p-4 text-sm text-danger">
               Sign-in isn't configured. Set VITE_CLERK_PUBLISHABLE_KEY in frontend/.env.local.
@@ -92,11 +122,11 @@ export default function ClerkAuthPage({ mode }: { mode: "sign-in" | "sign-up" })
               </Button>
             </div>
           ) : mode === "sign-in" ? (
-            <SignIn routing="path" path="/auth" signUpUrl="/sign-up" fallbackRedirectUrl={redirect ?? "/"} />
+            <SignIn routing="path" path="/auth" signUpUrl="/sign-up" fallbackRedirectUrl={redirect ?? "/"} appearance={appearance} fallback={<FormSkeleton />} />
           ) : (
-            <SignUp routing="path" path="/sign-up" signInUrl="/auth" fallbackRedirectUrl={redirect ?? "/"} />
+            <SignUp routing="path" path="/sign-up" signInUrl="/auth" fallbackRedirectUrl={redirect ?? "/"} appearance={appearance} fallback={<FormSkeleton />} />
           )}
-        </div>
+        </motion.div>
       </main>
     </div>
   )
