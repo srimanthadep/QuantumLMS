@@ -7,6 +7,8 @@ import { compactNumber, niceMax } from "./chartUtils"
 export interface BarDatum {
   label: string
   value: number
+  /** Fuller name for the hover text, when the label under the bar has to be short. */
+  title?: string
   /** Highlight this bar with the primary colour / glow. */
   highlight?: boolean
   /** Explicit Tailwind color class (e.g. "bg-emerald-500" or "bg-gradient-to-t from-emerald-600 to-teal-400"). */
@@ -33,7 +35,8 @@ const PALETTE = [
   "bg-gradient-to-t from-cyan-600 to-teal-400 dark:from-cyan-500 dark:to-teal-300",
 ]
 
-function getScoreGradient(val: number) {
+/** Bar colour for a 0-100 score. */
+export function getScoreGradient(val: number) {
   if (val >= 85) return "bg-gradient-to-t from-emerald-600 to-teal-400 dark:from-emerald-500 dark:to-teal-300"
   if (val >= 70) return "bg-gradient-to-t from-indigo-600 to-blue-400 dark:from-indigo-500 dark:to-blue-300"
   if (val >= 50) return "bg-gradient-to-t from-violet-600 to-purple-400 dark:from-violet-500 dark:to-purple-300"
@@ -98,7 +101,7 @@ export default function BarChart({
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, ease: ease.out, delay: i * 0.04 }}
                 role="img"
-                aria-label={`${d.label}: ${formatValue(d.value)}`}
+                aria-label={`${d.title ?? d.label}: ${formatValue(d.value)}`}
               >
                 {/* Crisp top highlight cap */}
                 <div className="absolute inset-x-0 top-0 h-[2px] bg-white/40" />
@@ -107,10 +110,14 @@ export default function BarChart({
                 <motion.span
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="pointer-events-none absolute z-20 mb-2 whitespace-nowrap rounded-lg border border-border bg-surface-3/95 px-2.5 py-1 text-xs font-semibold tabular-nums text-foreground shadow-lg backdrop-blur-sm"
+                  className={cn(
+                    "pointer-events-none absolute z-20 mb-2 whitespace-nowrap rounded-lg border border-border bg-surface-3/95 px-2.5 py-1 text-xs font-semibold tabular-nums text-foreground shadow-lg backdrop-blur-sm",
+                    // Centred over the bar, except at the ends, where it would stick out of the chart.
+                    i === 0 ? "left-0" : i === data.length - 1 && "right-0",
+                  )}
                   style={{ bottom: `${pct}%` }}
                 >
-                  <span className="text-muted-foreground mr-1">{d.label}:</span>
+                  <span className="text-muted-foreground mr-1">{d.title ?? d.label}:</span>
                   {formatValue(d.value)}
                 </motion.span>
               )}
@@ -120,7 +127,7 @@ export default function BarChart({
       </div>
       <figcaption className="mt-2.5 flex gap-2 text-[11px] font-medium text-subtle-foreground">
         {data.map((d, i) => (
-          <span key={`${d.label}-${i}`} className="flex-1 truncate text-center" title={d.label}>
+          <span key={`${d.label}-${i}`} className="flex-1 truncate text-center" title={d.title ?? d.label}>
             {d.label}
           </span>
         ))}

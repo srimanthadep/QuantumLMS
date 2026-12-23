@@ -19,6 +19,7 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react"
+import BarChart, { getScoreGradient } from "@/components/charts/BarChart"
 import { Avatar } from "@/components/ui/avatar"
 import { Badge, type BadgeTone } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -28,6 +29,7 @@ import { SkeletonCard } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api } from "@/lib/api"
 import { cn, formatINR } from "@/lib/utils"
+import { DAILY_GOAL_MIN } from "@/pages/student/data/insights"
 
 export interface Student360Data {
   student: { id: string; name: string; email: string; avatar_url: string | null; roll_number: string; phone: string; location: string; joined_at: string | null; disabled: boolean }
@@ -252,13 +254,20 @@ export default function Student360Sheet({ studentId, preview, focusCourseId, aud
                         Last seen {ago(lastSeen)}
                       </span>
                     </div>
-                    <div role="img" aria-label={`Study minutes per day for the last 14 days, ${minutes} in total`} className="mt-4 flex h-16 items-end gap-1">
-                      {data.activity.map((a) => (
-                        <div key={a.day} title={`${dateLabel(a.day)} · ${a.minutes} min`} className="flex h-full flex-1 items-end">
-                          <div className={cn("w-full rounded-sm", a.minutes > 0 ? "bg-primary" : "bg-surface-3")} style={{ height: a.minutes > 0 ? `${Math.max(12, (a.minutes / peak) * 100)}%` : "4px" }} />
-                        </div>
-                      ))}
-                    </div>
+                    {/* The student dashboard's rhythm chart: same bars, coloured by share of the daily goal. */}
+                    <BarChart
+                      className="mt-6"
+                      height={120}
+                      label={`Study minutes per day for the last 14 days, ${minutes} in total`}
+                      formatValue={(v) => `${v} min`}
+                      data={data.activity.map((a) => ({
+                        label: String(Number(a.day.slice(8, 10))),
+                        title: new Date(a.day).toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+                        value: a.minutes,
+                        highlight: a.minutes > 0 && a.minutes === peak,
+                        color: getScoreGradient((a.minutes / DAILY_GOAL_MIN) * 100),
+                      }))}
+                    />
                   </section>
 
                   <section aria-label="Recent activity">
