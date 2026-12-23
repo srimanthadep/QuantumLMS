@@ -99,12 +99,11 @@ Verify it here: ${c.verifyUrl}`)}`),
       ? [{ name: "More", icon: busy === "native" ? <Loader2 className="h-[18px] w-[18px] animate-spin text-muted-foreground" /> : <Share2 className="h-[18px] w-[18px] text-muted-foreground" />, onClick: () => void nativeShare() }]
       : []),
   ]
-  const label = "mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
 
   return (
-    <div className="divide-y divide-border">
+    <div className="@container">
       {owner && (
-        <div className="pb-5">
+        <div className="mb-6 border-b border-border pb-6">
           <a
             href={linkedInAddToProfileUrl(c, issuedAt)}
             target="_blank"
@@ -119,52 +118,37 @@ Verify it here: ${c.verifyUrl}`)}`),
         </div>
       )}
 
-      <div className={owner ? "py-5" : "pb-5"}>
-        <p className={label} id="share-certificate-label">
-          Share your achievement
-        </p>
-        <ul aria-labelledby="share-certificate-label" className="grid grid-cols-3 gap-x-1 gap-y-2 sm:max-lg:grid-cols-6">
-          {channels.map((ch) => (
-            <li key={ch.name}>
-              <button
-                type="button"
-                onClick={ch.onClick}
-                // Named by its visible text: ad blockers hide buttons labelled "Share on Facebook".
-                className="group flex w-full flex-col items-center gap-1.5 rounded-lg py-1.5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30"
-              >
-                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-2 text-foreground transition-[transform,box-shadow,border-color] duration-150 group-hover:-translate-y-0.5 group-hover:border-border-strong group-hover:shadow-[var(--elev-sm)]">
-                  {ch.brand ? <BrandLogo brand={ch.brand} className="h-[18px] w-[18px]" /> : ch.icon}
-                </span>
-                <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground">{ch.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <h2 className="text-sm font-semibold text-foreground" id="share-certificate-label">
+        {owner ? "Share your achievement" : "Share this certificate"}
+      </h2>
+      <ul aria-labelledby="share-certificate-label" className="mt-3 grid grid-cols-3 gap-x-1 gap-y-2 @min-[22rem]:grid-cols-6">
+        {channels.map((ch) => (
+          <li key={ch.name}>
+            <button
+              type="button"
+              onClick={ch.onClick}
+              // Named by its visible text: ad blockers hide buttons labelled "Share on Facebook".
+              className="group flex w-full flex-col items-center gap-1.5 rounded-lg py-1.5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30"
+            >
+              <span className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface-2 text-foreground transition-[transform,box-shadow,border-color] duration-150 group-hover:-translate-y-0.5 group-hover:border-border-strong group-hover:shadow-[var(--elev-sm)]">
+                {ch.brand ? <BrandLogo brand={ch.brand} className="h-[18px] w-[18px]" /> : ch.icon}
+              </span>
+              <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground">{ch.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
 
-      <div className="py-5">
-        <p className={label}>Credential link</p>
-        <div className="flex items-center gap-1 rounded-lg border border-border bg-surface-2/60 p-1 pl-3">
-          <Link2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={c.verifyUrl}>
-            {c.verifyUrl.replace(/^https?:\/\//, "")}
-          </span>
-          <Button size="sm" variant={copied ? "secondary" : "outline"} className="h-8 shrink-0" leftIcon={copied ? <Check aria-hidden="true" /> : undefined} onClick={() => void copy()}>
-            {copied ? "Copied" : "Copy"}
-          </Button>
-        </div>
-      </div>
-
-      <div className="pt-5">
-        <p className={label}>Download</p>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" leftIcon={busy === "pdf" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileDown aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => void download("pdf")}>
-            PDF
-          </Button>
-          <Button variant="outline" leftIcon={busy === "png" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ImageDown aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => void download("png")}>
-            Image (PNG)
-          </Button>
-        </div>
+      <div className="mt-5 grid grid-cols-2 gap-2 @min-[22rem]:grid-cols-3">
+        <Button variant="outline" className="col-span-2 @min-[22rem]:col-span-1" leftIcon={copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />} onClick={() => void copy()}>
+          {copied ? "Copied" : "Copy link"}
+        </Button>
+        <Button variant="outline" aria-label="Download PDF" leftIcon={busy === "pdf" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileDown aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => void download("pdf")}>
+          PDF
+        </Button>
+        <Button variant="outline" aria-label="Download image" leftIcon={busy === "png" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ImageDown aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => void download("png")}>
+          Image
+        </Button>
       </div>
     </div>
   )

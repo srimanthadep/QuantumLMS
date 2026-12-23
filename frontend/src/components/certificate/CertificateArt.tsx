@@ -57,7 +57,8 @@ const CertificateArt = forwardRef<SVGSVGElement, CertificateData & { logoHref?: 
 ) {
   const qr = useMemo(() => qrPath(verifyUrl), [verifyUrl])
   const courseLines = wrap(course, 36)
-  const nameSize = recipient.length > 26 ? 64 : recipient.length > 20 ? 74 : 86
+  // Shrinks long names to the 990-wide line under them, from rough letter widths in ems (capitals are wider).
+  const nameSize = Math.min(86, Math.floor(990 / [...recipient].reduce((w, ch) => w + (ch === ch.toLowerCase() ? 0.58 : 0.85), 0.01)))
   // Skill chips, laid out left to right with an estimated width per character.
   let cx = 0
   const chips = skills.slice(0, 5).flatMap((s) => {

@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom"
-import { BadgeCheck, CalendarCheck2, CircleX, Fingerprint, Loader2, ShieldCheck, UserRound } from "lucide-react"
-import { Badge, Button, Card } from "@/components/ui"
+import { motion } from "framer-motion"
+import { BadgeCheck, CircleX } from "lucide-react"
+import { Badge, Button } from "@/components/ui"
+import Skeleton, { SkeletonText } from "@/components/ui/skeleton"
+import { useToast } from "@/components/ui/toast"
+import { Stagger, StaggerItem } from "@/components/motion"
 import CertificateArt, { type CertificateData } from "@/components/certificate/CertificateArt"
 import ShareCertificate from "@/components/certificate/ShareCertificate"
 import { api, toApiError } from "@/lib/api"
+import { spring } from "@/lib/motion"
 
 interface VerifiedCertificate {
   credential_id: string
@@ -23,6 +28,7 @@ export default function VerifyCertificatePage() {
   const { credentialId = "" } = useParams()
   const [state, setState] = useState<State>({ status: "loading" })
   const art = useRef<SVGSVGElement>(null)
+  const { show } = useToast()
 
   useEffect(() => {
     let cancelled = false
@@ -58,95 +64,101 @@ export default function VerifyCertificatePage() {
   }
 
   return (
-    <main className="min-h-dvh bg-background text-foreground">
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <Link to="/auth" className="flex items-center gap-2.5">
-            <img src="/assets/logo.png" alt="" className="h-7 w-auto" />
+    <main className="min-h-dvh bg-background text-foreground lg:grid lg:grid-cols-[minmax(0,1fr)_460px]">
+      <section aria-label="Certificate" className="p-3 lg:sticky lg:top-0 lg:h-dvh">
+        <div className="relative isolate flex h-full flex-col gap-6 overflow-hidden rounded-2xl border border-white/10 bg-ink-950 p-5 text-white sm:p-8">
+          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_70%_60%_at_50%_50%,color-mix(in_oklab,var(--primary)_28%,transparent),transparent)]" />
+          <Link to="/auth" className="flex items-center gap-3 self-start rounded-md">
+            <img src="/assets/logo.png" alt="" className="h-7 w-auto shrink-0" />
             <span className="text-sm font-semibold">Quantum School of AI</span>
           </Link>
-          <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Credential verification
-          </span>
+          <div className="flex min-h-0 flex-1 items-center justify-center lg:pb-12">
+            {/* Limited by height too, so the whole certificate fits on short, wide screens. */}
+            <div className="w-full lg:max-w-[calc((100dvh-13rem)*1.41)]">
+              {data ? (
+                <motion.div
+                  initial={{ opacity: 0, y: 24, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={spring.soft}
+                  className="overflow-hidden rounded-lg shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9)]"
+                >
+                  <CertificateArt ref={art} {...data} className="block h-auto w-full" />
+                </motion.div>
+              ) : state.status === "loading" ? (
+                <Skeleton className="aspect-[1600/1131] w-full rounded-lg bg-white/[0.06]" />
+              ) : (
+                <div className="flex aspect-[1600/1131] w-full items-center justify-center rounded-lg border border-dashed border-white/20">
+                  <CircleX className="h-8 w-8 text-white/50" aria-hidden="true" />
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-      </header>
+      </section>
 
-      <div className="mx-auto max-w-6xl px-4 py-8">
+      <div className="mx-auto flex w-full max-w-xl flex-col justify-center px-5 pb-12 pt-6 sm:px-8 lg:px-10 lg:py-12">
         {state.status === "loading" && (
-          <div className="flex flex-col items-center gap-3 py-24 text-center" role="status">
-            <Loader2 className="h-6 w-6 animate-spin text-primary-text" aria-hidden="true" />
-            <p className="text-sm text-muted-foreground">Checking credential {credentialId}…</p>
+          <div role="status" className="space-y-6">
+            <span className="sr-only">Checking credential {credentialId}</span>
+            <Skeleton className="h-6 w-36 rounded-full" />
+            <Skeleton className="h-10 w-3/4" />
+            <SkeletonText lines={6} />
           </div>
         )}
 
         {cert && data && (
-          <>
-            <div className="mb-6 flex items-center gap-3 rounded-xl border border-success/30 bg-success-soft px-5 py-4">
-              <BadgeCheck className="h-7 w-7 shrink-0 text-success" aria-hidden="true" />
-              <div>
-                <h1 className="text-[15px] font-semibold text-foreground">This certificate is genuine</h1>
-                <p className="text-caption text-muted-foreground">
-                  Quantum School of AI issued it to {cert.recipient} on {data.issued}. It hasn't been revoked.
-                </p>
-              </div>
-            </div>
+          <Stagger stagger={0.06} delay={0.1}>
+            <StaggerItem>
+              <Badge tone="success" className="gap-1.5 px-2.5 py-1">
+                <BadgeCheck className="h-4 w-4" aria-hidden="true" /> Verified certificate
+              </Badge>
+              <h1 className="mt-4 text-h2 font-semibold sm:text-h1 [overflow-wrap:anywhere]">{cert.recipient}</h1>
+              <p className="mt-2 text-body-lg text-muted-foreground">
+                completed <span className="font-medium text-foreground">{cert.course_title}</span>
+              </p>
+            </StaggerItem>
 
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-              <div className="self-start overflow-hidden rounded-lg shadow-[0_30px_70px_-25px_rgba(15,23,42,0.5)] ring-1 ring-black/5">
-                <CertificateArt ref={art} {...data} className="block h-auto w-full" />
-              </div>
+            <StaggerItem className="mt-7">
+              <dl className="divide-y divide-border border-y border-border text-sm">
+                {[
+                  { label: "Certificate", value: cert.title },
+                  { label: "Issued by", value: "Quantum School of AI" },
+                  { label: "Issued on", value: data.issued },
+                  { label: "Credential ID", value: cert.credential_id, mono: true },
+                ].map((d) => (
+                  <div key={d.label} className="flex items-baseline justify-between gap-4 py-3">
+                    <dt className="shrink-0 text-muted-foreground">{d.label}</dt>
+                    <dd className={d.mono ? "break-all text-right font-mono text-[11px] sm:text-xs" : "text-right font-medium"}>{d.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {data.skills.length > 0 && (
+                <ul aria-label="Skills" className="mt-4 flex flex-wrap gap-1.5">
+                  {data.skills.map((s) => (
+                    <li key={s}>
+                      <Badge tone="neutral">{s}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </StaggerItem>
 
-              <div className="space-y-5">
-                <Card className="p-5">
-                  <p className="text-caption font-semibold uppercase tracking-wider text-muted-foreground">Certificate</p>
-                  <p className="mt-1 text-lg font-semibold leading-6 text-foreground">{cert.title}</p>
-                  <p className="text-sm text-muted-foreground">{cert.course_title}</p>
-                  <dl className="mt-4 space-y-3 text-sm">
-                    {[
-                      { icon: UserRound, label: "Awarded to", value: cert.recipient },
-                      { icon: CalendarCheck2, label: "Issued", value: data.issued },
-                      { icon: Fingerprint, label: "Credential ID", value: cert.credential_id, mono: true },
-                    ].map((d) => (
-                      <div key={d.label} className="flex items-start gap-3">
-                        <d.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <dt className="text-caption text-muted-foreground">{d.label}</dt>
-                          <dd className={d.mono ? "break-all font-mono text-xs leading-5 text-foreground" : "font-medium text-foreground"}>{d.value}</dd>
-                        </div>
-                      </div>
-                    ))}
-                  </dl>
-                  {data.skills.length > 0 && (
-                    <div className="mt-4 flex flex-wrap gap-1.5 border-t border-border pt-4">
-                      {data.skills.map((s) => (
-                        <Badge key={s} tone="neutral">
-                          {s}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                </Card>
-                <Card className="p-5">
-                  <ShareCertificate certificate={data} issuedAt={issued!} art={art} owner={false} />
-                </Card>
-              </div>
-            </div>
-          </>
+            <StaggerItem className="mt-8">
+              <ShareCertificate certificate={data} issuedAt={issued!} art={art} owner={false} onToast={show} />
+            </StaggerItem>
+          </Stagger>
         )}
 
         {(state.status === "invalid" || state.status === "error") && (
-          <Card className="mx-auto max-w-lg">
-            <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-              <CircleX className="h-7 w-7 text-danger" aria-hidden="true" />
-              <h1 className="text-[15px] font-semibold text-foreground">{state.status === "invalid" ? "No credential with this ID" : "Couldn't check this credential"}</h1>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                {state.status === "invalid" ? `"${credentialId}" doesn't match an issued certificate, or it was revoked. Check the link and try again.` : state.message}
-              </p>
-              <Button variant="ghost" size="sm" asChild>
-                <Link to="/auth">Go to Quantum School of AI</Link>
-              </Button>
-            </div>
-          </Card>
+          <div role="alert">
+            <h1 className="text-h2 font-semibold">{state.status === "invalid" ? "No certificate with this ID" : "Couldn't check this certificate"}</h1>
+            <p className="mt-3 text-body text-muted-foreground [overflow-wrap:anywhere]">
+              {state.status === "invalid" ? `"${credentialId}" doesn't match an issued certificate, or it was revoked. Check the link and try again.` : state.message}
+            </p>
+            <Button variant="outline" className="mt-6" asChild>
+              <Link to="/auth">Go to Quantum School of AI</Link>
+            </Button>
+          </div>
         )}
       </div>
     </main>
