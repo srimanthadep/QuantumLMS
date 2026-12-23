@@ -1,24 +1,17 @@
-import { useState } from "react"
-import { Button } from "@/components/ui/button"
+import { useState, type FormEvent } from "react"
+import { BookOpen, GraduationCap, Mail, Pencil, Plus, Search, UserX, X } from "lucide-react"
+import Stagger, { StaggerItem } from "@/components/motion/Stagger"
+import { Avatar } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { EmptyState } from "@/components/ui/empty-state"
+import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { CustomSelect } from "@/components/ui/select"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog"
-import {
-  Plus,
-  BookOpen,
-  Mail,
-  Search,
-  Edit2,
-  Trash2,
-} from "lucide-react"
+import { PageHeader } from "@/components/ui/page-header"
+import { SkeletonCard } from "@/components/ui/skeleton"
+import { SegmentedControl } from "@/components/ui/tabs"
 import type { useAdminStore, AdminTeacher } from "@/data/adminStore"
 
 interface TeachersViewProps {
@@ -26,305 +19,256 @@ interface TeachersViewProps {
   onOpenAddTeacher: () => void
 }
 
+type RoleFilter = "All" | "Lead Instructor" | "Evaluator"
+
+const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
+  { value: "All", label: "All" },
+  { value: "Lead Instructor", label: "Instructors" },
+  { value: "Evaluator", label: "Evaluators" },
+]
+
+function accountStatus(t: AdminTeacher) {
+  if (t.status === "Off-Duty") return { label: "Disabled", tone: "neutral" as const }
+  if (t.status === "In Review") return t.title.endsWith("failed") ? { label: "Invite failed", tone: "danger" as const } : { label: "Invite pending", tone: "warning" as const }
+  return { label: "Active", tone: "success" as const }
+}
+
 export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewProps) {
   const { teachers, updateTeacher, deleteTeacher } = store
-  const [operationError, setOperationError] = useState("")
-  const [saving, setSaving] = useState(false)
   const [search, setSearch] = useState("")
-  const [roleFilter, setRoleFilter] = useState("All")
-
-  // Edit teacher state
-  const [editingTeacher, setEditingTeacher] = useState<AdminTeacher | null>(null)
+  const [role, setRole] = useState<RoleFilter>("All")
+  const [editing, setEditing] = useState<AdminTeacher | null>(null)
   const [editName, setEditName] = useState("")
-  const [editRole, setEditRole] = useState<AdminTeacher["role"]>("Lead Instructor")
-  const [editSpecialization, setEditSpecialization] = useState("")
+  const [disabling, setDisabling] = useState<AdminTeacher | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [operationError, setOperationError] = useState("")
 
-  // Delete teacher state
-  const [deletingTeacher, setDeletingTeacher] = useState<AdminTeacher | null>(null)
-
-  const filteredTeachers = teachers.filter((t) => {
-    const matchSearch =
-      t.name.toLowerCase().includes(search.toLowerCase()) ||
-      t.specialization.toLowerCase().includes(search.toLowerCase()) ||
-      t.email.toLowerCase().includes(search.toLowerCase())
-    const matchRole = roleFilter === "All" || t.role === roleFilter
-    return matchSearch && matchRole
-  })
-
-  const handleOpenEdit = (t: AdminTeacher) => {
-    setEditingTeacher(t)
-    setEditName(t.name)
-    setEditRole(t.role)
-    setEditSpecialization(t.specialization)
+  const q = search.trim().toLowerCase()
+  const visible = teachers.filter((t) => (role === "All" || t.role === role) && [t.name, t.email, ...t.assignedCourses].some((v) => v.toLowerCase().includes(q)))
+  const hasFilters = Boolean(q) || role !== "All"
+  const clearFilters = () => {
+    setSearch("")
+    setRole("All")
   }
 
-  const handleSaveEdit = async (e: React.FormEvent) => {
+  const run = async (action: () => Promise<void>, fallback: string) => {
+    setSaving(true)
+    setOperationError("")
+    try {
+      await action()
+      setEditing(null)
+      setDisabling(null)
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : fallback)
+    } finally {
+      setSaving(false)
+    }
+  }
+  const saveEdit = (e: FormEvent) => {
     e.preventDefault()
-    if (!editingTeacher || !editName.trim()) return
-    setSaving(true); setOperationError("")
-    try { await updateTeacher(editingTeacher.id, { name: editName }); setEditingTeacher(null) }
-    catch (error) { setOperationError(error instanceof Error ? error.message : "Could not update instructor") }
-    finally { setSaving(false) }
-  }
-  const handleDeleteTeacher = async () => {
-    if (!deletingTeacher) return
-    setSaving(true); setOperationError("")
-    try { await deleteTeacher(deletingTeacher.id); setDeletingTeacher(null) }
-    catch (error) { setOperationError(error instanceof Error ? error.message : "Could not disable instructor") }
-    finally { setSaving(false) }
+    if (editing && editName.trim()) void run(() => updateTeacher(editing.id, { name: editName.trim() }), "Could not update teacher")
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Instructors & Faculty
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Faculty roster, domain specializations, teaching loads, and student feedback scores
-          </p>
-        </div>
+    <Stagger className="flex flex-col gap-5" stagger={0.05}>
+      <StaggerItem>
+        <PageHeader
+          className="mb-0"
+          title="Teachers"
+          description="Everyone who teaches or evaluates, and the courses they're assigned to."
+          actions={
+            <Button onClick={onOpenAddTeacher} leftIcon={<Plus aria-hidden="true" />}>
+              Add teacher
+            </Button>
+          }
+        />
+      </StaggerItem>
 
-        <Button onClick={onOpenAddTeacher}>
-          <Plus className="mr-1.5 h-4 w-4" />
-          Add Instructor / TA
-        </Button>
-      </div>
-
-      {/* Filter and Search */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <StaggerItem>
+        <Card className="flex flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:items-center">
           <Input
-            placeholder="Search instructors by name, domain, email..."
+            leading={<Search className="h-3.5 w-3.5" aria-hidden="true" />}
+            trailing={
+              search ? (
+                <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="text-muted-foreground transition-colors hover:text-foreground">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null
+            }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
+            placeholder="Search by name, email or course"
+            aria-label="Search teachers"
+            wrapperClassName="lg:max-w-sm lg:flex-1"
           />
-        </div>
+          <SegmentedControl
+            size="sm"
+            className="self-start lg:ml-auto [&_button]:whitespace-nowrap"
+            aria-label="Filter by role"
+            value={role}
+            onChange={setRole}
+            options={ROLE_FILTERS.map((f) => ({ value: f.value, label: `${f.label} ${f.value === "All" ? teachers.length : teachers.filter((t) => t.role === f.value).length}` }))}
+          />
+        </Card>
+      </StaggerItem>
 
-        <div className="flex items-center gap-1.5 max-lg:flex-wrap">
-          <span className="text-xs font-medium text-muted-foreground mr-1">Role:</span>
-          {["All", "Lead Instructor", "Teaching Assistant", "Evaluator"].map((r) => (
-            <Button
-              key={r}
-              size="sm"
-              variant={roleFilter === r ? "default" : "outline"}
-              onClick={() => setRoleFilter(r)}
-              className="h-8 text-xs"
-            >
-              {r}
-            </Button>
-          ))}
-        </div>
-      </div>
-
-      {/* Teachers Grid */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        {filteredTeachers.map((teacher) => (
-          <div
-            key={teacher.id}
-            className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 shadow-xs hover:border-primary/40 transition-colors space-y-4"
-          >
-            <div className="space-y-3">
-              {/* Profile Header */}
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="relative">
-                    <img
-                      src={teacher.avatar}
-                      alt={teacher.name}
-                      className="h-12 w-12 rounded-full object-cover border border-border"
-                      onError={(e) => {
-                        ;(e.target as any).src = "/assets/srimanth.png"
-                      }}
-                    />
-                    {teacher.status === "Live Now" && (
-                      <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-danger ring-2 ring-surface animate-pulse" />
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-foreground leading-tight">
-                      {teacher.name}
-                    </h3>
-                    <p className="text-xs text-primary-text font-medium">{teacher.title}</p>
-                    <p className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                      <Mail className="h-3 w-3" />
-                      {teacher.email}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <Badge
-                    variant={
-                      teacher.status === "Live Now"
-                        ? "destructive"
-                        : teacher.status === "Available"
-                        ? "default"
-                        : "secondary"
-                    }
-                    className="text-xs"
-                  >
-                    {teacher.status}
-                  </Badge>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleOpenEdit(teacher)}
-                    className="h-7 w-7 p-0 text-muted-foreground hover:text-primary-text"
-                    title="Edit Instructor"
-                  >
-                    <Edit2 className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setDeletingTeacher(teacher)}
-                    className="h-7 w-7 p-0 text-danger hover:text-danger hover:bg-danger/10"
-                    title="Disable Instructor"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
-
-              {/* Specialization Pill */}
-              <div className="p-2.5 rounded-xl border border-border bg-surface-2 text-xs">
-                <span className="text-muted-foreground font-medium">Domain: </span>
-                <span className="text-foreground font-semibold">{teacher.specialization}</span>
-              </div>
-
-              {/* Metrics Row */}
-              <div className="grid grid-cols-2 gap-2 border-t border-border pt-3 text-center">
-                <div className="rounded-lg bg-surface-2 p-2">
-                  <div className="text-[11px] text-muted-foreground">Learners</div>
-                  <div className="text-sm font-bold text-foreground font-mono">
-                    {teacher.studentCount}
-                  </div>
-                </div>
-
-                <div className="rounded-lg bg-surface-2 p-2">
-                  {/* Real numbers only: per-teacher attendance isn't tracked, so this shows their courses instead. */}
-                  <div className="text-[11px] text-muted-foreground">Courses</div>
-                  <div className="text-sm font-bold text-foreground font-mono">
-                    {teacher.assignedCourses.length}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Assigned Courses */}
-            <div className="border-t border-border pt-3 space-y-1.5">
-              <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                Assigned Curriculum
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {teacher.assignedCourses.map((c, i) => (
-                  <Badge key={i} variant="outline" className="text-[11px] bg-surface-2">
-                    <BookOpen className="mr-1 h-3 w-3 text-primary-text" />
-                    {c}
-                  </Badge>
-                ))}
-              </div>
-            </div>
+      <StaggerItem>
+        {!store.loaded && teachers.length === 0 ? (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <SkeletonCard key={i} className="h-56" />
+            ))}
           </div>
-        ))}
-      </div>
+        ) : visible.length === 0 ? (
+          <EmptyState
+            icon={<GraduationCap aria-hidden="true" />}
+            title={hasFilters ? "No matching teachers" : "No teachers yet"}
+            description={hasFilters ? "Try another search or clear the filters." : "Invite someone and they'll get an email to sign in."}
+            action={
+              hasFilters ? (
+                <Button variant="outline" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : (
+                <Button onClick={onOpenAddTeacher} leftIcon={<Plus aria-hidden="true" />}>
+                  Add teacher
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {visible.map((t) => {
+              const status = accountStatus(t)
+              return (
+                <li key={t.id} className="min-w-0">
+                  <Card className="flex h-full flex-col gap-4 p-4">
+                    <div className="flex items-start gap-3">
+                      <Avatar src={t.avatar} name={t.name} size="lg" />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-[15px] font-semibold leading-5 text-foreground" title={t.name}>
+                          {t.name}
+                        </h3>
+                        <p className="mt-0.5 text-caption font-medium text-primary-text">{t.role}</p>
+                        <p className="mt-1 flex items-center gap-1.5 text-caption text-muted-foreground" title={t.email}>
+                          <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{t.email}</span>
+                        </p>
+                      </div>
+                      <Badge tone={status.tone} dot className="shrink-0">
+                        {status.label}
+                      </Badge>
+                    </div>
 
-      {/* Edit Teacher Modal */}
-      <Dialog open={!!editingTeacher} onOpenChange={(open) => !open && setEditingTeacher(null)}>
+                    <dl className="grid grid-cols-3 divide-x divide-border rounded-md border border-border bg-surface-2/60 text-center">
+                      {[
+                        { label: "Learners", value: t.studentCount },
+                        { label: "Courses", value: t.assignedCourses.length },
+                        { label: "Batches", value: t.activeBatches.length },
+                      ].map((m) => (
+                        <div key={m.label} className="px-2 py-2">
+                          <dt className="text-[11px] text-muted-foreground">{m.label}</dt>
+                          <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">{m.value.toLocaleString("en-IN")}</dd>
+                        </div>
+                      ))}
+                    </dl>
+
+                    {t.assignedCourses.length > 0 ? (
+                      <ul aria-label="Assigned courses" className="flex flex-wrap gap-1.5">
+                        {t.assignedCourses.map((c, i) => (
+                          <li key={i} className="min-w-0 max-w-full">
+                            <Badge tone="neutral" className="max-w-full gap-1.5" title={c}>
+                              <BookOpen className="h-3 w-3 shrink-0 text-primary-text" aria-hidden="true" />
+                              <span className="truncate">{c}</span>
+                            </Badge>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-caption text-muted-foreground">No courses assigned</p>
+                    )}
+
+                    <div className="mt-auto flex justify-end gap-1 border-t border-border pt-3">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leftIcon={<Pencil aria-hidden="true" />}
+                        aria-label={`Edit ${t.name}`}
+                        onClick={() => {
+                          setOperationError("")
+                          setEditName(t.name)
+                          setEditing(t)
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      {t.status !== "Off-Duty" && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          leftIcon={<UserX aria-hidden="true" />}
+                          aria-label={`Disable ${t.name}`}
+                          className="text-danger hover:bg-danger-soft hover:text-danger"
+                          onClick={() => {
+                            setOperationError("")
+                            setDisabling(t)
+                          }}
+                        >
+                          Disable
+                        </Button>
+                      )}
+                    </div>
+                  </Card>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </StaggerItem>
+
+      <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-text border border-primary-border">
-                <Edit2 className="h-5 w-5" />
-              </div>
-              <div>
-                <DialogTitle>Edit Faculty Profile</DialogTitle>
-                <DialogDescription>Update teacher name, specialization, or staff role</DialogDescription>
-              </div>
-            </div>
+            <DialogTitle>Edit teacher</DialogTitle>
+            <DialogDescription>{editing?.email}</DialogDescription>
           </DialogHeader>
-
-          {editingTeacher && (
-            <form onSubmit={handleSaveEdit} className="space-y-4 py-2">
-              {operationError && <p role="alert" className="text-sm text-destructive">{operationError}</p>}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Full Name</label>
-                <Input
-                  required
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Specialization Domain</label>
-                <Input
-                  required
-                  value={editSpecialization}
-                  onChange={(e) => setEditSpecialization(e.target.value)} disabled
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Role</label>
-                <CustomSelect
-                  value={editRole}
-                  onChange={() => {}} disabled
-                  options={["Lead Instructor", "Teaching Assistant", "Evaluator"]}
-                />
-              </div>
-
-              <DialogFooter className="pt-2">
-                <Button type="button" variant="outline" onClick={() => setEditingTeacher(null)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={saving}>Save Changes</Button>
-              </DialogFooter>
-            </form>
-          )}
+          <form onSubmit={saveEdit} className="space-y-4">
+            <Field label="Full name" required error={operationError || undefined}>
+              <Input required minLength={2} maxLength={120} value={editName} onChange={(e) => setEditName(e.target.value)} />
+            </Field>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={saving}>
+                Save changes
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
-      {/* Delete Teacher Confirmation Dialog */}
-      <Dialog open={!!deletingTeacher} onOpenChange={(open) => !open && setDeletingTeacher(null)}>
+      <Dialog open={!!disabling} onOpenChange={(open) => !open && setDisabling(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-danger/10 text-danger border border-danger/20">
-                <Trash2 className="h-5 w-5" />
-              </div>
-              <div>
-                <DialogTitle>Disable faculty account?</DialogTitle>
-                <DialogDescription>
-                  This teacher will lose sign-in access. Their teaching and registration history will be retained.
-                </DialogDescription>
-              </div>
-            </div>
+            <DialogTitle>Disable {disabling?.name}?</DialogTitle>
+            <DialogDescription>They'll lose sign-in access. Their teaching history is kept.</DialogDescription>
           </DialogHeader>
-
-          {deletingTeacher && (
-            <div className="rounded-lg border border-border bg-surface-2 p-3 text-xs space-y-1">
-              <p className="font-semibold text-foreground">{deletingTeacher.name}</p>
-              <p className="text-muted-foreground">{deletingTeacher.email} · {deletingTeacher.role}</p>
-            </div>
+          {operationError && (
+            <p role="alert" className="text-sm text-danger">
+              {operationError}
+            </p>
           )}
-
-          <DialogFooter className="pt-3">
-            <Button type="button" variant="outline" onClick={() => setDeletingTeacher(null)}>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDisabling(null)}>
               Cancel
             </Button>
-            {operationError && <p role="alert" className="text-sm text-destructive">{operationError}</p>}
-            <Button type="button" variant="destructive" disabled={saving} onClick={handleDeleteTeacher}>
+            <Button type="button" variant="danger" loading={saving} onClick={() => disabling && void run(() => deleteTeacher(disabling.id), "Could not disable teacher")}>
               Disable account
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </Stagger>
   )
 }
