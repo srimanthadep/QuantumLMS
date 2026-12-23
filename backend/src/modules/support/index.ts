@@ -1,11 +1,12 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
 import type { Tx } from "../../db/client.js"
-import { profiles, support_tickets, ticket_number_seq, ticket_replies, users } from "../../db/schema.js"
-import { notFound } from "../../errors.js"
+import { audit_events, cohort_batches, profiles, support_tickets, ticket_number_seq, ticket_replies, users } from "../../db/schema.js"
+import { badRequest, notFound } from "../../errors.js"
 import { authenticate, me, parse } from "../../http.js"
+import type { AuthUser } from "../../auth/users.js"
 import { notify } from "../student/notify.js"
 import { publishRealtime } from "../../reliability/realtime.js"
 import { deskRoutes } from "./desk.js"
@@ -31,9 +32,9 @@ async function loadTicketWithDetails(tx: Tx, ticketId: string) {
         t.attachment_name, t.attachment_size, t.attachment_path, t.resolution_notes,
         t.last_update_by, t.created_at, t.updated_at,
         u.full_name as student_name, u.email as student_email, u.avatar_url as student_avatar,
-        coalesce(p.batch, 'Class of 2027 · Year 4') as student_batch,
+        case when u.role = 'Student' then coalesce(p.batch, '') else u.role end as student_batch,
         coalesce(p.roll_number, '') as roll_number,
-        coalesce(p.program, 'Bachelor of Science in Artificial Intelligence') as student_program
+        coalesce(p.program, '') as student_program
       from lms.support_tickets t
       join lms.users u on u.id = t.student_id
       left join lms.profiles p on p.id = t.student_id
@@ -111,9 +112,9 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
             t.attachment_name, t.attachment_size, t.attachment_path, t.resolution_notes,
             t.last_update_by, t.created_at, t.updated_at,
             u.full_name as student_name, u.email as student_email, u.avatar_url as student_avatar,
-            coalesce(p.batch, 'Class of 2027 · Year 4') as student_batch,
+            case when u.role = 'Student' then coalesce(p.batch, '') else u.role end as student_batch,
             coalesce(p.roll_number, '') as roll_number,
-            coalesce(p.program, 'Bachelor of Science in Artificial Intelligence') as student_program
+            coalesce(p.program, '') as student_program
           from lms.support_tickets t
           join lms.users u on u.id = t.student_id
           left join lms.profiles p on p.id = t.student_id
@@ -242,19 +243,9 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
     })
 
     // Add support reply
-    scope.post<{ Params: { id: string } }>("/api/support/tickets/:id/replies", async (req) => {
-      const u = me(req)
-      const cleanId = req.params.id.replace(/^#/, "").trim()
-      const b = parse(
-        z.object({
-          content: z.string().trim().min(1, "Write a reply of up to 5,000 characters.").max(5000),
-          attachment_name: z.string().max(400).nullish(),
-          attachment_path: z.string().max(400).nullish(),
-        }),
-        req.body,
-      )
-
-      return db.transaction(async (tx) => {
+    /** Adds the desk's message to a locked ticket and tells the requester. */
+    const replyAsDesk = async (tx: Tx, u: AuthUser, id: string, b: { content: string; attachment_name?: string | null; attachment_path?: string | null }) => {
+        const cleanId = id.replace(/^#/, "").trim()
         const upperId = cleanId.toUpperCase()
         const lockRes = await tx.execute(
           sql`select * from lms.support_tickets where id = ${cleanId} or id = ${upperId} for update`,
@@ -305,6 +296,57 @@ export async function supportModule(app: FastifyInstance, ctx: AppContext) {
           role: "Support",
         })
 
+        return { reply, ticket: t }
+    }
+
+    scope.post<{ Params: { id: string } }>("/api/support/tickets/:id/replies", async (req) => {
+      const b = parse(
+        z.object({
+          content: z.string().trim().min(1, "Write a reply of up to 5,000 characters.").max(5000),
+          attachment_name: z.string().max(400).nullish(),
+          attachment_path: z.string().max(400).nullish(),
+        }),
+        req.body,
+      )
+      return db.transaction(async (tx) => (await replyAsDesk(tx, me(req), req.params.id, b)).reply)
+    })
+
+    // Where the requester is now, and the open batches they could move to.
+    scope.get<{ Params: { id: string } }>("/api/support/tickets/:id/batches", async (req) => {
+      const { ticket } = await loadTicketWithDetails(db as unknown as Tx, req.params.id)
+      const rows = (await db.execute(sql`select b.id, b.name, c.title as course,
+          exists(select 1 from lms.batch_registrations r where r.batch_id = b.id and r.student_id = ${ticket.student_id}::uuid and r.state <> 'cancelled') as current
+        from lms.cohort_batches b left join lms.courses c on c.id = b.course_id
+        where b.lifecycle not in ('Completed', 'Cancelled') order by b.name limit 200`)).rows as { id: string; name: string; course: string | null; current: boolean }[]
+      return { current: rows.filter((b) => b.current), targets: rows.filter((b) => !b.current) }
+    })
+
+    // Batches and due dates belong to administrators, so the desk asks: the ticket says so and every administrator is notified.
+    scope.post<{ Params: { id: string } }>("/api/support/tickets/:id/academic-request", async (req) => {
+      const u = me(req)
+      const b = parse(
+        z.discriminatedUnion("kind", [
+          z.object({ kind: z.literal("transfer"), target_batch_id: z.string().trim().min(1, "Choose a batch.") }),
+          z.object({ kind: z.literal("extension"), days: z.number().int().min(1).max(14) }),
+        ]),
+        req.body,
+      )
+      return db.transaction(async (tx) => {
+        let ask: string
+        if (b.kind === "transfer") {
+          const [target] = await tx.select({ name: cohort_batches.name, lifecycle: cohort_batches.lifecycle }).from(cohort_batches).where(eq(cohort_batches.id, b.target_batch_id))
+          if (!target || ["Completed", "Cancelled"].includes(target.lifecycle)) throw notFound("That batch isn't open any more.")
+          ask = `a move to ${target.name}`
+        } else ask = `${b.days} more ${b.days === 1 ? "day" : "days"} for the assignment that's due`
+        const { ticket: { student_id } } = await loadTicketWithDetails(tx, req.params.id)
+        const [learner] = await tx.select({ name: users.full_name, role: users.role }).from(users).where(eq(users.id, student_id))
+        if (learner?.role !== "Student") throw badRequest("Only a learner's ticket can ask for this.")
+        const { reply, ticket } = await replyAsDesk(tx, u, req.params.id, { content: `We've asked the academic team for ${ask}. We'll update you here once they decide.` })
+        const admins = await tx.select({ id: users.id }).from(users).where(and(inArray(users.role, ["Admin", "Super Admin"]), isNull(users.disabled_at)))
+        for (const admin of admins) {
+          await notify(tx, admin.id, "system", b.kind === "transfer" ? "Batch transfer requested" : "Extension requested", `${u.full_name} asked for ${ask} for ${learner.name} (${ticket.id}).`, b.kind === "transfer" ? "batches" : "courses")
+        }
+        await tx.insert(audit_events).values({ actor_id: u.id, actor_role: u.role, action: `support.${b.kind}-requested`, target: ticket.id, outcome: ask })
         return reply
       })
     })

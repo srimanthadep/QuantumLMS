@@ -100,7 +100,7 @@ export default function BatchPriceField({ id, value, onChange, lockedReason, err
         )}
       </div>
       <p className={cn("text-[11px]", error ? "text-danger" : "text-subtle-foreground")}>
-        {error ?? lockedReason ?? (paid ? "Learners pay once at checkout to join this batch." : "Free batches have no checkout. Your team adds learners from Admissions & team.")}
+        {error ?? lockedReason ?? (paid ? "Learners pay once at checkout to join this batch." : "Free batches have no checkout. Your team adds learners from the Learners tab.")}
       </p>
     </div>
   )

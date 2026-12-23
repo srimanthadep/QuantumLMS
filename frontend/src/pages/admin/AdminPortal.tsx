@@ -9,8 +9,8 @@ import { useAdminStore } from "@/data/adminStore"
 import {
   AddTeacherModal,
   CreateBatchModal,
-  ManualEnrolModal,
 } from "@/components/AdminModals"
+import AddLearnersSheet from "@/components/admin/AddLearnersSheet"
 import { usePendingApprovals } from "./views/shared/usePendingApprovals"
 
 const OverviewView = lazy(() => import("./views/OverviewView"))
@@ -98,16 +98,6 @@ export default function AdminPortal({
       onToast(`Cohort batch created: ${data.name}`)
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Could not create cohort batch.")
-      throw err
-    }
-  }
-
-  const handleManualEnrol = async (data: any) => {
-    try {
-      await store.enrolStudent(data)
-      onToast(`Enrolled ${data.name}`)
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not enrol student.")
       throw err
     }
   }
@@ -223,13 +213,7 @@ export default function AdminPortal({
         teachers={store.teachers}
       />
 
-      <ManualEnrolModal
-        isOpen={isManualEnrolOpen}
-        onClose={() => setIsManualEnrolOpen(false)}
-        onEnrol={handleManualEnrol}
-        courses={store.courses}
-        batches={store.batches}
-      />
+      <AddLearnersSheet open={isManualEnrolOpen} onOpenChange={setIsManualEnrolOpen} store={store} onToast={onToast} />
 
       <AddTeacherModal
         isOpen={isAddTeacherOpen}

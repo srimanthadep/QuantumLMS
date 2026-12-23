@@ -218,7 +218,7 @@ export default function CoursesView({ store, onToast }: CoursesViewProps) {
 
       <StaggerItem>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={BookOpen}
             title="Live courses"
             value={summary.published}
@@ -227,9 +227,9 @@ export default function CoursesView({ store, onToast }: CoursesViewProps) {
             isActive={status === "Published"}
             onClick={() => setStatus((prev) => (prev === "Published" ? "All" : "Published"))}
           />
-          <StatCard icon={Users} title="Learners" value={summary.enrolled.toLocaleString("en-IN")} trend={`${summary.free} free · ${summary.paid} paid courses`} tone="info" />
-          <StatCard icon={Wallet} title="Net collected" value={compactINR(summary.revenue)} trend="Payments, less refunds" tone="success" />
-          <StatCard
+          <StatCard loading={!store.loaded} icon={Users} title="Learners" value={summary.enrolled.toLocaleString("en-IN")} trend={`${summary.free} free · ${summary.paid} paid courses`} tone="info" />
+          <StatCard loading={!store.loaded} icon={Wallet} title="Net collected" value={compactINR(summary.revenue)} trend="Payments, less refunds" tone="success" />
+          <StatCard loading={!store.loaded}
             icon={FilePenLine}
             title="Drafts"
             value={summary.drafts}

@@ -49,7 +49,7 @@ import {
 } from "@/services/ticketService"
 import { SUPPORT_CATEGORIES } from "./supportTicketsData"
 import StudentPicker, { type PickedStudent } from "./StudentPicker"
-import { cn } from "@/lib/utils"
+import { cn, formatDate } from "@/lib/utils"
 
 interface SupportDashboardProps {
   onOpenAiModal?: () => void
@@ -234,7 +234,7 @@ export default function SupportDashboard({ onOpenAiModal }: SupportDashboardProp
       <Stagger className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((kpi) => (
           <StaggerItem key={kpi.label}>
-            <StatCard item={kpi} />
+            <StatCard item={kpi} loading={isLoading} />
           </StaggerItem>
         ))}
       </Stagger>
@@ -375,10 +375,7 @@ export default function SupportDashboard({ onOpenAiModal }: SupportDashboardProp
 
                         <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0">
                           <span className="text-xs text-muted-foreground">
-                            {new Date(tkt.created_at).toLocaleDateString([], {
-                              month: "short",
-                              day: "numeric",
-                            })}
+                            {formatDate(tkt.created_at)}
                           </span>
                           <span className="text-xs font-semibold text-primary-text flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                             View <ArrowRight className="h-3.5 w-3.5" />
@@ -450,18 +447,18 @@ export default function SupportDashboard({ onOpenAiModal }: SupportDashboardProp
               <div className="space-y-2 pt-2 border-t border-border text-xs">
                 <div className="flex items-center justify-between py-1">
                   <span className="text-muted-foreground">Web Support Tickets</span>
-                  <Badge tone="info">{openCount + inProgressCount} Active</Badge>
+                  <Badge tone="info">{isLoading ? "…" : openCount + inProgressCount} Active</Badge>
                 </div>
                 <div className="flex items-center justify-between py-1">
                   <span className="text-muted-foreground">Live Chat Inquiries</span>
                   <Badge tone={deskStats?.waitingChats ? "live" : "neutral"} dot={Boolean(deskStats?.waitingChats)}>
-                    {deskStats?.waitingChats ?? 0} Waiting
+                    {deskStats?.waitingChats ?? "…"} Waiting
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between py-1">
                   <span className="text-muted-foreground">SLA Escalations</span>
                   <Badge tone={urgentCount > 0 ? "danger" : "neutral"}>
-                    {urgentCount} Critical
+                    {isLoading ? "…" : urgentCount} Critical
                   </Badge>
                 </div>
               </div>

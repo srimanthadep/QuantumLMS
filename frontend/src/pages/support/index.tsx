@@ -9,6 +9,7 @@ import type { CurrentUser } from "@/types"
 import { getAllTickets, subscribeToTickets, type SupportTicket } from "@/services/ticketService"
 import { api } from "@/lib/api"
 import { useChannel } from "@/lib/ws"
+import { formatDateTime } from "@/lib/utils"
 
 // Lazy-loaded support portal subpages
 const SupportDashboard = lazy(() => import("./SupportDashboard"))
@@ -65,7 +66,7 @@ function useSupportNotifications(tickets: SupportTicket[]): NotificationSource {
         id: `tkt-${t.id}`,
         title: `${t.priority} Priority: ${t.ticketNumber}`,
         message: `${t.studentName}: ${t.subject}`,
-        timestamp: new Date(t.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        timestamp: formatDateTime(t.created_at),
         read: read.has(`tkt-${t.id}`),
         kind: "doubt",
         to: `/support/ticket/${t.id}`,

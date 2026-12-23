@@ -9,11 +9,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import RecordingPlayer from "@/components/live/RecordingPlayer"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatDateTime } from "@/lib/utils"
 import { InlineAlert } from "../batches/parts"
 import type { RecordingDetail } from "../batches/recordings/types"
 import { useAdminBase } from "../shared/useAdminBase"
-import { type ApprovalItem, dateTime, minutes, recordingTitle, shortDate, STATE_META, teacherName, timeAgo } from "./approvalTypes"
+import { type ApprovalItem, minutes, recordingTitle, shortDate, STATE_META, teacherName, timeAgo } from "./approvalTypes"
 
 interface ApprovalReviewSheetProps {
   item: ApprovalItem | null
@@ -88,7 +88,7 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
                       <span className="font-semibold">{teacherName(item)}</span> <span className="text-muted-foreground">asked to publish version {item.target_version}</span>
                     </p>
                     <p className="mt-0.5 text-caption text-muted-foreground">
-                      <time dateTime={item.created_at} title={dateTime(item.created_at)}>
+                      <time dateTime={item.created_at} title={formatDateTime(item.created_at)}>
                         {timeAgo(item.created_at)}
                       </time>
                     </p>
@@ -107,7 +107,7 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
                     <p>
                       <span className="font-medium text-foreground">{meta?.label}</span>
                       {item.decided_by_name && ` by ${item.decided_by_name}`}
-                      {item.decided_at && ` · ${dateTime(item.decided_at)}`}
+                      {item.decided_at && ` · ${formatDateTime(item.decided_at)}`}
                     </p>
                     {item.decision_note && <p className="mt-1 whitespace-pre-wrap break-words text-foreground">{item.decision_note}</p>}
                   </div>
@@ -140,8 +140,8 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
 
                   <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <Fact icon={Clock3} label="Length" value={minutes(detail.asset.duration_seconds) ?? "—"} className="col-span-2 sm:col-span-1" />
-                    <Fact icon={CalendarClock} label="Watchable from" value={dateTime(detail.recording.release_at)} />
-                    <Fact icon={CalendarClock} label="Access ends" value={dateTime(detail.recording.expires_at)} />
+                    <Fact icon={CalendarClock} label="Watchable from" value={formatDateTime(detail.recording.release_at)} />
+                    <Fact icon={CalendarClock} label="Access ends" value={formatDateTime(detail.recording.expires_at)} />
                   </dl>
 
                   <Tabs value={tab} onValueChange={setTab} variant="underline">

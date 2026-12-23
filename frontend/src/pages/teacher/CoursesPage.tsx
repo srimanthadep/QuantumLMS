@@ -35,17 +35,19 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Skeleton,
 } from "@/components/ui"
+import { useTeacherAnalytics } from "@/components/teacher/ClassTrend"
 import ProgressRing from "@/components/charts/ProgressRing"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import CourseCover from "@/components/shared/CourseCover"
 import ScheduleSessionDialog from "@/components/teacher/ScheduleSessionDialog"
-import { cn } from "@/lib/utils"
+import { cn, zoneLabel } from "@/lib/utils"
 import { spring } from "@/lib/motion"
 import type { CourseItem, LiveSessionItem, StudentItem } from "@/types"
 import { copyText } from "@/pages/student/studentUtils"
 import { useTeacherData } from "./teacherStore"
-import { average, courseArt, dayLabel, formatTime } from "./teacherUtils"
+import { averageOf, courseArt, dayLabel, formatTime, nextSession as nextSessionOf, pct } from "./teacherUtils"
 
 type View = "grid" | "list"
 type Sort = "next" | "progress" | "learners" | "name"
@@ -53,13 +55,14 @@ type Sort = "next" | "progress" | "learners" | "name"
 function nextLabel(s?: LiveSessionItem): string | null {
   if (!s) return null
   if (s.status === "Live Now") return "Live now"
-  return `${dayLabel(s.scheduledDate)}, ${formatTime(s.startTime)}`
+  return `${dayLabel(s.scheduledDate)}, ${formatTime(s.startTime)} ${zoneLabel(s.timezone)}`
 }
 
 /** Every course the teacher runs, with progress, learners and the next class at a glance. */
 export default function CoursesPage() {
   const navigate = useNavigate()
-  const { courses, students, sessions, assignments, notify } = useTeacherData()
+  const { courses, students, sessions, loaded, notify } = useTeacherData()
+  const analytics = useTeacherAnalytics()
   const [query, setQuery] = useState("")
   const [view, setView] = useState<View>("grid")
   const [sort, setSort] = useState<Sort>("next")
@@ -67,11 +70,12 @@ export default function CoursesPage() {
 
   const nextSession = useMemo(() => {
     const map = new Map<string, LiveSessionItem>()
-    for (const s of [...sessions].sort((a, b) => `${a.scheduledDate}${a.startTime}`.localeCompare(`${b.scheduledDate}${b.startTime}`))) {
-      if ((s.status === "Upcoming" || s.status === "Live Now" || s.status === "Scheduled") && !map.has(s.courseId)) map.set(s.courseId, s)
+    for (const c of courses) {
+      const s = nextSessionOf(sessions.filter((x) => x.courseId === c.id))
+      if (s) map.set(c.id, s)
     }
     return map
-  }, [sessions])
+  }, [sessions, courses])
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -94,13 +98,7 @@ export default function CoursesPage() {
   const lessons = courses.flatMap((c) => c.modules.flatMap((m) => m.lessons))
   const delivered = lessons.filter((l) => l.completed).length
   const learners = courses.reduce((s, c) => s + c.enrolledStudentsCount, 0)
-  const scorePct = Math.round(
-    average(
-      Object.values(assignments)
-        .filter((a) => typeof a.averageScore === "number")
-        .map((a) => ((a.averageScore ?? 0) / a.maxMarks) * 100),
-    ),
-  )
+  const scorePct = averageOf((analytics.data?.assignments ?? []).map((a) => a.average))
 
   const actions = (c: CourseItem) => (
     <DropdownMenu>
@@ -148,7 +146,7 @@ export default function CoursesPage() {
               { icon: BookOpen, label: "Active courses", value: String(courses.filter((c) => c.status === "Active").length), detail: `${courses.reduce((s, c) => s + c.modules.length, 0)} modules` },
               { icon: GraduationCap, label: "Learners", value: String(learners), detail: `${students.length} in your classes` },
               { icon: Layers, label: "Lessons delivered", value: `${delivered}/${lessons.length}`, detail: `${Math.round((delivered / Math.max(1, lessons.length)) * 100)}% of the plan` },
-              { icon: BarChart3, label: "Assignment average", value: `${scorePct}%`, detail: "across graded work" },
+              { icon: BarChart3, label: "Assignment average", value: pct(scorePct), detail: scorePct === null ? "nothing graded yet" : "across graded work" },
             ].map((m) => (
               <div key={m.label} className="flex items-center gap-3 p-4">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface-2 text-muted-foreground" aria-hidden="true">
@@ -156,8 +154,8 @@ export default function CoursesPage() {
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-caption text-muted-foreground">{m.label}</p>
-                  <p className="text-lg font-semibold tabular-nums text-foreground">{m.value}</p>
-                  <p className="truncate text-[11px] text-muted-foreground">{m.detail}</p>
+                  <div className="text-lg font-semibold tabular-nums text-foreground">{loaded ? m.value : <Skeleton className="my-1 h-5 w-12" />}</div>
+                  <p className="truncate text-[11px] text-muted-foreground">{loaded ? m.detail : "Loading…"}</p>
                 </div>
               </div>
             ))}

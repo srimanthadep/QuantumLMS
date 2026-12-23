@@ -190,6 +190,8 @@ test("a teacher-uploaded batch video reaches only that batch, through the review
 test("a free batch can be launched: no offer or paid minimum is needed, only dates, a teacher and classes", async () => {
   const teacher = await h.user({ groups: ["teachers"] }); const teacherId = (await teacher.call("GET", "/api/me")).body.id as string
   const free = (await admin.call("POST", "/api/admin/batches", { name: "Free cohort", price: 0, max_seats: 5 })).body.batch.id as string
+  // Creating a batch sets its dates and deadline; one from before that has none.
+  await h.ctx.db.execute(sql`update lms.cohort_batches set starts_at = null, ends_at = null, registration_deadline = null where id = ${free}`)
   assert.equal((await admin.call("POST", `/api/admin/batches/${free}/transition`, { state: "Recruiting" })).status, 409, "dates are still required")
   const starts = new Date(Date.now() + 10 * 86400_000), ends = new Date(Date.now() + 60 * 86400_000)
   assert.equal((await admin.call("PATCH", `/api/admin/batches/${free}/admission`, { starts_at: starts.toISOString(), ends_at: ends.toISOString(), teacher_ids: [teacherId] })).status, 200)

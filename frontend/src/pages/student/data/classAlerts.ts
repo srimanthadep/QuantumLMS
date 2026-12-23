@@ -1,3 +1,4 @@
+import { formatTime } from "@/lib/utils"
 /** The fields of a timetable row that decide whether a class needs an alert. */
 export interface AlertSession {
   id: string
@@ -34,6 +35,12 @@ export function parseTime(value: string): number {
   return Date.parse(value.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00"))
 }
 
+/** Whether the server lets a learner into this class now (the same window it enforces on join). */
+export function joinOpenNow(session: Pick<AlertSession, "status" | "starts_at" | "ends_at" | "join_before_minutes"> & { join_after_minutes: number }, now: number): boolean {
+  if (session.status !== "Scheduled" && session.status !== "Live") return false
+  return now >= parseTime(session.starts_at) - session.join_before_minutes * 60_000 && now <= parseTime(session.ends_at) + session.join_after_minutes * 60_000
+}
+
 /** Classes that are about to start or have started. Cancelled and ended classes never alert. */
 export function classAlerts(sessions: AlertSession[], now: number): ClassAlert[] {
   const alerts: ClassAlert[] = []
@@ -51,15 +58,6 @@ export function classAlerts(sessions: AlertSession[], now: number): ClassAlert[]
   return alerts.sort((a, b) => parseTime(a.session.starts_at) - parseTime(b.session.starts_at))
 }
 
-/** "10:00 AM GMT+5:30" in the class's own timezone. */
-export function classTimeLabel(iso: string, timezone: string): string {
-  try {
-    return new Date(parseTime(iso)).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: timezone, timeZoneName: "short" })
-  } catch {
-    return new Date(parseTime(iso)).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-  }
-}
-
 /** Whether the server lets the learner join yet: the "soon" window can open before joining does (e.g. join_before_minutes 0). */
 function joinOpen(alert: ClassAlert): boolean {
   const before = Number(alert.session.join_before_minutes)
@@ -67,23 +65,25 @@ function joinOpen(alert: ClassAlert): boolean {
 }
 
 /** The words for one alert's toast. */
-export function classAlertCopy(alert: ClassAlert): { title: string; message: string; description: string; live: boolean } {
+export function classAlertCopy(alert: ClassAlert): { title: string; message: string; description: string; live: boolean; canJoin: boolean } {
   const { session } = alert
-  const time = classTimeLabel(session.starts_at, session.timezone)
+  const time = formatTime(session.starts_at, session.timezone)
   if (alert.phase === "soon") {
     return {
       title: "Class starting soon",
       message: `${session.title} starts in ${alert.minutes === 1 ? "1 minute" : `${alert.minutes} minutes`}`,
       description: joinOpen(alert) ? `${session.batch_name} · ${time} · Joining is open` : `${session.batch_name} · ${time}`,
       live: false,
+      canJoin: joinOpen(alert),
     }
   }
   const live = session.status === "Live"
   return {
     title: live ? "Your class is live" : "Your class has started",
     message: live ? `${session.title} is live now` : `${session.title} started at ${time}`,
-    description: `${session.batch_name} · You can join from your timetable`,
+    description: `${session.batch_name} · Joining is open`,
     live,
+    canJoin: true,
   }
 }
 

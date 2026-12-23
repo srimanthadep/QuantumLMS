@@ -7,6 +7,12 @@ import { audit_events, cohort_batches } from "../db/schema.js"
 import { conflict } from "../errors.js"
 import { lockBatch } from "./admission.js"
 
+/** Registration closes three days before the start unless an admin picks another time; for a start sooner than that, at the start. */
+export function defaultDeadline(start: Date): Date {
+  const early = new Date(start.getTime() - 3 * 86_400_000)
+  return early.getTime() > Date.now() ? early : start
+}
+
 export async function transitionBatch(tx: Tx, actor: AuthUser, batchId: string, next: string) {
   const batch = await lockBatch(tx, batchId)
   const transitions: Record<string, string[]> = { Draft: ["Recruiting", "Cancelled"], Recruiting: ["Ready", "Cancelled"], Ready: ["Recruiting", "Scheduled", "Cancelled"], Scheduled: ["Recruiting", "Running", "Cancelled"], Running: ["Completed", "Cancelled"], Completed: [], Cancelled: [] }

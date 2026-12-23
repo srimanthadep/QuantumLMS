@@ -143,6 +143,7 @@ export interface Rows {
     action: string
     target: string
     outcome: string
+    ip: string | null
     created_at: string
   }
   batch_registrations: {

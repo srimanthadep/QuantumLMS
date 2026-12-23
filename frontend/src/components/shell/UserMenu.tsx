@@ -1,5 +1,5 @@
 import { ChevronDown, LogOut, RotateCcw, Settings } from "lucide-react"
-import type { CurrentUser, UserRole } from "@/types"
+import type { CurrentUser } from "@/types"
 import { Avatar } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -10,11 +10,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import RoleSwitcher from "./RoleSwitcher"
 
 interface UserMenuProps {
   user: CurrentUser
-  onSwitchRole: (role: UserRole) => void
   onLogout: () => void
   /** Omitted when the account has no demo data to reset. */
   onResetDemo?: () => void
@@ -22,8 +20,8 @@ interface UserMenuProps {
   onOpenSettings?: () => void
 }
 
-/** Avatar menu: identity, settings, role switcher, reset demo data, sign out. */
-export default function UserMenu({ user, onSwitchRole, onLogout, onResetDemo, storageNote, onOpenSettings }: UserMenuProps) {
+/** Avatar menu: identity, settings, reset demo data, sign out. */
+export default function UserMenu({ user, onLogout, onResetDemo, storageNote, onOpenSettings }: UserMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -58,7 +56,6 @@ export default function UserMenu({ user, onSwitchRole, onLogout, onResetDemo, st
             <Settings /> Settings
           </DropdownMenuItem>
         )}
-        <RoleSwitcher role={user.role} onSwitch={onSwitchRole} />
         {onResetDemo && (
           <DropdownMenuItem onSelect={onResetDemo}>
             <RotateCcw /> Reset demo data

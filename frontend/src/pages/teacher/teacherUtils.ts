@@ -1,11 +1,12 @@
 import type { CourseCategoryName } from "@/components/shared/CourseCover"
-import { isoDay } from "@/lib/utils"
+import { inZone, isoDay } from "@/lib/utils"
 import type { BadgeTone } from "@/components/ui"
 import type { AttendanceStatus, CalendarEventItem, DoubtItem, LiveAttendanceRecord, LiveSessionItem, StudentItem } from "@/types"
 
 /** "Now" in the teacher demo timeline: Thursday 22 Oct 2026, during the live lab (11:30–13:00). */
 // Compatibility names retained for existing views; dates now use the current device clock.
-export const DEMO_NOW = new Date()
+// The clock of the school's time zone, matching the class times shown beside it.
+export const DEMO_NOW = inZone(new Date())
 export const DEMO_DATE = isoDay(DEMO_NOW)
 
 const COURSE_ART: Record<string, CourseCategoryName> = {
@@ -126,6 +127,43 @@ export function relativeTo(iso?: string, time?: string, now = DEMO_NOW): string 
 }
 
 export const average = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0)
+
+/** The rounded mean of the values that exist, or null when none do. */
+export function averageOf(xs: (number | null)[]): number | null {
+  const known = xs.filter((x): x is number => x !== null)
+  return known.length ? Math.round(average(known)) : null
+}
+/** "84%", or a dash when there is nothing to measure yet. */
+export const pct = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${v}%`)
+
+export const LOW_ATTENDANCE = 80
+export const LOW_AVERAGE = 70
+
+/** Why a learner may need help, from their real attendance, scores and missing work. */
+export function riskReasons(s: Pick<StudentItem, "attendance" | "average" | "pendingAssignments">): { label: string; tone: "danger" | "warning" | "info" }[] {
+  const out: { label: string; tone: "danger" | "warning" | "info" }[] = []
+  if (s.attendance !== null && s.attendance < LOW_ATTENDANCE) out.push({ label: `Attendance ${s.attendance}%`, tone: "danger" })
+  if (s.average !== null && s.average < LOW_AVERAGE) out.push({ label: `Average ${s.average}%`, tone: "warning" })
+  if ((s.pendingAssignments ?? 0) >= 2) out.push({ label: `${s.pendingAssignments} assignments not submitted`, tone: "info" })
+  return out
+}
+
+export function learnerStatus(attendance: number | null, avg: number | null): StudentItem["status"] {
+  if ((attendance !== null && attendance < LOW_ATTENDANCE) || (avg !== null && avg < LOW_AVERAGE)) return "Needs Attention"
+  return avg !== null && avg >= 85 ? "Excelling" : "On Track"
+}
+
+/** Live, or still to come. A class nobody started or closed stops counting once its end has passed. */
+export function isAhead(s: Pick<LiveSessionItem, "status" | "endsAt">, now = Date.now()): boolean {
+  if (s.status === "Live Now") return true
+  return (s.status === "Upcoming" || s.status === "Scheduled") && (!s.endsAt || Date.parse(s.endsAt) > now)
+}
+
+/** The class that is live, or the next one ahead. */
+export function nextSession(sessions: LiveSessionItem[], now = Date.now()): LiveSessionItem | undefined {
+  const ahead = sessions.filter((s) => isAhead(s, now)).sort((a, b) => `${a.scheduledDate} ${a.startTime}`.localeCompare(`${b.scheduledDate} ${b.startTime}`))
+  return ahead.find((s) => s.status === "Live Now") ?? ahead[0]
+}
 
 export const STUDENT_STATUS_TONE: Record<StudentItem["status"], BadgeTone> = {
   Excelling: "success",

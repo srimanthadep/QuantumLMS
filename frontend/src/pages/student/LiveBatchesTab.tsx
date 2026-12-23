@@ -2,8 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { CalendarDays, Clock, PlayCircle, Radio, Users, Video } from "lucide-react"
 import { Badge, Button, Card, EmptyState, SkeletonCard } from "@/components/ui"
 import { api } from "@/lib/api"
+import { useJoinClass } from "@/components/live/useJoinClass"
 import type { EnrollmentTarget } from "@/components/student/EnrollmentDialog"
+import { useStudentData } from "./data/StudentDataProvider"
+import { useTimetable } from "./data/hooks"
+import { joinOpenNow } from "./data/classAlerts"
 import type { StudentNavPage } from "./studentTypes"
+import { formatDate, formatWeekdayTime } from "@/lib/utils"
 
 type MyBatch = {
   id: string
@@ -44,13 +49,18 @@ interface LiveBatchesTabProps {
   onCount?: (count: number) => void
 }
 
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Dates to be announced")
+const day = (iso: string | null, timezone: string) => formatDate(iso, timezone) || "Dates to be announced"
+/** A batch often ends at midnight after its last day, so look a minute back. */
+const lastDay = (iso: string | null, timezone: string) => day(iso && new Date(Date.parse(iso) - 60_000).toISOString(), timezone)
 
 /** Live batches are separate from courses: the learner's own cohorts first, then cohorts open for registration. */
 export default function LiveBatchesTab({ query, refreshKey, onJoin, onNavigate, onCount }: LiveBatchesTabProps) {
   const [mine, setMine] = useState<MyBatch[] | null>(null)
   const [open, setOpen] = useState<OpenBatch[]>([])
   const [error, setError] = useState("")
+  const { now } = useStudentData()
+  const timetable = useTimetable()
+  const { join, joining } = useJoinClass()
 
   const load = useCallback(async () => {
     try {
@@ -104,7 +114,9 @@ export default function LiveBatchesTab({ query, refreshKey, onJoin, onNavigate, 
           />
         ) : (
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {myList.map((b) => (
+            {myList.map((b) => {
+              const current = timetable.data?.find((s) => s.batch_id === b.id && joinOpenNow(s, now))
+              return (
               <li key={b.id}>
                 <Card className="flex h-full flex-col gap-3 p-4">
                   <div className="flex items-start justify-between gap-2">
@@ -121,23 +133,31 @@ export default function LiveBatchesTab({ query, refreshKey, onJoin, onNavigate, 
                   <div className="space-y-1.5 text-caption text-muted-foreground">
                     <p className="flex items-center gap-2">
                       <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      {day(b.starts_at)} – {day(b.ends_at)}
+                      {day(b.starts_at, b.timezone)} – {lastDay(b.ends_at, b.timezone)}
                     </p>
                     <p className="flex items-center gap-2">
                       <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      {b.next_session_at ? `Next class ${new Date(b.next_session_at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : b.schedule || "No class scheduled"}
+                      {b.next_session_at ? `Next class ${formatWeekdayTime(b.next_session_at, b.timezone)}` : b.schedule || "No class scheduled"}
                     </p>
                     <p className="flex items-center gap-2">
                       <PlayCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       {b.replay_count} {b.replay_count === 1 ? "replay" : "replays"} · {b.video_count} batch {b.video_count === 1 ? "video" : "videos"}
                     </p>
                   </div>
-                  <Button size="sm" variant="secondary" className="mt-auto" leftIcon={<Video aria-hidden="true" />} onClick={() => onNavigate("Live Classes")}>
-                    Open live classes
-                  </Button>
+                  <div className="mt-auto flex flex-wrap gap-2">
+                    {current && (
+                      <Button size="sm" className="flex-1" leftIcon={<Radio aria-hidden="true" />} loading={joining === current.id} onClick={() => void join(current)}>
+                        Join now
+                      </Button>
+                    )}
+                    <Button size="sm" variant="secondary" className="flex-1" leftIcon={<Video aria-hidden="true" />} onClick={() => onNavigate("Live Classes")}>
+                      Open live classes
+                    </Button>
+                  </div>
                 </Card>
               </li>
-            ))}
+              )
+            })}
           </ul>
         )}
       </section>
@@ -162,7 +182,7 @@ export default function LiveBatchesTab({ query, refreshKey, onJoin, onNavigate, 
                   <div className="space-y-1.5 text-caption text-muted-foreground">
                     <p className="flex items-center gap-2">
                       <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Starts {day(b.starts_at)}
+                      Starts {day(b.starts_at, b.timezone)}
                     </p>
                     <p className="flex items-center gap-2">
                       <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

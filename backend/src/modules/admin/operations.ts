@@ -1,7 +1,7 @@
 import { invalidateUserCache } from "../../auth/users.js"
 import { app_state, audit_events } from "../../db/schema.js"
 import { grantAccess } from "../../learning/entitlements.js"
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
@@ -152,15 +152,19 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
       if(!row)throw notFound("Student not found");await tx.insert(audit_events).values({actor_id:me(req).id,actor_role:me(req).role,action:"student.disabled",target:id,outcome:"History retained"});invalidateUserCache(id);return {ok:true,disabled:id}})
   })
 
-  // 5. Manually enroll student in a course (and optional cohort batch)
+  // 5. Add learners (from the directory, or one new one) to a course, a batch, or both. The one "add learners" form uses this.
   app.post("/students/enrol", async (req) => {
     const b = parse(
       z.object({
         student_id: z.string().uuid().optional(),
+        student_ids: z.array(z.string().uuid()).min(1).max(200).optional(),
         name: z.string().trim().min(2).max(120).optional(),
         email: z.string().trim().email().max(200).optional(),
+        program: z.string().trim().max(150).optional(),
         course_id: z.string().min(1).optional(),
         batch_id: z.string().trim().min(1).optional(),
+        status: z.enum(["Active", "Waitlisted"]).default("Active"),
+        auto_waitlist_when_full: z.boolean().default(true),
       }).refine(v => v.course_id || v.batch_id, "Choose a course or a batch"),
       req.body,
     )
@@ -181,34 +185,35 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
     }
 
     const result = await db.transaction(async (tx) => {
-      let studentId = b.student_id
-      if (studentId) {
-        const [u] = await tx.select({ id: users.id }).from(users).where(eq(users.id, studentId)).limit(1)
-        if (!u) throw notFound("Student not found.")
+      let studentIds = [...new Set(b.student_ids ?? (b.student_id ? [b.student_id] : []))]
+      if (studentIds.length) {
+        const found = await tx.select({ id: users.id }).from(users).where(and(inArray(users.id, studentIds), eq(users.role, "Student")))
+        if (found.length !== studentIds.length) throw notFound("Student not found.")
       } else if (b.name && b.email) {
         const created = await findOrCreateStudentInTx(tx, {
           name: b.name,
           email: b.email,
+          program: b.program,
           batchName: targetBatchName,
         })
-        studentId = created.studentId
+        studentIds = [created.studentId]
       } else {
-        throw badRequest("Provide a student_id UUID or both name and email.")
+        throw badRequest("Choose learners from the directory, or give both a name and an email.")
       }
 
       let admission: Awaited<ReturnType<typeof addStudentsToBatchTx>> | undefined
       if (b.batch_id && targetBatchName) {
         admission = await addStudentsToBatchTx(tx, {
           batchId: b.batch_id,
-          studentIds: [studentId],
-          status: "Active",
-          autoWaitlistWhenFull: true,
+          studentIds,
+          status: b.status,
+          autoWaitlistWhenFull: b.auto_waitlist_when_full,
         })
       }
       if (!c) return { admission }
 
-      await grantAccess(tx, { student: studentId, course: c.id, sourceType: "manual", sourceId: `admin:${c.id}` })
-      const [enrollment] = await tx.select().from(enrollments).where(sql`${enrollments.student_id} = ${studentId}::uuid and ${enrollments.course_id} = ${c.id}`)
+      for (const student of studentIds) await grantAccess(tx, { student, course: c.id, sourceType: "manual", sourceId: `admin:${c.id}` })
+      const [enrollment] = await tx.select().from(enrollments).where(and(eq(enrollments.student_id, studentIds[0]), eq(enrollments.course_id, c.id)))
       return admission ? { admission, enrollment } : { enrollment }
 
     })

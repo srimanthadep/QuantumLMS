@@ -1,5 +1,5 @@
 import { api, type StudentProfile, type Tables } from "@/lib/api"
-import { formatMinutes } from "@/lib/utils"
+import { formatMinutes, inZone } from "@/lib/utils"
 import type { AssessmentAttempt, AssignmentData, CourseItem, LessonItem, ModuleItem, QuizData } from "../studentTypes"
 import { fmtDate, fmtDateTime, relTime, stamp } from "../studentUtils"
 
@@ -105,7 +105,7 @@ function shortTitle(title: string) {
   const head = title.split(":")[0].trim()
   return head.length <= 32 ? head : `${head.slice(0, 30).trimEnd()}…`
 }
-const monthDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "2-digit" })
+const monthDay = (iso: string) => inZone(iso).toLocaleDateString("en-US", { month: "short", day: "2-digit" })
 
 export function toAttempt(a: AttemptRow, uid: string, name?: string): AssessmentAttempt {
   const answers: Record<number, number> = {}

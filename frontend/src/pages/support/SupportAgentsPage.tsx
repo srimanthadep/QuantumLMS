@@ -52,10 +52,10 @@ export default function SupportAgentsPage({ onToast }: SupportAgentsPageProps) {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard title="Agents" value={agents ? String(agents.length) : "—"} subtitle={`${totals.active} active this week`} />
-        <StatCard title="Replies sent" value={String(totals.replies)} subtitle="Tickets and chats, 30 days" />
-        <StatCard title="Tickets resolved" value={String(totals.resolved)} subtitle="30 days" />
-        <StatCard title="First response" value={minutes(totals.firstResponse)} subtitle="Average, 30 days" />
+        <StatCard loading={!agents} title="Agents" value={agents ? String(agents.length) : "—"} subtitle={`${totals.active} active this week`} />
+        <StatCard loading={!agents} title="Replies sent" value={String(totals.replies)} subtitle="Tickets and chats, 30 days" />
+        <StatCard loading={!agents} title="Tickets resolved" value={String(totals.resolved)} subtitle="30 days" />
+        <StatCard loading={!agents} title="First response" value={minutes(totals.firstResponse)} subtitle="Average, 30 days" />
       </div>
 
       <div className="relative max-w-sm">

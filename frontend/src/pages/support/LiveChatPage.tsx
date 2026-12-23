@@ -3,7 +3,7 @@ import { CheckCircle2, Headphones, Search, Send } from "lucide-react"
 import { Avatar, Badge, Button, Card, EmptyState, Input, PageHeader } from "@/components/ui"
 import Student360Sheet from "@/pages/admin/views/shared/Student360Sheet"
 import { useChannel, useWsStatus } from "@/lib/ws"
-import { cn, timeAgo } from "@/lib/utils"
+import { cn, formatTime, timeAgo } from "@/lib/utils"
 import { loadChat, loadChats, resolveChat, sendChatReply, type ChatMessageRow, type ChatSummary } from "./deskApi"
 
 interface LiveChatPageProps {
@@ -18,7 +18,6 @@ const STATUS: Record<ChatSummary["status"], { label: string; tone: "warning" | "
   resolved: { label: "Resolved", tone: "neutral" },
 }
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
 
 /** The support desk's live chat: every learner conversation from the last 30 days, answered in real time. */
 export default function LiveChatPage({ onToast }: LiveChatPageProps) {
@@ -201,7 +200,7 @@ export default function LiveChatPage({ onToast }: LiveChatPageProps) {
                         <div className={cn("max-w-[80%] space-y-1 rounded-lg p-3 text-xs shadow-xs sm:text-sm", agent ? "bg-primary text-primary-foreground" : "border border-border bg-surface-2 text-foreground")}>
                           <div className={cn("flex items-center justify-between gap-3 text-[10px] font-medium", agent ? "text-primary-foreground/80" : "text-muted-foreground")}>
                             <span>{agent ? (m.agent_name ?? "Automatic reply") : current.name}</span>
-                            <span>{clock(m.created_at)}</span>
+                            <span>{formatTime(m.created_at)}</span>
                           </div>
                           <p className="whitespace-pre-wrap leading-relaxed">{m.body}</p>
                         </div>

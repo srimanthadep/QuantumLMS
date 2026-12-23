@@ -1,4 +1,4 @@
-import { isoDay } from "@/lib/utils"
+import { dayInZone, formatDate, inZone, isoDay } from "@/lib/utils"
 import type { BadgeTone } from "@/components/ui/badge"
 import type { AdminBatch, AdminCourse, AdminTeacher } from "@/data/adminStore"
 import { themeFor } from "../courses/courseTheme"
@@ -16,9 +16,18 @@ export const BATCH_STATUS_TONE: Record<AdminBatch["status"], BadgeTone> = {
   Completed: "info",
   Archived: "neutral",
 }
+/** The start day has passed but nobody has started the batch. The stage is moved by hand, so the badge has to say so. */
+const overdue = (batch: Pick<AdminBatch, "status" | "startDate">) =>
+  batch.status === "Upcoming" && Boolean(batch.startDate) && batch.startDate < dayInZone(new Date().toISOString())
+
+/** What the badge says: the batch's stage, unless its dates contradict it. */
+export const batchStatusLabel = (batch: Pick<AdminBatch, "status" | "lifecycle" | "startDate">) =>
+  overdue(batch) ? "Not started" : batch.lifecycle ?? batch.status
+
 export function batchStatusTone(
-  batch: Pick<AdminBatch, "status" | "lifecycle">,
+  batch: Pick<AdminBatch, "status" | "lifecycle" | "startDate">,
 ): BadgeTone {
+  if (overdue(batch)) return "warning"
   const tones: Record<string, BadgeTone> = {
     Draft: "neutral",
     Recruiting: "info",
@@ -249,7 +258,7 @@ export function toBatchPayload(
 /** Where a batch is in its run, for cards and the batch page: "Starts in 5 days", "Week 3 of 12", "Ended 2 Mar 2026". */
 export function batchTimeline(
   batch: Pick<AdminBatch, "startDate" | "endDate" | "status">,
-  now: Date = new Date(),
+  now: Date = inZone(new Date()),
 ): { label: string; pct: number | null; phase: "unscheduled" | "before" | "running" | "after" } {
   const day = 86_400_000
   const parse = (iso: string) => {
@@ -264,6 +273,7 @@ export function batchTimeline(
     const days = Math.round((start.getTime() - today.getTime()) / day)
     return { label: days === 1 ? "Starts tomorrow" : `Starts in ${days} days`, pct: 0, phase: "before" }
   }
+  if (overdue(batch)) return { label: `Was due to start ${formatDate(batch.startDate)}`, pct: 0, phase: "before" }
   if (!end || today <= end) {
     if (!end) return { label: "In progress", pct: null, phase: "running" }
     const total = Math.max(1, end.getTime() - start.getTime())

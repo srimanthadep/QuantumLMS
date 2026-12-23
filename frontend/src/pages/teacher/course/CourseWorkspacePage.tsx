@@ -81,11 +81,11 @@ import GradingSheet from "@/components/teacher/GradingSheet"
 import IconTile from "@/components/teacher/IconTile"
 import ScheduleSessionDialog from "@/components/teacher/ScheduleSessionDialog"
 import StudentDrawer from "@/components/teacher/StudentDrawer"
-import { cn } from "@/lib/utils"
+import { cn, zoneLabel } from "@/lib/utils"
 import { spring, transition } from "@/lib/motion"
 import type { CourseItem, CourseModuleItem, LessonItem, LessonMaterial, ModuleAssignmentItem, StudentItem } from "@/types"
 import { assignmentKey, useTeacherData } from "../teacherStore"
-import { courseArt, dayLabel, DEMO_DATE, DOUBT_PRIORITY_TONE, DOUBT_STATUS_TONE, formatTimeRange, monthDay, SESSION_STATUS_TONE, STUDENT_STATUS_TONE } from "../teacherUtils"
+import { courseArt, dayLabel, DEMO_DATE, DOUBT_PRIORITY_TONE, DOUBT_STATUS_TONE, formatTimeRange, isAhead, monthDay, nextSession, pct, SESSION_STATUS_TONE, STUDENT_STATUS_TONE } from "../teacherUtils"
 
 type Tab = "curriculum" | "assignments" | "learners" | "classes" | "doubts"
 const TABS: Tab[] = ["curriculum", "assignments", "learners", "classes", "doubts"]
@@ -1009,9 +1009,9 @@ export default function CourseWorkspacePage() {
     const a = assignments[assignmentKey(course.id, m.id)]
     return sum + (a?.submissions ?? []).filter((s) => s.status === "Submitted" || s.status === "Late").length
   }, 0)
-  const next = courseSessions.find((s) => s.status === "Live Now") ?? courseSessions.find((s) => s.status === "Upcoming" || s.status === "Scheduled")
-  const upcoming = courseSessions.filter((s) => s.status === "Upcoming" || s.status === "Scheduled" || s.status === "Live Now")
-  const past = courseSessions.filter((s) => s.status === "Completed" || s.status === "Cancelled").reverse()
+  const next = nextSession(courseSessions)
+  const upcoming = courseSessions.filter((s) => isAhead(s))
+  const past = courseSessions.filter((s) => !isAhead(s)).reverse()
 
   const previewModule = preview ? course.modules.find((m) => m.id === preview.moduleId) : undefined
   const previewLesson = previewModule?.lessons.find((l) => l.id === preview?.lessonId)
@@ -1069,7 +1069,7 @@ export default function CourseWorkspacePage() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-foreground">{next.title}</p>
                         <p className="text-caption text-muted-foreground">
-                          {next.status === "Live Now" ? "Live now" : dayLabel(next.scheduledDate)} · {formatTimeRange(next.startTime, next.endTime)}
+                          {next.status === "Live Now" ? "Live now" : dayLabel(next.scheduledDate)} · {formatTimeRange(next.startTime, next.endTime)} {zoneLabel(next.timezone)}
                         </p>
                       </div>
                       {next.status === "Live Now" ? (
@@ -1236,8 +1236,8 @@ export default function CourseWorkspacePage() {
                       </span>
                     ),
                   },
-                  { id: "average", header: "Average", align: "right", sortValue: (s) => s.average, cell: (s) => <span className="tabular-nums">{s.average}%</span> },
-                  { id: "attendance", header: "Attendance", align: "right", hideOnMobile: true, sortValue: (s) => s.attendance, cell: (s) => <span className="tabular-nums">{s.attendance}%</span> },
+                  { id: "average", header: "Average", align: "right", sortValue: (s) => s.average ?? -1, cell: (s) => <span className="tabular-nums">{pct(s.average)}</span> },
+                  { id: "attendance", header: "Attendance", align: "right", hideOnMobile: true, sortValue: (s) => s.attendance ?? -1, cell: (s) => <span className="tabular-nums">{pct(s.attendance)}</span> },
                   {
                     id: "status",
                     header: "Status",
@@ -1281,7 +1281,7 @@ export default function CourseWorkspacePage() {
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-medium text-foreground">{s.title}</p>
                                 <p className="truncate text-caption text-muted-foreground">
-                                  {formatTimeRange(s.startTime, s.endTime)} · {s.platform}
+                                  {formatTimeRange(s.startTime, s.endTime)} {zoneLabel(s.timezone)} · {s.platform}
                                 </p>
                               </div>
                               {s.status === "Live Now" ? (

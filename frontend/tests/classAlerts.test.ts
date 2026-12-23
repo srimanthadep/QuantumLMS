@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { classAlertCopy, classAlerts, parseTime, soonWindowMinutes, type AlertSession } from "../src/pages/student/data/classAlerts"
+import { classAlertCopy, classAlerts, joinOpenNow, parseTime, soonWindowMinutes, type AlertSession } from "../src/pages/student/data/classAlerts"
 
 const START = Date.parse("2030-03-04T10:00:00Z")
 const MIN = 60_000
@@ -73,6 +73,16 @@ test("the toast words say live when the teacher has started, and the start time 
   assert.equal(started.live, false)
 })
 
+test("Join now shows only inside the join window of a class that's still on", () => {
+  const cls = { ...session(), join_after_minutes: 10 }
+  assert.equal(joinOpenNow(cls, START - 16 * MIN), false)
+  assert.equal(joinOpenNow(cls, START - 15 * MIN), true)
+  assert.equal(joinOpenNow(cls, START + 100 * MIN), true)
+  assert.equal(joinOpenNow(cls, START + 101 * MIN), false)
+  assert.equal(joinOpenNow({ ...cls, status: "Ended" }, START), false)
+  assert.equal(joinOpenNow({ ...cls, status: "Cancelled" }, START), false)
+})
+
 test("database-style times are understood", () => {
   assert.equal(parseTime("2030-03-04 10:00:00+00"), START)
   assert.equal(parseTime("2030-03-04 15:30:00+05:30"), START)
@@ -86,8 +96,10 @@ test("database-style times are understood", () => {
 test("the toast only says joining is open once the server lets the learner join", () => {
   const open = classAlertCopy(classAlerts([session()], START - 10 * MIN)[0]!)
   assert.match(open.description, /Joining is open$/)
+  assert.equal(open.canJoin, true)
   const notYet = classAlertCopy(classAlerts([session({ join_before_minutes: 0 })], START - 10 * MIN)[0]!)
   assert.doesNotMatch(notYet.description, /Joining is open/)
+  assert.equal(notYet.canJoin, false)
   const early = classAlertCopy(classAlerts([session({ join_before_minutes: 2 })], START - 4 * MIN)[0]!)
   assert.doesNotMatch(early.description, /Joining is open/)
 })

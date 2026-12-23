@@ -1,4 +1,5 @@
 import type { BadgeTone } from "@/components/ui/badge"
+import { formatDate } from "@/lib/utils"
 
 export type ApprovalState = "Pending" | "Approved" | "Rejected" | "Withdrawn" | "Superseded"
 
@@ -71,7 +72,7 @@ export function timeAgo(iso: string | null | undefined, now = Date.now()) {
   if (h < 24) return `${h} h ago`
   const d = Math.floor(h / 24)
   if (d < 7) return `${d} ${d === 1 ? "day" : "days"} ago`
-  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+  return formatDate(iso)
 }
 
 /** Compact wait length for the "oldest request" stat: "45 min", "5 h", "3 days". */
@@ -85,8 +86,4 @@ export function waitLength(iso: string | null | undefined, now = Date.now()) {
   return `${d} ${d === 1 ? "day" : "days"}`
 }
 
-export const shortDate = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : ""
-
-export const dateTime = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : ""
+export const shortDate = (iso: string | null | undefined) => formatDate(iso, null, { weekday: "short", day: "numeric", month: "short" })

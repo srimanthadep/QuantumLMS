@@ -20,7 +20,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { cn, formatDate, formatTimeRange, inZone } from "@/lib/utils"
 import { ease, spring, transition } from "@/lib/motion"
 import { useSession } from "@/app/session"
 import {
@@ -32,6 +32,7 @@ import {
   CardTitle,
   PageHeader,
   SegmentedControl,
+  Skeleton,
   SkeletonCard,
 } from "@/components/ui"
 import AreaChart, { type AreaSeries } from "@/components/charts/AreaChart"
@@ -39,6 +40,7 @@ import BarChart from "@/components/charts/BarChart"
 import DonutChart from "@/components/charts/DonutChart"
 import Sparkline from "@/components/charts/Sparkline"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
+import { useJoinClass } from "@/components/live/useJoinClass"
 import Reveal from "@/components/motion/Reveal"
 import DateTile from "@/components/student/DateTile"
 import RecentPlacementsCard from "@/components/student/RecentPlacementsCard"
@@ -49,6 +51,7 @@ import { dueLabel } from "./studentUtils"
 import { useStudentData } from "./data/StudentDataProvider"
 import { useActivity, useAttendance, useReminders, useTimetable } from "./data/hooks"
 import { upcomingSlots } from "./data/schedule"
+import { joinOpenNow } from "./data/classAlerts"
 import { bestStudyWindow, studyAnalytics, studyStreak } from "./data/insights"
 
 interface StudentDashboardProps {
@@ -70,7 +73,7 @@ const METRIC_TONE: Record<MetricTone, { tile: string; line: string; text: string
 }
 
 function greeting(): string {
-  const hour = new Date().getHours()
+  const hour = inZone(new Date()).getHours()
   if (hour < 12) return "Good morning"
   if (hour < 17) return "Good afternoon"
   return "Good evening"
@@ -86,7 +89,7 @@ function isLive(slot: TimetableSlot) {
 }
 
 function dateForSlot(slot: TimetableSlot): { month: string; day: string } {
-  const date = slot.nextStart ?? new Date()
+  const date = inZone(slot.nextStart ?? new Date(), slot.timezone)
   return {
     month: date.toLocaleDateString("en-US", { month: "short" }),
     day: String(date.getDate()),
@@ -121,7 +124,8 @@ function MetricTile({
   onClick,
 }: {
   label: string
-  value: string
+  /** Null while it loads: shows a placeholder instead of a zero. */
+  value: string | null
   detail: string
   badgeText?: string
   badgeTone?: "success" | "warning" | "info" | "neutral"
@@ -148,12 +152,12 @@ function MetricTile({
       </div>
 
       <div className="my-1">
-        <p className="truncate text-[30px] max-sm:text-[24px] font-bold leading-none tracking-tight text-foreground">{value}</p>
+        <p className="truncate text-[30px] max-sm:text-[24px] font-bold leading-none tracking-tight text-foreground">{value ?? <Skeleton className="h-[30px] w-20" />}</p>
       </div>
 
       <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/50 max-sm:flex-col max-sm:items-start max-sm:gap-1">
-        <p className={cn("max-w-full truncate text-xs font-medium", style.text)}>{detail}</p>
-        {badgeText && (
+        <p className={cn("max-w-full truncate text-xs font-medium", style.text)}>{value === null ? "Loading…" : detail}</p>
+        {value !== null && badgeText && (
           <Badge
             size="sm"
             tone={badgeTone}
@@ -174,14 +178,14 @@ function MetricTile({
   )
 }
 
-function ChartLabel({ icon: Icon, label, value, detail, tone }: { icon: LucideIcon; label: string; value: string; detail: string; tone: MetricTone }) {
+function ChartLabel({ icon: Icon, label, value, detail, tone }: { icon: LucideIcon; label: string; value: string | null; detail: string; tone: MetricTone }) {
   return (
     <div className="flex items-center gap-3">
       <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-md ring-1 ring-inset", METRIC_TONE[tone].tile)}>
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <p className="text-lg font-semibold tabular-nums text-foreground">{value}</p>
+        <div className="text-lg font-semibold tabular-nums text-foreground">{value ?? <Skeleton className="my-1 h-5 w-12" />}</div>
         <p className="truncate text-caption text-muted-foreground">{label} · {detail}</p>
       </div>
     </div>
@@ -192,7 +196,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
   const { user } = useSession()
   const data = useStudentData()
   const firstName = user.name.split(" ")[0]
-  const today = new Date(data.now).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
+  const today = formatDate(data.now, null, { weekday: "long", day: "numeric", month: "long" })
   const [range, setRange] = useState<TimeRange>("Week")
   const completed = useMemo(() => new Set(doneIds(data.profile.ui_state)), [data.profile.ui_state])
   const reminders = useReminders()
@@ -201,6 +205,10 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
   const activity = useActivity()
   const attendance = attendanceRes.data
   const attendancePct = attendance?.overallPercentage ?? 0
+  // Study numbers stay blank until the records arrive, so they never flash 0. A failed load shows them as they were before.
+  const activityReady = Boolean(activity.data) || Boolean(activity.error)
+  const scoreReady = Boolean(attendance) || Boolean(attendanceRes.error)
+  const { join, joining } = useJoinClass()
   const [activeCourseId, setActiveCourseId] = useState<string>(() => courses.find((course) => course.status === "In Progress")?.id ?? courses[0]?.id ?? "")
 
   const inProgress = useMemo(() => courses.filter((course) => course.status === "In Progress"), [courses])
@@ -266,6 +274,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
   }, [assignments, quizzes, activeCourse, currentLessonId])
 
   const upcoming = useMemo(() => upcomingSlots(timetable.week?.slots ?? [], 3), [timetable.week])
+  const joinable = timetable.data?.find((s) => joinOpenNow(s, data.now))
   const liveSession = upcoming.find(isLive) ?? upcoming[0]
   const completedItems = priorityItems.filter((item) => completed.has(item.id)).length
   const nextPriority = priorityItems.find((p) => !completed.has(p.id))
@@ -333,6 +342,29 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
       />
 
       <Stagger className="flex flex-col gap-5" stagger={0.055}>
+        {joinable && (
+          <StaggerItem>
+            <div className="lg:pl-[164px] xl:pl-[176px]">
+              <section aria-label="Class to join now" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 sm:px-5">
+                <div className="min-w-0">
+                  <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
+                    <Badge tone="live" dot size="sm" className="shrink-0">
+                      {joinable.status === "Live" ? "Live" : "Joining open"}
+                    </Badge>
+                    <span className="truncate">{joinable.title}</span>
+                  </p>
+                  <p className="mt-0.5 truncate text-caption text-muted-foreground">
+                    {joinable.batch_name} · {formatTimeRange(joinable.starts_at, joinable.ends_at, joinable.timezone)}
+                  </p>
+                </div>
+                <Button leftIcon={<Radio aria-hidden="true" />} loading={joining === joinable.id} onClick={() => void join(joinable)}>
+                  Join now
+                </Button>
+              </section>
+            </div>
+          </StaggerItem>
+        )}
+
         {/* The dashboard's one focal surface: the active learning command center on the right, clearing the lanyard on the left. */}
         <StaggerItem>
           <div className="lg:pl-[164px] xl:pl-[176px]">
@@ -431,8 +463,8 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                 {/* Only the stats the tiles below do not already show (hours and tasks live there). */}
                 <div className="grid grid-cols-2 lg:grid-cols-1 self-center overflow-hidden rounded-2xl border border-white/15 bg-white/[0.07] backdrop-blur-md">
                   {[
-                    { label: "Focus score", value: String(focusScore), icon: Target, tint: "text-emerald-300" },
-                    { label: "Day streak", value: String(streak), icon: Flame, tint: "text-amber-300" },
+                    { label: "Focus score", value: scoreReady ? String(focusScore) : null, icon: Target, tint: "text-emerald-300" },
+                    { label: "Day streak", value: activityReady ? String(streak) : null, icon: Flame, tint: "text-amber-300" },
                   ].map(({ label, value, icon: Icon, tint }, i) => (
                     <div
                       key={label}
@@ -442,7 +474,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                         <Icon className={cn("h-3.5 w-3.5 shrink-0", tint)} aria-hidden="true" />
                         <span className="truncate">{label}</span>
                       </div>
-                      <p className="mt-1.5 text-2xl font-bold leading-none tracking-tight tabular-nums text-white">{value}</p>
+                      <div className="mt-1.5 text-2xl font-bold leading-none tracking-tight tabular-nums text-white">{value ?? <Skeleton className="h-6 w-10 bg-white/15" />}</div>
                     </div>
                   ))}
                 </div>
@@ -458,7 +490,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
             <div className="grid grid-cols-2 gap-3 sm:gap-3.5 sm:grid-cols-2 min-w-0" aria-label="Learning signals">
               <MetricTile
                 label="Learning momentum"
-                value={`${chart.total}h`}
+                value={activityReady ? `${chart.total}h` : null}
                 detail={chart.change}
                 badgeText={chart.total >= chart.previous ? "On track" : "Needs attention"}
                 badgeTone={chart.total >= chart.previous ? "success" : "warning"}
@@ -537,9 +569,9 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                     transition={transition.base}
                   >
                     <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <ChartLabel icon={Clock} label="Focused study" value={`${chart.total}h`} detail={range === "Week" ? "last 7 days" : "last 4 weeks"} tone="primary" />
-                      <ChartLabel icon={Target} label="Goal completion" value={`${Math.round((chart.total / chart.target) * 100)}%`} detail={`of ${chart.target}h target`} tone="success" />
-                      <ChartLabel icon={Zap} label="Best session" value={`${chart.best.hours}h`} detail={chart.best.hours ? chart.best.label : "none yet"} tone="info" />
+                      <ChartLabel icon={Clock} label="Focused study" value={activityReady ? `${chart.total}h` : null} detail={range === "Week" ? "last 7 days" : "last 4 weeks"} tone="primary" />
+                      <ChartLabel icon={Target} label="Goal completion" value={activityReady ? `${Math.round((chart.total / chart.target) * 100)}%` : null} detail={`of ${chart.target}h target`} tone="success" />
+                      <ChartLabel icon={Zap} label="Best session" value={activityReady ? `${chart.best.hours}h` : null} detail={chart.best.hours ? chart.best.label : "none yet"} tone="info" />
                     </div>
                     <AreaChart
                       labels={chart.labels}
@@ -560,7 +592,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                     <span className="h-2 w-2 rounded-full bg-[#0EA5E9]" aria-hidden="true" /> Daily goal
                   </span>
                   <span className={cn("ml-auto font-semibold text-xs", chart.total >= chart.previous ? "text-success" : "text-amber-500")}>
-                    {chart.change}
+                    {activityReady ? chart.change : ""}
                   </span>
                 </div>
               </CardContent>
@@ -643,7 +675,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                     <p className="mt-1 text-sm text-muted-foreground">Consistency matters more than one long study session.</p>
                   </div>
                   <Badge tone={streak ? "success" : "neutral"}>
-                    <Flame className="h-3 w-3" aria-hidden="true" /> {streak ? `${streak}-day streak` : "Start a streak today"}
+                    <Flame className="h-3 w-3" aria-hidden="true" /> {!activityReady ? "Loading streak…" : streak ? `${streak}-day streak` : "Start a streak today"}
                   </Badge>
                 </CardHeader>
                 <CardContent>
@@ -680,6 +712,8 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                   {timetable.week && upcoming.length === 0 && <p className="text-sm text-muted-foreground">No classes scheduled.</p>}
                   {upcoming.map((slot, index) => {
                     const live = isLive(slot)
+                    const row = timetable.data?.find((s) => s.id === slot.id)
+                    const canJoin = row && joinOpenNow(row, data.now)
                     const date = dateForSlot(slot)
                     const reminded = reminders.has("slot", slot.id)
                     return (
@@ -703,9 +737,9 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                           </div>
                           <p className="truncate text-caption text-muted-foreground">{slot.time} · {slot.room}</p>
                         </div>
-                        {live ? (
-                          <Button size="sm" leftIcon={<Radio aria-hidden="true" />} onClick={() => onNavigate("Live Class")}>
-                            Join
+                        {canJoin ? (
+                          <Button size="sm" leftIcon={<Radio aria-hidden="true" />} loading={joining === row.id} onClick={() => void join(row)}>
+                            Join now
                           </Button>
                         ) : (
                           <motion.div whileTap={{ scale: 0.92 }} transition={spring.snappy}>

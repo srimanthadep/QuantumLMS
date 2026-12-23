@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react"
 import {
   Eye,
+  RefreshCw,
   Search,
   ShieldAlert,
 } from "lucide-react"
@@ -19,7 +20,7 @@ import {
 } from "@/components/ui"
 import { AuditDetailSheet } from "@/components/AdminModals"
 import type { useSuperAdminStore, SecurityAuditLog } from "@/data/adminStore"
-import { cn } from "@/lib/utils"
+import { cn, formatDateTime } from "@/lib/utils"
 
 interface AuditLogsViewProps {
   store: ReturnType<typeof useSuperAdminStore>
@@ -29,6 +30,7 @@ export default function AuditLogsView({ store }: AuditLogsViewProps) {
   const { auditLogs } = store
   const [search, setSearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState("All")
+  const [refreshing, setRefreshing] = useState(false)
   const [selectedLog, setSelectedLog] = useState<SecurityAuditLog | null>(null)
 
   const filteredLogs = useMemo(() => {
@@ -56,6 +58,20 @@ export default function AuditLogsView({ store }: AuditLogsViewProps) {
         title="Security Audit Trail"
         description="Latest 200 persisted administrative and domain events."
         breadcrumb={[{ label: "Platform Console", href: "/super-admin" }, { label: "Audit Logs" }]}
+        actions={
+          <Button
+            variant="outline"
+            loading={refreshing}
+            leftIcon={<RefreshCw aria-hidden="true" />}
+            onClick={async () => {
+              setRefreshing(true)
+              await store.refresh()
+              setRefreshing(false)
+            }}
+          >
+            Refresh
+          </Button>
+        }
       />
 
       {/* Filter and Search Bar */}
@@ -146,7 +162,7 @@ export default function AuditLogsView({ store }: AuditLogsViewProps) {
                     return (
                       <tr key={log.id} className="hover:bg-surface-2/60 transition-colors">
                         <td className="px-4 py-3 font-mono text-muted-foreground whitespace-nowrap">
-                          {log.timestamp}
+                          {formatDateTime(log.timestamp)}
                         </td>
                         <td className="px-4 py-3">
                           <span className="font-semibold text-foreground text-xs">{log.action}</span>
@@ -164,7 +180,7 @@ export default function AuditLogsView({ store }: AuditLogsViewProps) {
                           {log.target}
                         </td>
                         <td className="px-4 py-3 font-mono text-muted-foreground">
-                          {log.ip}
+                          {log.ip || "Not recorded"}
                         </td>
                         <td className="px-4 py-3">
                           <Badge tone={isSuccess ? "success" : "danger"} dot>

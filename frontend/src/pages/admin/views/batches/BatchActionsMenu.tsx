@@ -47,7 +47,7 @@ export default function BatchActionsMenu({ batch, onOpenWorkspace, onEdit, onDup
           )}
           <DropdownMenuItem onSelect={onEdit}>
             <Settings2 className="h-4 w-4" aria-hidden="true" />
-            Edit settings
+            Edit details
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={onDuplicate}>
             <Copy className="h-4 w-4" aria-hidden="true" />

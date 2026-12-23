@@ -10,6 +10,7 @@ import { audit_events, users } from "./db/schema.js"
 import { AppError, forbidden, fromPgError } from "./errors.js"
 import { authenticate, me } from "./http.js"
 import { fileRoutes } from "./routes/files.js"
+import { trackRequestIp } from "./lib/requestIp.js"
 import { Sentry } from "./sentry.js"
 import { wsRoutes } from "./ws.js"
 
@@ -31,6 +32,7 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
     routerOptions: { maxParamLength: 2048 },
   })
 
+  trackRequestIp(app)
   ctx.telemetry={startedAt:Date.now(),latencies:[],requests:0,errors:0}
 
 
@@ -73,7 +75,7 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
     if (!req.user || ["GET", "HEAD", "OPTIONS"].includes(req.method)) return
     await ctx.db.insert(audit_events).values({ actor_id: req.user.id, actor_role: req.user.role,
       action: `${req.method} ${req.routeOptions.url ?? "unknown"}`, target: req.url.split("?")[0].slice(0, 500),
-      outcome: `HTTP ${reply.statusCode}` }).catch((err) => req.log.error({ err }, "audit event write failed"))
+      outcome: `HTTP ${reply.statusCode}`, ip: req.ip }).catch((err) => req.log.error({ err }, "audit event write failed"))
   })
 
   app.setErrorHandler((err, req, reply) => {

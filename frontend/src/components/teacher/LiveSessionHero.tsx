@@ -1,14 +1,12 @@
 import { motion } from "framer-motion"
-import { CalendarClock, Hand, MessageCircleQuestion, Play, Radio, Users, Video } from "lucide-react"
+import { CalendarClock, Play, Radio, Users, Video } from "lucide-react"
 import { Avatar, Badge, Button } from "@/components/ui"
-import ProgressRing from "@/components/charts/ProgressRing"
-import AnimatedNumber from "@/components/motion/AnimatedNumber"
 import CopyButton from "@/components/student/CopyButton"
-import { cn } from "@/lib/utils"
+import { cn, zoneLabel } from "@/lib/utils"
 import { ease } from "@/lib/motion"
 import type { LiveSessionItem } from "@/types"
 import { useTeacherData } from "@/pages/teacher/teacherStore"
-import { buildRoster, dayLabel, DEMO_DATE, formatTime, formatTimeRange, relativeTo, sessionElapsed } from "@/pages/teacher/teacherUtils"
+import { dayLabel, DEMO_DATE, formatTime, formatTimeRange, relativeTo, sessionElapsed } from "@/pages/teacher/teacherUtils"
 
 interface LiveSessionHeroProps {
   session: LiveSessionItem
@@ -23,20 +21,12 @@ interface LiveSessionHeroProps {
  * Dark in both themes, so its text is white.
  */
 export default function LiveSessionHero({ session, onPrimary, primaryLabel, className }: LiveSessionHeroProps) {
-  const { monitoring, attendance, students, courses } = useTeacherData()
+  const { students, courses } = useTeacherData()
   const live = session.status === "Live Now"
   const course = courses.find((c) => c.id === session.courseId)
   const { elapsed, total, pct } = sessionElapsed(session)
-  const enrolled = session.enrolledCount ?? course?.enrolledStudentsCount ?? 0
-  const roster = buildRoster(
-    attendance.filter((a) => a.sessionId === session.id),
-    students,
-  )
-  // Learners in the room now, counted the same way as the studio roster.
-  const present = roster.length ? roster.filter((r) => r.status === "Present" || r.status === "Late").length : enrolled
-  // Raised hands waiting in the studio queue (the three most active learners in the room).
-  const hands = Math.min(3, roster.filter((r) => r.status === "Present" && r.handRaises > 0).length)
-  const faces = students.filter((s) => s.image).slice(0, 5)
+  const enrolled = course?.enrolledStudentsCount ?? 0
+  const faces = students.filter((s) => s.image && s.courseIds?.includes(session.courseId)).slice(0, 5)
   const today = session.scheduledDate === DEMO_DATE
   const label = primaryLabel ?? (live ? "Enter studio" : today ? "Start class" : "View schedule")
 
@@ -80,7 +70,7 @@ export default function LiveSessionHero({ session, onPrimary, primaryLabel, clas
           </p>
           <h2 className="mt-1 max-w-2xl text-[26px] font-semibold leading-tight tracking-tight text-white sm:text-h2">{session.title}</h2>
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/85">
-            <span>{formatTimeRange(session.startTime, session.endTime)}</span>
+            <span>{formatTimeRange(session.startTime, session.endTime)} {zoneLabel(session.timezone)}</span>
             <span aria-hidden="true" className="h-1 w-1 rounded-full bg-white/40" />
             <span className="inline-flex items-center gap-1.5">
               <Video className="h-3.5 w-3.5" aria-hidden="true" />
@@ -141,30 +131,6 @@ export default function LiveSessionHero({ session, onPrimary, primaryLabel, clas
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <div className="rounded-xl border border-white/10 bg-black/25 p-4 backdrop-blur-sm">
-            {live ? (
-              <div className="flex items-center gap-4">
-                <ProgressRing
-                  value={monitoring.engagementScore}
-                  size={88}
-                  thickness={8}
-                  tone="success"
-                  label="Live engagement"
-                  className="[&_svg>circle:first-child]:stroke-white/15"
-                >
-                  <div className="text-center">
-                    <AnimatedNumber value={monitoring.engagementScore} className="block text-xl font-semibold text-white" />
-                    <span className="text-[10px] uppercase tracking-wider text-white/80">Engaged</span>
-                  </div>
-                </ProgressRing>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-white">Engagement is {monitoring.overallStatus.toLowerCase()}</p>
-                  <p className="mt-0.5 text-caption leading-5 text-white/80">Now: {monitoring.currentSegmentTitle}</p>
-                  <span className="mt-2 inline-flex items-center gap-1 text-caption font-medium text-success">
-                    Participation {monitoring.participationTrend.toLowerCase()}
-                  </span>
-                </div>
-              </div>
-            ) : (
               <div className="flex items-center gap-4">
                 <span className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg border border-white/15 bg-white/10 text-center">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-white/80">{formatTime(session.startTime).split(" ")[1]}</span>
@@ -172,10 +138,9 @@ export default function LiveSessionHero({ session, onPrimary, primaryLabel, clas
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-white">{session.durationMinutes} minute class</p>
-                  <p className="mt-0.5 text-caption leading-5 text-white/80">Learners get a reminder 15 minutes before it starts.</p>
+                  {!live && <p className="mt-0.5 text-caption leading-5 text-white/80">Learners get a reminder 15 minutes before it starts.</p>}
                 </div>
               </div>
-            )}
           </div>
           <div className="rounded-xl border border-white/10 bg-black/25 p-4 backdrop-blur-sm">
             <div className="flex items-center justify-between gap-3">
@@ -183,27 +148,15 @@ export default function LiveSessionHero({ session, onPrimary, primaryLabel, clas
                 {faces.map((s) => (
                   <Avatar key={s.id} src={s.image} name={s.name} size="sm" className="rounded-full ring-2 ring-ink-950 [&_img]:ring-0" />
                 ))}
-                <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[10px] font-semibold text-white ring-2 ring-ink-950">
-                  +{Math.max(0, (live ? present : enrolled) - faces.length)}
-                </span>
+                {enrolled > faces.length && (
+                  <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-[10px] font-semibold text-white ring-2 ring-ink-950">+{enrolled - faces.length}</span>
+                )}
               </div>
-              <span className="text-caption text-white/80">{live ? "in the room" : "enrolled"}</span>
+              <span className="inline-flex items-center gap-1.5 text-caption text-white/80">
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                {enrolled} {enrolled === 1 ? "learner" : "learners"} on this course
+              </span>
             </div>
-            <dl className="mt-4 grid grid-cols-3 gap-2">
-              {[
-                { icon: Users, label: live ? "Present" : "Learners", value: live ? `${present}/${enrolled}` : String(enrolled) },
-                { icon: MessageCircleQuestion, label: "Questions", value: live ? String(monitoring.questionsCount) : "0" },
-                { icon: Hand, label: "Hands up", value: live ? String(hands) : "0" },
-              ].map((stat) => (
-                <div key={stat.label} className="min-w-0 border-r border-white/10 pr-2 last:border-r-0">
-                  <dt className="flex items-center gap-1 truncate text-[10px] font-medium uppercase tracking-wider text-white/75">
-                    <stat.icon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    {stat.label}
-                  </dt>
-                  <dd className="mt-1 truncate text-lg font-semibold tabular-nums text-white">{stat.value}</dd>
-                </div>
-              ))}
-            </dl>
           </div>
         </div>
       </div>

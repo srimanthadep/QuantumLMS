@@ -10,6 +10,7 @@ import { audit_events, batch_registrations, batch_teachers, cohort_batches, cour
 import { badRequest, conflict, notFound } from "../errors.js"
 import { parse, me } from "../http.js"
 import { assertPublishable } from "../media/publication.js"
+import { defaultDeadline } from "./lifecycle.js"
 import { admit, availableSeats, cancelRegistration, lockBatch } from "./admission.js"
 import { transitionBatch } from "./lifecycle.js"
 import { setBatchPrice } from "./batch-offer.js"
@@ -94,7 +95,7 @@ export async function learningAdminRoutes(app: FastifyInstance, ctx: AppContext)
       const end = input.ends_at ? new Date(input.ends_at) : batch.ends_at
       if (start && end && start >= end) throw badRequest("The end must follow the start")
       if (batch.lifecycle === "Running" && (input.starts_at || input.ends_at || input.offer_id || input.price !== undefined)) throw conflict("Running batch dates, price and offer are locked")
-      const deadline = input.registration_deadline ? new Date(input.registration_deadline) : batch.registration_deadline ?? (start ? new Date(start.getTime() - 3 * 86400_000) : null)
+      const deadline = input.registration_deadline ? new Date(input.registration_deadline) : batch.registration_deadline ?? (start ? defaultDeadline(start) : null)
       if (deadline && start && deadline > start && !(input.allow_late_join ?? batch.allow_late_join)) throw badRequest("Registration must close by the start unless late joining is enabled")
       const { teacher_ids, price, starts_at: _s, ends_at: _e, registration_deadline: _d, ...rest } = input
       const offerId = price === undefined ? undefined : await setBatchPrice(tx, batch, price)

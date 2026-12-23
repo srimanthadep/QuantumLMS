@@ -11,7 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatDate, formatDateTime } from "@/lib/utils"
 import { InlineAlert } from "../parts"
 import type { MediaAsset, ProviderNotice, RecordingRow } from "./types"
 
@@ -34,7 +34,7 @@ interface UploadRecordingSheetProps {
   onDone: (recordingId: string | null, message: string) => Promise<void>
 }
 
-const sessionLabel = (s: DatedSession) => `${s.title} · ${new Date(s.starts_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
+const sessionLabel = (s: DatedSession) => `${s.title} · ${formatDate(s.starts_at, s.timezone)}`
 
 /** Upload a class recording (or attach processed media) for one ended class. Same upload and attach calls as before. */
 export default function UploadRecordingSheet({ open, onOpenChange, batchId, initialSessionId, initialKind = "class", sessions, rows, assets, notices, onReloadAssets, onDone }: UploadRecordingSheetProps) {
@@ -204,7 +204,7 @@ export default function UploadRecordingSheet({ open, onOpenChange, batchId, init
                   onChange={(v) => setNoticeId(v === "__manual__" ? "" : v)}
                   options={[
                     { value: "__manual__", label: "None, manual upload" },
-                    ...notices.map((n) => ({ value: n.id, label: `${n.title} · meeting ${n.meeting_id} · ${n.recording_start ? new Date(n.recording_start).toLocaleString() : "time unknown"}` })),
+                    ...notices.map((n) => ({ value: n.id, label: `${n.title} · meeting ${n.meeting_id} · ${n.recording_start ? formatDateTime(n.recording_start) : "time unknown"}` })),
                   ]}
                 />
               </Field>

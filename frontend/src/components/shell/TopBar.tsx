@@ -12,7 +12,6 @@ interface TopBarProps {
   user: CurrentUser
   onOpenNav: () => void
   onOpenPalette: () => void
-  onSwitchRole: (role: UserRole) => void
   onLogout: () => void
   /** Omitted when the account has no demo data to reset. */
   onResetDemo?: () => void
@@ -32,7 +31,6 @@ export default function TopBar({
   user,
   onOpenNav,
   onOpenPalette,
-  onSwitchRole,
   onLogout,
   onResetDemo,
   storageNote,
@@ -75,7 +73,7 @@ export default function TopBar({
         {/* Visible at every width: on phones this is the only way to change theme and accent. */}
         <ThemeAccentPicker />
         <NotificationsMenu source={notifications} />
-        <UserMenu user={user} onSwitchRole={onSwitchRole} onLogout={onLogout} onResetDemo={onResetDemo} storageNote={storageNote} onOpenSettings={onOpenSettings} />
+        <UserMenu user={user} onLogout={onLogout} onResetDemo={onResetDemo} storageNote={storageNote} onOpenSettings={onOpenSettings} />
       </div>
     </header>
   )

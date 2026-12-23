@@ -156,16 +156,6 @@ export function StickySaveBar({ children, message }: { children: ReactNode; mess
   )
 }
 
-/** Converts an ISO timestamp to the value a datetime-local input expects, in the device timezone. */
-export const toLocalInput = (value: string | null | undefined) => {
-  if (!value) return ""
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return ""
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-}
-
-export const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
-
 /** A summary tile in a batch page's top strip. */
 export function Stat({
   icon: Icon,

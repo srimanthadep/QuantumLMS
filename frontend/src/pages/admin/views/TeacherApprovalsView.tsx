@@ -12,14 +12,13 @@ import { PageHeader } from "@/components/ui/page-header"
 import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import { api, toApiError } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatDateTime } from "@/lib/utils"
 import ApprovalReviewSheet from "./approvals/ApprovalReviewSheet"
 import DeclineDialog from "./approvals/DeclineDialog"
 import {
   type ApprovalItem,
   type ApprovalList,
   type ApprovalState,
-  dateTime,
   minutes,
   recordingTitle,
   shortDate,
@@ -169,7 +168,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
 
       <StaggerItem>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <StatCard
+          <StatCard loading={loading}
             icon={Hourglass}
             title="Waiting"
             value={counts.Pending}
@@ -177,8 +176,8 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
             tone="warning"
             onClick={() => setFilter("Pending")}
           />
-          <StatCard icon={Clock3} title="Oldest request" value={oldest ? waitLength(oldest) : "—"} trend={oldest ? `Since ${shortDate(oldest)}` : "Nothing waiting"} tone="primary" />
-          <StatCard
+          <StatCard loading={loading} icon={Clock3} title="Oldest request" value={oldest ? waitLength(oldest) : "—"} trend={oldest ? `Since ${shortDate(oldest)}` : "Nothing waiting"} tone="primary" />
+          <StatCard loading={loading}
             icon={CheckCircle2}
             title="Approved"
             value={counts.Approved}
@@ -187,7 +186,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
             isActive={filter === "Approved"}
             onClick={() => setFilter((f) => (f === "Approved" ? "Pending" : "Approved"))}
           />
-          <StatCard
+          <StatCard loading={loading}
             icon={Timer}
             title="Response time"
             value={typical ? waitLength(typical) : "—"}
@@ -379,7 +378,7 @@ function RequestRow({ item, onOpen }: { item: ApprovalItem; onOpen: () => void }
           <div className="min-w-0">
             <p className="truncate text-caption font-medium text-foreground">{teacherName(item)}</p>
             <p className={cn("truncate text-[11px]", pending ? "text-warning" : "text-muted-foreground")}>
-              <time dateTime={item.created_at} title={dateTime(item.created_at)}>
+              <time dateTime={item.created_at} title={formatDateTime(item.created_at)}>
                 {pending ? `Waiting ${waitLength(item.created_at)}` : `Asked ${timeAgo(item.created_at)}`}
               </time>
             </p>

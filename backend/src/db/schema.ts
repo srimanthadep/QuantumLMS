@@ -1,5 +1,6 @@
 import { pgSchema, foreignKey, unique, check, uuid, text, integer, jsonb, boolean, timestamp, index, time, uniqueIndex, numeric, bigint, date, primaryKey } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
+import { requestIp } from "../lib/requestIp.js"
 
 /**
  * The whole data model: tables, constraints and indexes only. Every rule that needs code lives in the API.
@@ -452,6 +453,7 @@ export const notes = lms.table("notes", {
 
 export const support_tickets = lms.table("support_tickets", {
   id: text().primaryKey().notNull(),
+  /** Whoever raised the ticket: a student or a teacher. */
   student_id: uuid().notNull(),
   category: text().notNull(),
   subject: text().notNull(),
@@ -469,7 +471,7 @@ export const support_tickets = lms.table("support_tickets", {
   index("support_tickets_student_idx").using("btree", table.student_id, table.created_at.desc()),
   foreignKey({
       columns: [table.student_id],
-      foreignColumns: [profiles.id],
+      foreignColumns: [users.id],
       name: "support_tickets_student_id_fkey"
     }).onDelete("cascade"),
   check("support_tickets_category_check", sql`(char_length(category) >= 2) AND (char_length(category) <= 80)`),
@@ -494,7 +496,7 @@ export const ticket_replies = lms.table("ticket_replies", {
   index("ticket_replies_ticket_idx").using("btree", table.ticket_id, table.created_at),
   foreignKey({
       columns: [table.author_id],
-      foreignColumns: [profiles.id],
+      foreignColumns: [users.id],
       name: "ticket_replies_author_id_fkey"
     }).onDelete("set null"),
   foreignKey({
@@ -1261,6 +1263,8 @@ export const audit_events = lms.table("audit_events", {
   action: text().notNull(),
   target: text().notNull(),
   outcome: text().notNull(),
+  /** Client address of the request that caused the event; null for background jobs and events from before it was kept. */
+  ip: text().$defaultFn(() => requestIp() ?? sql`null`),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
 }, (t) => [index("audit_events_time_idx").on(t.created_at)]);
 

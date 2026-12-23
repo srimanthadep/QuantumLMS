@@ -28,8 +28,6 @@ interface SessionValue {
   error: string | null
   /** Signs out of Clerk on this device and clears cached data. */
   logout: () => void
-  /** Roles belong to accounts now: switching means signing in with another account. */
-  switchRole: (role: UserRole) => string
   /** Updates the signed-in user's display fields (portals sync them from their profile). */
   updateUser: (patch: Partial<Omit<CurrentUser, "role">>) => void
   /** Asks the API again (after a role change, for example). */
@@ -107,14 +105,6 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
     void signOut().catch(() => undefined)
   }, [signOut])
 
-  const switchRole = useCallback(
-    (role: UserRole) => {
-      logout()
-      return `/auth?role=${encodeURIComponent(role)}`
-    },
-    [logout],
-  )
-
   const updateUser = useCallback((patch: Partial<Omit<CurrentUser, "role">>) => {
     setUser((s) => ((Object.keys(patch) as (keyof typeof patch)[]).some((k) => patch[k] !== s[k]) ? { ...s, ...patch } : s))
   }, [])
@@ -150,8 +140,8 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
   }, [isAuthenticated, user.id, role])
 
   const value = useMemo<SessionValue>(
-    () => ({ isLoading, isAuthenticated, role, user, error, logout, switchRole, updateUser, refresh, resetDemoData }),
-    [isLoading, isAuthenticated, role, user, error, logout, switchRole, updateUser, refresh, resetDemoData],
+    () => ({ isLoading, isAuthenticated, role, user, error, logout, updateUser, refresh, resetDemoData }),
+    [isLoading, isAuthenticated, role, user, error, logout, updateUser, refresh, resetDemoData],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

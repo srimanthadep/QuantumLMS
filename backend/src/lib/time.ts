@@ -62,10 +62,15 @@ export function addDays(isoDay: string, n: number): string {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-/** "Oct 22, 9:00 AM" in campus time, for messages. */
+/** "IST" for Asia/Kolkata, "GMT+1" for London in summer. */
+export function zoneLabel(at: Date, tz: string): string {
+  return new Intl.DateTimeFormat("en-IN", { timeZone: tz, timeZoneName: "short" }).formatToParts(at).find((x) => x.type === "timeZoneName")?.value ?? tz
+}
+
+/** "Oct 22, 9:00 AM IST", for messages. */
 export function fmtLocal(at: Date, tz: string): string {
   const p = localParts(at, tz)
   const h12 = p.hh % 12 === 0 ? 12 : p.hh % 12
-  return `${MONTHS[p.m - 1]} ${p.d}, ${h12}:${pad(p.mm)} ${p.hh < 12 ? "AM" : "PM"}`
+  return `${MONTHS[p.m - 1]} ${p.d}, ${h12}:${pad(p.mm)} ${p.hh < 12 ? "AM" : "PM"} ${zoneLabel(at, tz)}`
 }
 

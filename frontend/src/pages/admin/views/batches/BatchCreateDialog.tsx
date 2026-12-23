@@ -29,7 +29,7 @@ function lengthLabel(start: string, end: string): string {
 
 /**
  * Only what a batch needs to exist: its name, course, teacher, dates and price. Seats (100), class timings, timezone,
- * format, replays, access length and notes start from defaults and are set in the batch's Settings.
+ * format, replays, access length and notes start from defaults and are set in the batch's Details.
  */
 export default function BatchCreateDialog({ open, onOpenChange, courses, instructors = [], onSubmit }: BatchCreateDialogProps) {
   const teachers = useMemo(() => Array.from(new Set(instructors.map((n) => n.trim()).filter(Boolean))), [instructors])
@@ -72,7 +72,7 @@ export default function BatchCreateDialog({ open, onOpenChange, courses, instruc
       <DialogContent className="max-w-lg gap-0 p-0">
         <DialogHeader className="px-6 pb-2 pt-6">
           <DialogTitle>New batch</DialogTitle>
-          <DialogDescription>Saved as a draft. Seats, class timings and the rest live in its Settings.</DialogDescription>
+          <DialogDescription>Saved as a draft. Seats, class timings and the rest live in its Details.</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={submit}>

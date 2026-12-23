@@ -13,7 +13,7 @@ import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import { api } from "@/lib/api"
 import { useResource } from "@/lib/resource"
-import { formatDateTime } from "@/lib/utils"
+import { formatDate, formatTime } from "@/lib/utils"
 import BatchCard from "@/pages/admin/views/batches/BatchCard"
 import { teacherBatchTheme, toAdminBatch, type TeacherBatchRow } from "./batches/teacherBatch"
 
@@ -43,7 +43,7 @@ export default function BatchesPage() {
   const learners = rows.reduce((n, b) => n + b.learners, 0)
   const upcomingClasses = rows.reduce((n, b) => n + b.sessions_upcoming, 0)
   const next = rows
-    .map((b) => b.next_session && { ...b.next_session, batch: b.name })
+    .map((b) => b.next_session && { ...b.next_session, batch: b.name, timezone: b.timezone })
     .filter((s): s is NonNullable<typeof s> => Boolean(s))
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0]
 
@@ -55,14 +55,15 @@ export default function BatchesPage() {
 
       <StaggerItem>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <StatCard icon={Layers} title="Running now" value={running.length} trend={`${rows.length} assigned in total`} tone="primary" isActive={filter === "running"} onClick={() => setFilter((f) => (f === "running" ? "all" : "running"))} />
-          <StatCard icon={Users} title="Learners" value={learners.toLocaleString("en-IN")} trend="Across your batches" tone="info" />
-          <StatCard icon={CalendarClock} title="Upcoming classes" value={upcomingClasses} trend="Scheduled across batches" tone="success" />
+          <StatCard loading={res.loading} icon={Layers} title="Running now" value={running.length} trend={`${rows.length} assigned in total`} tone="primary" isActive={filter === "running"} onClick={() => setFilter((f) => (f === "running" ? "all" : "running"))} />
+          <StatCard loading={res.loading} icon={Users} title="Learners" value={learners.toLocaleString("en-IN")} trend="Across your batches" tone="info" />
+          <StatCard loading={res.loading} icon={CalendarClock} title="Upcoming classes" value={upcomingClasses} trend="Scheduled across batches" tone="success" />
           <StatCard
+            loading={res.loading}
             icon={Radio}
             title={next?.status === "Live" ? "Live now" : "Next class"}
-            value={next ? new Date(next.starts_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "—"}
-            trend={next ? `${next.batch} · ${formatDateTime(next.starts_at).split(",")[0]}` : "Nothing scheduled"}
+            value={next ? formatTime(next.starts_at, next.timezone) : "—"}
+            trend={next ? `${next.batch} · ${formatDate(next.starts_at, next.timezone)}` : "Nothing scheduled"}
             tone="warning"
           />
         </div>

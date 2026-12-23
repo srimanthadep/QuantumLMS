@@ -87,7 +87,7 @@ export async function superAdminModule(app: FastifyInstance, ctx: AppContext) {
         const logs = rows.map(({ event, name, email }) => ({
           id: event.id, timestamp: event.created_at.toISOString(), actorName: name ?? (event.actor_id?"Deleted account":"System"),
           actorRole: event.actor_role, actorEmail: email ?? "", action: event.action, category: actionCategory(event.action),
-          target: event.target, ip: "", status: /^HTTP [45]/.test(event.outcome)?"Refused":"Success", details: event.outcome,
+          target: event.target, ip: event.ip ?? "", status: /^HTTP [45]/.test(event.outcome)?"Refused":"Success", details: event.outcome,
         }))
         return { logs }
       })

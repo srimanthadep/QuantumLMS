@@ -34,7 +34,7 @@ export function isoDay(d: Date = new Date()): string {
 }
 
 /** The calendar day (YYYY-MM-DD) an instant falls on in an IANA timezone (the device's when left out), not in UTC. */
-export function dayInZone(iso: string | null | undefined, timeZone?: string): string {
+export function dayInZone(iso: string | null | undefined, timeZone = CAMPUS_TZ): string {
   if (!iso) return ""
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return ""
@@ -69,11 +69,82 @@ export function formatDuration(ms: number): string {
   return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : `${s}s`
 }
 
-/** "26 Nov 2026, 3:02 PM" in the viewer's own time zone. */
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return ""
-  const at = new Date(iso)
-  return Number.isNaN(at.getTime()) ? "" : at.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).replace(/\b(am|pm)\b/, (x) => x.toUpperCase())
+/**
+ * The school's time zone. Times are shown in the zone of the class or batch they belong to, or in this one, never in the
+ * viewer's device zone, so the same class reads the same on every screen. Every clock time carries its zone ("IST").
+ */
+export const CAMPUS_TZ = "Asia/Kolkata"
+
+type Instant = string | number | Date | null | undefined
+
+/** Also reads database-style times ("2026-11-25 11:31:00+00"), which Safari won't parse as they are. */
+function toInstant(at: Instant): Date | null {
+  if (at === null || at === undefined || at === "") return null
+  let d = new Date(at)
+  if (Number.isNaN(d.getTime()) && typeof at === "string") d = new Date(at.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00"))
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+function inFormat(at: Instant, timeZone: string | null | undefined, options: Intl.DateTimeFormatOptions): string {
+  const d = toInstant(at)
+  if (!d) return ""
+  const format = (zone: string) => d.toLocaleString("en-IN", { ...options, timeZone: zone }).replace(/\b(am|pm)\b/, (x) => x.toUpperCase())
+  try {
+    return format(timeZone || CAMPUS_TZ)
+  } catch {
+    return format(CAMPUS_TZ) // an unknown zone name
+  }
+}
+
+const CLOCK: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit", hour12: true }
+
+/** "26 Nov 2026", or the parts asked for. */
+export const formatDate = (at: Instant, timeZone?: string | null, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) => inFormat(at, timeZone, options)
+
+/** "3:02 PM IST". */
+export const formatTime = (at: Instant, timeZone?: string | null) => inFormat(at, timeZone, { ...CLOCK, timeZoneName: "short" })
+
+/** "3:02 PM – 4:30 PM IST". */
+export const formatTimeRange = (from: Instant, to: Instant, timeZone?: string | null) => `${inFormat(from, timeZone, CLOCK)} – ${formatTime(to, timeZone)}`
+
+/** "26 Nov 2026, 3:02 PM IST". */
+export const formatDateTime = (at: Instant, timeZone?: string | null) => (toInstant(at) ? `${formatDate(at, timeZone)}, ${formatTime(at, timeZone)}` : "")
+
+/** "Thu, 26 Nov, 3:02 PM IST". */
+export const formatWeekdayTime = (at: Instant, timeZone?: string | null) => (toInstant(at) ? `${formatDate(at, timeZone, { weekday: "short", day: "numeric", month: "short" })}, ${formatTime(at, timeZone)}` : "")
+
+/** "IST" for a zone name. */
+export function zoneLabel(timeZone?: string | null): string {
+  return formatTime(Date.now(), timeZone).replace(/^.*?[AP]M\s*/, "")
+}
+
+/** A Date whose local fields (getHours, getDate …) read as the clock in the zone. For placing things on a calendar, not for comparing instants. */
+export function inZone(at: string | number | Date, timeZone?: string | null): Date {
+  return new Date(toZoneInput(at, timeZone))
+}
+
+/** The value a date-time field takes ("2026-11-26T15:02") for an instant, as the clock reads in the zone. */
+export function toZoneInput(at: Instant, timeZone?: string | null): string {
+  const d = toInstant(at)
+  if (!d) return ""
+  const parts = (zone: string) =>
+    Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]))
+  let p: Record<string, string>
+  try {
+    p = parts(timeZone || CAMPUS_TZ)
+  } catch {
+    p = parts(CAMPUS_TZ)
+  }
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
+}
+
+/** The instant (ISO) a date-time field's value means in the zone. */
+export function fromZoneInput(local: string, timeZone?: string | null): string {
+  const wall = Date.parse(`${local}Z`)
+  const offset = (at: number) => Date.parse(`${toZoneInput(at, timeZone)}Z`) - Math.floor(at / 60_000) * 60_000
+  // Twice, because the offset can differ between the first guess and the real instant around a clock change.
+  const guess = wall - offset(wall)
+  return new Date(wall - offset(guess)).toISOString()
 }
 
 /** A lesson's length from its minutes: "45 min", "1 hr 20 min", or "" before it has one. */

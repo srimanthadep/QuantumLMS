@@ -1,4 +1,5 @@
 import type { CourseCategoryName } from "@/components/shared/CourseCover"
+import { formatTime, inZone } from "@/lib/utils"
 
 /** Maps the course `category` labels used in seed data onto CourseCover art categories. */
 const COVER_CATEGORY: Record<string, CourseCategoryName> = {
@@ -70,13 +71,8 @@ export function splitDate(date: string): { month: string; day: string } {
   return m ? { month: m[1], day: m[2] } : { month: "", day: date }
 }
 
-/** Timestamp in the style used across the portal: "Oct 21, 2026 · 18:05". */
-export function stamp(d: Date | string = new Date()): string {
-  const x = typeof d === "string" ? new Date(d) : d
-  const date = x.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })
-  const time = x.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
-  return `${date} · ${time}`
-}
+/** Timestamp in the style used across the portal: "Oct 21, 2026 · 6:05 PM IST". */
+export const stamp = (d: Date | string = new Date()) => `${fmtDate(d)} · ${formatTime(d)}`
 
 
 /** Local midnight of the day. */
@@ -94,15 +90,12 @@ export function fromIsoDay(s: string): Date {
 
 /** "Oct 22, 2026". */
 export function fmtDate(iso: string | Date): string {
-  const d = typeof iso === "string" ? (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? fromIsoDay(iso) : new Date(iso)) : iso
+  const d = typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? fromIsoDay(iso) : inZone(iso)
   return d.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })
 }
 
-/** "Oct 22, 2026, 09:00 AM". */
-export function fmtDateTime(iso: string | Date): string {
-  const d = typeof iso === "string" ? new Date(iso) : iso
-  return `${fmtDate(d)}, ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}`
-}
+/** "Oct 22, 2026, 9:00 AM IST". */
+export const fmtDateTime = (iso: string | Date) => `${fmtDate(iso)}, ${formatTime(iso)}`
 
 /** "Just now", "12 min ago", "3 hours ago", "Yesterday", "4 days ago", then the date. */
 export function relTime(iso: string | Date, now = Date.now()): string {

@@ -41,10 +41,20 @@ import {
 } from "@/services/ticketService"
 import Student360Sheet from "@/pages/admin/views/shared/Student360Sheet"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatDate, formatDateTime } from "@/lib/utils"
 
 interface TicketDetailPageProps {
   onToast?: (msg: string) => void
+}
+
+interface TicketBatch {
+  id: string
+  name: string
+  course: string | null
+}
+interface TicketBatches {
+  current: TicketBatch[]
+  targets: TicketBatch[]
 }
 
 const CANNED_MACROS = [
@@ -84,7 +94,9 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
   const [isExtensionOpen, setIsExtensionOpen] = useState(false)
 
   // Modals form state
-  const [targetBatch, setTargetBatch] = useState("Cohort 8 (Evening)")
+  const [batches, setBatches] = useState<TicketBatches | null>(null)
+  const [targetBatch, setTargetBatch] = useState("")
+  const [isAsking, setIsAsking] = useState(false)
   const [extensionDays, setExtensionDays] = useState("3")
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -184,29 +196,33 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
     }
   }
 
-  const handleConfirmBatchMove = async () => {
+  const openBatchMove = async () => {
     if (!ticket) return
-    setIsBatchMoveOpen(false)
-    const reply = `[Academic Action]: Batch transfer proposal to ${targetBatch} has been approved by Support.`
+    setTargetBatch("")
+    setBatches(null)
+    setIsBatchMoveOpen(true)
     try {
-      await addTicketReply(ticket.id, reply)
-      onToast?.(`Transfer to ${targetBatch} noted on the ticket. Move the student in Batches.`)
-      await fetchTicket()
-    } catch (err: any) {
-      onToast?.(err.message || "Failed to process transfer.")
+      setBatches(await api.get<TicketBatches>(`/support/tickets/${encodeURIComponent(ticket.id)}/batches`, { bypassCache: true, fallback: "The batches couldn't be loaded." }))
+    } catch (err) {
+      setIsBatchMoveOpen(false)
+      onToast?.(err instanceof Error ? err.message : "The batches couldn't be loaded.")
     }
   }
 
-  const handleConfirmExtension = async () => {
+  // Only administrators change batches and due dates; this notifies them and tells the learner it's with them.
+  const askAdmins = async (body: { kind: "transfer"; target_batch_id: string } | { kind: "extension"; days: number }) => {
     if (!ticket) return
-    setIsExtensionOpen(false)
-    const reply = `[Academic Action]: Granted a ${extensionDays}-day extension for upcoming assessment submission.`
+    setIsAsking(true)
     try {
-      await addTicketReply(ticket.id, reply)
-      onToast?.(`${extensionDays}-day extension noted on the ticket. Change the due date in the course.`)
+      await api.post(`/support/tickets/${encodeURIComponent(ticket.id)}/academic-request`, body, "The request couldn't be sent.")
+      setIsBatchMoveOpen(false)
+      setIsExtensionOpen(false)
+      onToast?.("Request sent to the administrators")
       await fetchTicket()
-    } catch (err: any) {
-      onToast?.(err.message || "Failed to grant extension.")
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : "The request couldn't be sent.")
+    } finally {
+      setIsAsking(false)
     }
   }
 
@@ -356,7 +372,7 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
                   <div className="flex items-center justify-between gap-3 text-caption">
                     <span className="font-semibold text-foreground">{ticket.studentName}</span>
                     <span className="text-muted-foreground text-[10px] tabular-nums">
-                      {new Date(ticket.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      {formatDateTime(ticket.created_at)}
                     </span>
                   </div>
                   <p className="font-medium text-foreground">{ticket.subject}</p>
@@ -513,10 +529,10 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
                   variant="outline"
                   size="sm"
                   className="w-full justify-start text-xs"
-                  onClick={() => setIsBatchMoveOpen(true)}
+                  onClick={() => void openBatchMove()}
                 >
                   <ArrowRightLeft className="mr-2 h-3.5 w-3.5 text-primary-text" />
-                  Propose Batch Transfer
+                  Request a batch transfer
                 </Button>
 
                 <Button
@@ -526,7 +542,7 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
                   onClick={() => setIsExtensionOpen(true)}
                 >
                   <Clock className="mr-2 h-3.5 w-3.5 text-warning" />
-                  Grant Milestone Extension
+                  Request an extension
                 </Button>
               </div>
             </CardContent>
@@ -581,7 +597,7 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
               <div className="flex items-center justify-between py-1 border-b border-border">
                 <span className="text-muted-foreground">Created</span>
                 <span className="text-foreground">
-                  {new Date(ticket.created_at).toLocaleDateString()}
+                  {formatDate(ticket.created_at)}
                 </span>
               </div>
               <div className="flex items-center justify-between py-1">
@@ -597,22 +613,25 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
       <Dialog open={isBatchMoveOpen} onOpenChange={setIsBatchMoveOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Propose Cohort Transfer</DialogTitle>
+            <DialogTitle>Request a batch transfer</DialogTitle>
             <DialogDescription>
-              Transfer {ticket.studentName} to another cohort. Replay progress and quiz scores remain intact.
+              An administrator moves {ticket.studentName}. They get a notification, and the learner sees on this ticket that you've asked.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-2">
-            <Field label="Target Cohort">
-              <Select value={targetBatch} onValueChange={setTargetBatch}>
+            <p className="text-sm text-muted-foreground">Now in: {batches ? batches.current.map((b) => b.name).join(", ") || "no batch" : "loading…"}</p>
+            <Field label="Move to">
+              <Select value={targetBatch} onValueChange={setTargetBatch} disabled={!batches?.targets.length}>
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder={batches && !batches.targets.length ? "No other open batches" : "Choose a batch"} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Cohort 8 (Evening)">Cohort 8 (Evening - Mon/Wed/Fri)</SelectItem>
-                  <SelectItem value="Cohort 7 (Weekend)">Cohort 7 (Weekend - Sat/Sun)</SelectItem>
-                  <SelectItem value="Agentic Bootcamp">Agentic Systems Bootcamp 2026</SelectItem>
+                  {batches?.targets.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.course ? `${b.name} · ${b.course}` : b.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </Field>
@@ -622,8 +641,8 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
             <Button variant="outline" onClick={() => setIsBatchMoveOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleConfirmBatchMove}>
-              Confirm Transfer
+            <Button loading={isAsking} disabled={!targetBatch} onClick={() => void askAdmins({ kind: "transfer", target_batch_id: targetBatch })}>
+              Send request
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -633,9 +652,9 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
       <Dialog open={isExtensionOpen} onOpenChange={setIsExtensionOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Grant Assignment Extension</DialogTitle>
+            <DialogTitle>Request an assignment extension</DialogTitle>
             <DialogDescription>
-              Add a grace period to {ticket.studentName}&apos;s current pending assignment deadline.
+              An administrator changes the due date for {ticket.studentName}. They get a notification, and the learner sees on this ticket that you've asked.
             </DialogDescription>
           </DialogHeader>
 
@@ -659,8 +678,8 @@ export default function TicketDetailPage({ onToast }: TicketDetailPageProps) {
             <Button variant="outline" onClick={() => setIsExtensionOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleConfirmExtension}>
-              Grant Extension
+            <Button loading={isAsking} onClick={() => void askAdmins({ kind: "extension", days: Number(extensionDays) })}>
+              Send request
             </Button>
           </DialogFooter>
         </DialogContent>

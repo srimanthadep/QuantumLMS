@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
+import { sql } from "drizzle-orm"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
 
 let h: TestHarness
@@ -130,6 +131,28 @@ describe("support tickets workflow", () => {
     const replies = res.body.replies
     const resolutionReply = replies.find((r: { content: string }) => r.content.includes("[Resolution Note]"))
     assert.ok(resolutionReply, "Resolution note reply was created")
+  })
+
+  test("a transfer request tells the administrators and the learner, and moves nobody", async () => {
+    const admin = await h.user({ name: "Request Admin", groups: ["admins"] })
+    const batch = await admin.call("POST", "/api/admin/batches", { name: "Evening request batch", start_date: "2031-05-10", end_date: "2031-06-10", timezone: "Asia/Kolkata" })
+    const target = batch.body.batch.id as string
+    const url = `/api/support/tickets/${createdTicketId}`
+
+    const options = await support.call("GET", `${url}/batches`)
+    assert.ok(options.body.targets.some((b: { id: string }) => b.id === target))
+    assert.equal((await student.call("POST", `${url}/academic-request`, { kind: "transfer", target_batch_id: target })).status, 403)
+    assert.equal((await support.call("POST", `${url}/academic-request`, { kind: "transfer", target_batch_id: "nope" })).status, 404)
+
+    const asked = await support.call("POST", `${url}/academic-request`, { kind: "transfer", target_batch_id: target })
+    assert.equal(asked.status, 200, JSON.stringify(asked.body))
+    assert.match(asked.body.content, /asked the academic team for a move to Evening request batch/)
+    const sent = await h.ctx.db.execute(sql`select o.message from lms.notification_outbox o join lms.users u on u.id = o.recipient_id where o.title = 'Batch transfer requested' and u.full_name = 'Request Admin'`)
+    assert.equal(sent.rows.length, 1)
+    assert.equal((await admin.call("GET", `/api/admin/batches/${target}/students`)).body.students.length, 0)
+
+    assert.equal((await support.call("POST", `${url}/academic-request`, { kind: "extension", days: 3 })).status, 200)
+    assert.equal((await support.call("POST", `${url}/academic-request`, { kind: "extension", days: 90 })).status, 400)
   })
 })
 

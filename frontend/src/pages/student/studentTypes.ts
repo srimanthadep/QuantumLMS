@@ -77,6 +77,8 @@ export interface TimetableSlot {
   endsMin?: number
   /** Start of the next (or current, when live) occurrence. */
   nextStart?: Date
+  nextEnd?: Date
+  timezone?: string
   courseId?: string | null
   time: string
   courseCode: string

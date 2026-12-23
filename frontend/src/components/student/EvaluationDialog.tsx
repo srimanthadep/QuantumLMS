@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { CheckCircle2, Clock, MessageSquareQuote, RotateCcw, Scale, Search } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { cn, formatDate } from "@/lib/utils"
 import { ease, transition } from "@/lib/motion"
 import { Badge, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, EmptyState, Field, Textarea } from "@/components/ui"
 import { SkeletonCard } from "@/components/ui/skeleton"
@@ -17,7 +17,7 @@ interface EvaluationDialogProps {
   onToast: (msg: string) => void
 }
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+const shortDate = (iso: string) => formatDate(iso, null, { day: "numeric", month: "short" })
 
 /** A graded assignment: score, rubric breakdown with the evaluator's comments, feedback and re-evaluation. */
 export default function EvaluationDialog({ assignment, onClose, onRequest, onToast }: EvaluationDialogProps) {

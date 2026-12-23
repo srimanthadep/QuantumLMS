@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatDate } from "@/lib/utils"
 import { EmptyBlock, InlineAlert, MiniStat, TabHeader } from "../parts"
 import RecordingReviewSheet from "./RecordingReviewSheet"
 import UploadRecordingSheet from "./UploadRecordingSheet"
@@ -225,7 +225,7 @@ export default function BatchRecordingsPanel({ batchId, focusSessionId, onFocusH
                   <div className="flex flex-1 flex-col gap-2 p-4">
                     <p className="line-clamp-2 text-sm font-semibold text-foreground">{r.title}</p>
                     <p className="text-caption text-muted-foreground">
-                      {session ? new Date(session.starts_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : r.session_id ? r.batch_name : "Batch video"} · v{r.version}
+                      {session ? formatDate(session.starts_at, session.timezone, { weekday: "short", day: "numeric", month: "short" }) : r.session_id ? r.batch_name : "Batch video"} · v{r.version}
                     </p>
                     {r.processing_error && (
                       <p className="flex items-start gap-1.5 text-caption text-danger">
@@ -239,7 +239,7 @@ export default function BatchRecordingsPanel({ batchId, focusSessionId, onFocusH
                       </Badge>
                       <span className="flex items-center gap-1 text-muted-foreground">
                         <Clock3 className="h-3 w-3" aria-hidden="true" />
-                        Until {new Date(r.expires_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                        Until {formatDate(r.expires_at)}
                       </span>
                     </div>
                   </div>

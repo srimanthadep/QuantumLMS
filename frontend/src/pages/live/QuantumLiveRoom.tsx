@@ -9,6 +9,7 @@ import { ROLE_HOME, useSession } from "@/app/session"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { uploadClassRecording } from "./recorder"
+import { formatTimeRange } from "@/lib/utils"
 
 const Classroom = lazy(() => import("./Classroom"))
 
@@ -17,7 +18,7 @@ export interface RoomPass {
   token: string
   room: string
   role: "host" | "learner"
-  session: { id: string; title: string; status: string; starts_at: string; ends_at: string; batch_name: string }
+  session: { id: string; title: string; status: string; starts_at: string; ends_at: string; timezone: string; batch_name: string }
 }
 
 type Stage = { kind: "loading" } | { kind: "error"; message: string } | { kind: "lobby"; pass: RoomPass } | { kind: "live"; pass: RoomPass; choices: LocalUserChoices } | { kind: "left"; pass: RoomPass; reason: string }
@@ -187,8 +188,7 @@ export default function QuantumLiveRoom() {
             <p className="mt-3 text-[15px] font-medium text-white/85">{stage.pass.session.title}</p>
             <p className="mt-1 text-sm text-white/55">
               {stage.pass.session.batch_name} ·{" "}
-              {new Date(stage.pass.session.starts_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} –{" "}
-              {new Date(stage.pass.session.ends_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+              {formatTimeRange(stage.pass.session.starts_at, stage.pass.session.ends_at, stage.pass.session.timezone)}
             </p>
             <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-white/55 lg:mx-0">
               {stage.pass.role === "host"

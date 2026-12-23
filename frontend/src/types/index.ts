@@ -89,19 +89,15 @@ export interface StudentItem {
   image?: string
   email?: string
   completion: number
-  average: number
-  attendance: number
+  /** Released scores and quiz results; null until something is graded. */
+  average: number | null
+  /** Share of ended classes joined; null until a class has ended. */
+  attendance: number | null
   status: "Excelling" | "On Track" | "Needs Attention"
   tone: "lime" | "pink" | "yellow" | "purple"
-  subjects: {
-    english: number
-    math: number
-    science: number
-    art: number
-  }
   tags: string[]
-  parentName?: string
-  parentEmail?: string
+  /** The teacher's courses this learner is enrolled in. */
+  courseIds?: string[]
   assignedClass?: string
   assignedCourse?: string
   batch?: string
@@ -326,6 +322,9 @@ export interface LiveSessionItem {
   scheduledDate: string // "YYYY-MM-DD"
   startTime: string // "HH:MM"
   endTime: string // "HH:MM"
+  timezone?: string
+  /** The end as an instant, to tell a class still ahead from one that was never closed. */
+  endsAt?: string
   durationMinutes: number
   status: "Live Now" | "Upcoming" | "Completed" | "Cancelled" | "Scheduled"
   platform: "Zoom" | "Google Meet" | "QuantumLive"

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useNavigate } from "react-router-dom"
 import type { UserRole } from "@/types"
 import { useSession } from "@/app/session"
-import useRoleSwitch from "@/app/useRoleSwitch"
 import { useToast } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -90,7 +89,6 @@ export default function AppShell({
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
-  const switchRole = useRoleSwitch()
   const logout = useCallback(() => {
     session.logout()
     navigate("/auth")
@@ -143,7 +141,6 @@ export default function AppShell({
             user={session.user}
             onOpenNav={() => setMobileOpen(true)}
             onOpenPalette={() => setPaletteOpen(true)}
-            onSwitchRole={switchRole}
             onLogout={logout}
             onResetDemo={canReset ? resetDemo : undefined}
             storageNote={storageNote}
@@ -171,10 +168,8 @@ export default function AppShell({
         <CommandPalette
           open={paletteOpen}
           onOpenChange={setPaletteOpen}
-          role={role}
           items={items}
           onNavigate={onNavigate}
-          onSwitchRole={switchRole}
           onLogout={logout}
           onOpenAi={openAi}
         />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Award, ChevronRight, Download, RefreshCw, Search, SearchX, TrendingUp, UserPlus, Users, type LucideIcon } from "lucide-react"
-import { ManualEnrolModal } from "@/components/AdminModals"
+import AddLearnersSheet from "@/components/admin/AddLearnersSheet"
 import { Avatar } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -145,12 +145,6 @@ export default function CourseLearnersPanel({ courseId, courseTitle, store, onTo
     URL.revokeObjectURL(url)
   }
 
-  const enrol = async (data: { name: string; email: string; courseId: string; batchId: string }) => {
-    await store.enrolStudent(data)
-    await load()
-    onToast(`${data.name} enrolled`)
-  }
-
   return (
     <div className="space-y-5">
       <PanelHeader
@@ -162,7 +156,7 @@ export default function CourseLearnersPanel({ courseId, courseTitle, store, onTo
           Export CSV
         </Button>
         <Button size="sm" leftIcon={<UserPlus />} onClick={() => setEnrolOpen(true)}>
-          Enrol learner
+          Add learners
         </Button>
       </PanelHeader>
 
@@ -186,7 +180,7 @@ export default function CourseLearnersPanel({ courseId, courseTitle, store, onTo
       {learners && learners.length === 0 && (
         <WorkspaceEmpty icon={Users} title="No learners yet" description="Learners appear here as soon as they enrol, buy this course or are added by your team.">
           <Button size="sm" leftIcon={<UserPlus />} onClick={() => setEnrolOpen(true)}>
-            Enrol a learner
+            Add learners
           </Button>
         </WorkspaceEmpty>
       )}
@@ -318,7 +312,7 @@ export default function CourseLearnersPanel({ courseId, courseTitle, store, onTo
         onClose={() => setOpenId(null)}
       />
 
-      <ManualEnrolModal isOpen={enrolOpen} onClose={() => setEnrolOpen(false)} onEnrol={enrol} courses={store.courses} batches={store.batches} initialCourseId={courseId} />
+      <AddLearnersSheet open={enrolOpen} onOpenChange={setEnrolOpen} store={store} courseId={courseId} onAdded={load} onToast={onToast} />
     </div>
   )
 }

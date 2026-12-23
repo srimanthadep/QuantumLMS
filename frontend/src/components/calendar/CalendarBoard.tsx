@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { ArrowRight, ChevronLeft, ChevronRight, Clock, Flag, Globe, Plus, Users, Video } from "lucide-react"
+import { ArrowRight, ChevronLeft, ChevronRight, Clock, Flag, Plus, Users, Video } from "lucide-react"
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@/components/ui"
-import { cn } from "@/lib/utils"
+import { cn, zoneLabel } from "@/lib/utils"
 import { transition } from "@/lib/motion"
 import type { CalendarEventItem } from "@/types"
-import { addDays, EVENT_STYLE, isoDate, minutesOf, toDate } from "@/pages/teacher/teacherUtils"
+import { addDays, EVENT_STYLE, formatTime, isoDate, minutesOf, toDate } from "@/pages/teacher/teacherUtils"
 
 export type CalendarCategory = CalendarEventItem["category"]
 
@@ -81,21 +81,16 @@ export function EventDetails({ event: e, badges, meeting, timezone, participants
       )}
       <DetailRow icon={due ? <Flag aria-hidden="true" /> : <Clock aria-hidden="true" />}>
         {due ? (
-          <span className="font-medium tabular-nums">Due {e.startTime}</span>
+          <span className="font-medium tabular-nums">Due {formatTime(e.startTime)} {zoneLabel(timezone)}</span>
         ) : (
           <>
-            <span className="font-medium tabular-nums">{e.startTime}</span>
+            <span className="font-medium tabular-nums">{formatTime(e.startTime)}</span>
             <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-label="to" />
-            <span className="font-medium tabular-nums">{e.endTime}</span>
+            <span className="font-medium tabular-nums">{formatTime(e.endTime)} {zoneLabel(timezone)}</span>
             {length && <span className="ml-auto rounded-md bg-surface px-1.5 py-0.5 text-xs text-muted-foreground">{length}</span>}
           </>
         )}
       </DetailRow>
-      {timezone && (
-        <DetailRow icon={<Globe aria-hidden="true" />}>
-          <span className="truncate">{timezone}</span>
-        </DetailRow>
-      )}
       {rows}
       {participants && participants.length > 0 && (
         <div className="rounded-xl bg-surface-2 px-3 py-2.5">
@@ -186,7 +181,7 @@ export default function CalendarBoard({ state, now, events, categories, renderDe
           >
             {live && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" aria-label="Live now" />}
             <span className="min-w-0 flex-1 truncate">{e.title}</span>
-            <span className="shrink-0 tabular-nums opacity-80">{e.startTime}</span>
+            <span className="shrink-0 tabular-nums opacity-80">{formatTime(e.startTime)}</span>
           </button>
         </PopoverTrigger>
         {renderDetails(e)}

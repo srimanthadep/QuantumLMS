@@ -1,7 +1,9 @@
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
 import { api, ApiError, type Tables } from "@/lib/api"
 import type { AnnouncementItem, AttendanceSubject, EventItem, TimetableSlot } from "../studentTypes"
+import { parseTime } from "./classAlerts"
 import { fmtDate, isoDay, relTime } from "../studentUtils"
+import { formatTimeRange, inZone } from "@/lib/utils"
 
 /* -------------------------------- Reminders ------------------------------- */
 
@@ -25,21 +27,21 @@ export type SlotRow = DatedSession & { course_code: string }
 export async function loadTimetable(): Promise<SlotRow[]> { return api.get<SlotRow[]>("/student/timetable", { ttl: 15000 }) }
 /** Dated occurrences only. Never infer a live state from the clock or repeat a past slot. */
 export function timetableWeek(rows: SlotRow[], now = Date.now()): { slots: TimetableSlot[]; today: TimetableSlot["day"] | null; weekStart: Date } {
-  const clock = new Date(now), weekStart = new Date(now)
+  const clock = inZone(now), weekStart = inZone(now)
   weekStart.setDate(clock.getDate() - (clock.getDay()+6)%7); weekStart.setHours(0,0,0,0)
   const slots: TimetableSlot[] = rows.filter(r => r.status !== "Cancelled").map(r => {
-    const date = new Date(r.starts_at), end = new Date(r.ends_at)
-    const format = (d: Date) => d.toLocaleTimeString("en-GB", { timeZone: r.timezone, hour: "2-digit", minute: "2-digit" })
-    const minutes = (d: Date) => { const [h,m] = format(d).split(":").map(Number); return h*60+m }
-    return { id: r.id, day: date.toLocaleDateString("en-GB", { weekday: "long", timeZone: r.timezone }) as TimetableSlot["day"], startsMin: minutes(date), endsMin: minutes(end), nextStart: date,
-      courseId: r.course_id, time: `${format(date)} - ${format(end)} (${r.timezone})`, courseCode: r.course_code, courseName: r.title, instructor: r.teacher_name,
+    const start = inZone(r.starts_at, r.timezone), end = inZone(r.ends_at, r.timezone)
+    const minutes = (d: Date) => d.getHours()*60+d.getMinutes()
+    return { id: r.id, day: start.toLocaleDateString("en-GB", { weekday: "long" }) as TimetableSlot["day"], startsMin: minutes(start), endsMin: minutes(end), nextStart: new Date(parseTime(r.starts_at)), nextEnd: new Date(parseTime(r.ends_at)), timezone: r.timezone,
+      courseId: r.course_id, time: formatTimeRange(r.starts_at, r.ends_at, r.timezone), courseCode: r.course_code, courseName: r.title, instructor: r.teacher_name,
       room: r.batch_name, status: r.status === "Live" ? "Live Now" : r.status === "Ended" ? "Completed" : "Upcoming", isOnline: true }
   })
   slots.sort((a,b) => a.nextStart!.getTime()-b.nextStart!.getTime())
   return { slots, today: clock.toLocaleDateString("en-GB", { weekday: "long" }) as TimetableSlot["day"], weekStart }
 }
 export function upcomingSlots(slots: TimetableSlot[], count: number): TimetableSlot[] {
-  return slots.filter(s => s.status === "Live Now" || (s.status === "Upcoming" && (s.nextStart?.getTime() ?? 0)>Date.now())).sort((a,b) => (a.nextStart?.getTime() ?? 0)-(b.nextStart?.getTime() ?? 0)).slice(0,count)
+  // A class stays listed until it ends, even if nobody marked it Live.
+  return slots.filter(s => s.status === "Live Now" || (s.status === "Upcoming" && (s.nextEnd?.getTime() ?? 0)>Date.now())).sort((a,b) => (a.nextStart?.getTime() ?? 0)-(b.nextStart?.getTime() ?? 0)).slice(0,count)
 }
 
 /* ------------------------------- Attendance ------------------------------- */
@@ -79,7 +81,7 @@ export interface CampusFeed {
 
 function eventDate(start: Date, end: Date | null) {
   const sameDay = !end || start.toDateString() === end.toDateString()
-  if (sameDay) return fmtDate(start)
+  if (sameDay) return fmtDate(isoDay(start))
   const md = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "2-digit" })
   return `${md(start)} - ${md(end!)}, ${end!.getFullYear()}`
 }
@@ -90,8 +92,8 @@ export async function loadCampusFeed(now = Date.now()): Promise<CampusFeed> {
   const read = new Set(feed.read)
   return {
     events: feed.events.map((e) => {
-      const start = new Date(e.starts_at)
-      const end = e.ends_at ? new Date(e.ends_at) : null
+      const start = inZone(e.starts_at)
+      const end = e.ends_at ? inZone(e.ends_at) : null
       return {
         id: e.id,
         startsAt: e.starts_at,

@@ -358,6 +358,8 @@ export function mapApiStudent(s: any): AdminStudent {
 // Custom Hook for Admin Data
 export function useAdminStore() {
   const [error,setError]=useState("")
+  // False until the first load settles, so pages can hold back zeros until then.
+  const [loaded, setLoaded] = useState(false)
   const [courses, setCourses] = useState<AdminCourse[]>(() => loadStorage(KEYS.courses, INITIAL_COURSES))
   const [batches, setBatches] = useState<AdminBatch[]>(() => loadStorage(KEYS.batches, INITIAL_BATCHES))
   const [teachers, setTeachers] = useState<AdminTeacher[]>(() => loadStorage(KEYS.teachers, INITIAL_TEACHERS))
@@ -425,8 +427,10 @@ export function useAdminStore() {
 
   // Sync courses & operations with Backend API on mount
   useEffect(() => {
-    refreshCourses().catch(e => setError(e.message??"Unable to load courses"))
-    refreshOperations().catch(e => setError(e.message??"Unable to load academy records"))
+    void Promise.all([
+      refreshCourses().catch(e => setError(e.message??"Unable to load courses")),
+      refreshOperations().catch(e => setError(e.message??"Unable to load academy records")),
+    ]).then(() => setLoaded(true))
   }, [refreshCourses, refreshOperations])
 
   const addCourse = useCallback(
@@ -610,9 +614,11 @@ export function useAdminStore() {
   }, [])
 
   /** Students not in the batch yet, searched on the server, one page at a time. */
-  const fetchBatchCandidates = useCallback(async (batchId: string, q: string, limit = 50) => {
+  /** Learners who can be added: those not in the batch yet, or every active one when no batch is given. */
+  const fetchCandidates = useCallback(async (batchId: string, q: string, limit = 50) => {
+    const query = new URLSearchParams({ q, limit: String(limit) })
     const res = await api.get<{ students: any[]; total: number }>(
-      `/admin/batches/${batchId}/candidates?${new URLSearchParams({ q, limit: String(limit) })}`,
+      batchId ? `/admin/batches/${batchId}/candidates?${query}` : `/admin/students?status=Active&${query}`,
       { bypassCache: true },
     )
     return {
@@ -623,48 +629,10 @@ export function useAdminStore() {
         email: String(a.email),
         avatarUrl: a.avatar_url ?? null,
         rollNumber: String(a.roll_number ?? ""),
-        currentBatch: String(a.current_batch ?? ""),
+        currentBatch: String(a.current_batch ?? a.batch_name ?? ""),
       })),
     }
   }, [])
-
-  const addStudentsToBatch = useCallback(
-    async (
-      batchId: string,
-      payload: {
-        studentIds?: string[]
-        name?: string
-        email?: string
-        program?: string
-        status?: BatchRosterStatus
-        notes?: string
-        autoWaitlistWhenFull?: boolean
-      },
-    ) => {
-      const res = await api.post<{
-        ok: boolean
-        added_count: number
-        waitlisted_count: number
-        skipped_count: number
-        batch: any
-      }>(`/admin/batches/${batchId}/students`, {
-        ...(payload.studentIds?.length ? { student_ids: payload.studentIds } : {}),
-        ...(payload.name ? { name: payload.name } : {}),
-        ...(payload.email ? { email: payload.email } : {}),
-        ...(payload.program ? { program: payload.program } : {}),
-        status: payload.status ?? "Active",
-        notes: payload.notes ?? "",
-        auto_waitlist_when_full: payload.autoWaitlistWhenFull ?? false,
-      })
-      if (res?.batch) {
-        const updated = mapApiBatch(res.batch)
-        setBatches((prev) => prev.map((b) => (b.id === batchId ? updated : b)))
-      }
-      await Promise.allSettled([refreshCourses(), refreshOperations()])
-      return res
-    },
-    [refreshCourses, refreshOperations],
-  )
 
   const updateBatchStudent = useCallback(
     async (
@@ -710,16 +678,29 @@ export function useAdminStore() {
     await refreshOperations()
   }, [refreshOperations])
 
-  const enrolStudent = useCallback(
-    async (studentData: { name: string; email: string; courseId: string; batchId: string }) => {
-      await api.post("/admin/students/enrol", {
-        name: studentData.name,
-        email: studentData.email,
-        ...(studentData.courseId ? { course_id: studentData.courseId } : {}),
-        ...(studentData.batchId ? { batch_id: studentData.batchId } : {}),
+  const enrolLearners = useCallback(
+    async (input: {
+      courseId: string
+      batchId: string
+      studentIds?: string[]
+      name?: string
+      email?: string
+      program?: string
+      status: "Active" | "Waitlisted"
+      autoWaitlistWhenFull: boolean
+    }) => {
+      const res = await api.post<{ admission?: { addedCount: number; waitlistedCount: number; skippedCount: number } }>("/admin/students/enrol", {
+        student_ids: input.studentIds,
+        name: input.name,
+        email: input.email,
+        program: input.program,
+        course_id: input.courseId || undefined,
+        batch_id: input.batchId || undefined,
+        status: input.status,
+        auto_waitlist_when_full: input.autoWaitlistWhenFull,
       })
       await Promise.allSettled([refreshCourses(), refreshOperations()])
-      return null
+      return res.admission
     },
     [refreshCourses, refreshOperations],
   )
@@ -738,6 +719,7 @@ export function useAdminStore() {
 
   return {
     error,
+    loaded,
     courses,
     batches,
     teachers,
@@ -756,14 +738,13 @@ export function useAdminStore() {
     deleteBatch,
     refreshOperations,
     fetchBatchStudents,
-    fetchBatchCandidates,
-    addStudentsToBatch,
+    fetchCandidates,
     updateBatchStudent,
     removeStudentFromBatch,
     addTeacher,
     updateTeacher,
     deleteTeacher,
-    enrolStudent,
+    enrolLearners,
     updateStudent,
     deleteStudent,
     updateSettings,

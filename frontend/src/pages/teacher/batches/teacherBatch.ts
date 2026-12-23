@@ -76,7 +76,7 @@ export function toAdminBatch(b: TeacherBatchDetail["batch"] | TeacherBatchRow, c
     replayDelayHours: b.replay_delay_hours,
     accessExpiryMonths: b.access_expiry_months,
     meetingUrl: b.meeting_url,
-    status: b.status,
+    status: b.lifecycle === "Running" ? "Active" : b.lifecycle === "Completed" ? "Completed" : b.lifecycle === "Cancelled" ? "Archived" : "Upcoming",
     lifecycle: b.lifecycle,
   }
 }

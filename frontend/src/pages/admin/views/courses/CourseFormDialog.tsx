@@ -42,7 +42,7 @@ const EMPTY: CourseFormValues = {
   instructor: "",
   price: 0,
   capacity: null,
-  status: "Published",
+  status: "Draft",
 }
 
 const toValues = (c: AdminCourse): CourseFormValues => ({
@@ -147,7 +147,7 @@ export default function CourseFormDialog({ open, onOpenChange, mode, course, ins
               <DialogTitle>{mode === "create" ? "Add new AI course" : "Edit course details"}</DialogTitle>
               <DialogDescription>
                 {mode === "create"
-                  ? "Create a course shell, then add chapters and videos in its workspace."
+                  ? "The course starts as a draft. Add chapters and videos in its workspace, then publish it."
                   : "Update catalog details. Open the course to manage its curriculum."}
               </DialogDescription>
             </div>
@@ -175,9 +175,11 @@ export default function CourseFormDialog({ open, onOpenChange, mode, course, ins
 
           <CoursePricingField price={values.price} capacity={values.capacity} onChange={(next) => setValues((v) => ({ ...v, ...next }))} />
 
-          <FormField label="Status">
-            <CustomSelect value={values.status} onChange={(v) => set("status", v as AdminCourse["status"])} options={STATUSES} />
-          </FormField>
+          {mode === "edit" && (
+            <FormField label="Status">
+              <CustomSelect value={values.status} onChange={(v) => set("status", v as AdminCourse["status"])} options={STATUSES} />
+            </FormField>
+          )}
 
           <DialogFooter className="pt-2">
             <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>

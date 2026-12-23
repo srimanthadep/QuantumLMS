@@ -11,26 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-    <script>
-      // Pre-paint theme: mirrors themeService.applyToDocument() so the first paint has the right theme.
-      ;(function () {
-        var root = document.documentElement
-        var mode = "dark"
-        var accent = "violet"
-        try {
-          var m = localStorage.getItem("app_theme_mode")
-          if (m === "light" || m === "dark" || m === "system") mode = m
-          var a = localStorage.getItem("app_theme_accent")
-          if (a === "violet" || a === "blue" || a === "orange" || a === "emerald" || a === "amber") accent = a
-        } catch (e) {}
-        var dark = mode === "system" ? window.matchMedia("(prefers-color-scheme: dark)").matches : mode === "dark"
-        root.classList.toggle("dark", dark)
-        root.setAttribute("data-accent", accent)
-        root.style.colorScheme = dark ? "dark" : "light"
-        var meta = document.querySelector('meta[name="theme-color"]')
-        if (meta) meta.setAttribute("content", dark ? "#000000" : "#fafafa")
-      })()
-    </script>
+    <script src="/theme-init.js"></script>
     <!-- figma:head-end -->
   </head>
   <body>

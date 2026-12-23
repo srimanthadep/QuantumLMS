@@ -19,35 +19,16 @@ async function ownTicket(tx: Tx, studentId: string, id: string) {
   return t
 }
 
-export async function supportRoutes(app: FastifyInstance, ctx: AppContext) {
+/**
+ * Raising and following your own tickets, for students and teachers. support_tickets.student_id is whoever raised the
+ * ticket, and their messages are stored with the "Student" role, which the desk reads as "from the requester".
+ */
+export async function ticketRoutes(app: FastifyInstance, ctx: AppContext, base: string) {
   const db = ctx.db
-
-  app.get("/api/student/support", async (req) => {
-    const s = me(req)
-    const studentTicketIds = db.select({ id: support_tickets.id }).from(support_tickets).where(eq(support_tickets.student_id, s.id))
-    const [faqRows, votes, tickets, replies, settings] = await Promise.all([
-      db.select().from(faqs).orderBy(asc(faqs.position)),
-      db.select({ faq_id: faq_votes.faq_id, vote: faq_votes.vote }).from(faq_votes).where(eq(faq_votes.student_id, s.id)),
-      db.select().from(support_tickets).where(eq(support_tickets.student_id, s.id)).orderBy(desc(support_tickets.created_at)),
-      db.select().from(ticket_replies).where(inArray(ticket_replies.ticket_id, studentTicketIds)).orderBy(asc(ticket_replies.created_at)),
-      supportSettings(db),
-    ])
-    const chat = { enabled: settings.live_chat_enabled, open: deskOpen(settings), desk_name: settings.desk_name, hours: `${settings.opens_at}–${settings.closes_at} (${settings.timezone})`, contact_email: settings.contact_email }
-    return { faqs: faqRows, votes, tickets, replies, chat }
-  })
-
-  app.put<{ Params: { id: string } }>("/api/student/faqs/:id/vote", async (req) => {
-    const s = me(req)
-    const { vote } = parse(z.object({ vote: z.enum(["up", "down"]) }), req.body)
-    const f = await db.query.faqs.findFirst({ where: eq(faqs.id, req.params.id) })
-    if (!f) throw notFound("Question not found.")
-    await db.insert(faq_votes).values({ student_id: s.id, faq_id: f.id, vote }).onConflictDoUpdate({ target: [faq_votes.student_id, faq_votes.faq_id], set: { vote } })
-    return { vote }
-  })
 
   const attachment = { attachment_key: z.string().max(400).nullish(), attachment_name: z.string().max(400).nullish(), attachment_size: z.string().max(40).nullish() }
 
-  app.post("/api/student/support/tickets", { config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (req) => {
+  app.post(`${base}/tickets`, { config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (req) => {
     const s = me(req)
     const b = parse(
       z.object({
@@ -79,7 +60,7 @@ export async function supportRoutes(app: FastifyInstance, ctx: AppContext) {
   })
 
   // A reply on a resolved or closed ticket reopens it.
-  app.post<{ Params: { id: string } }>("/api/student/support/tickets/:id/replies", async (req) => {
+  app.post<{ Params: { id: string } }>(`${base}/tickets/:id/replies`, async (req) => {
     const s = me(req)
     const b = parse(z.object({ content: z.string().trim().min(1, "Write a reply of up to 5,000 characters.").max(5000, "Write a reply of up to 5,000 characters."), ...attachment }), req.body)
     const key = await ownObject(ctx, s, "ticket-attachments", b.attachment_key)
@@ -97,8 +78,8 @@ export async function supportRoutes(app: FastifyInstance, ctx: AppContext) {
     })
   })
 
-  // Students can mark their ticket resolved, or reopen a resolved or closed one. Staff statuses are not theirs to set.
-  app.patch<{ Params: { id: string } }>("/api/student/support/tickets/:id", async (req) => {
+  // Requesters can mark their ticket resolved, or reopen a resolved or closed one. Staff statuses are not theirs to set.
+  app.patch<{ Params: { id: string } }>(`${base}/tickets/:id`, async (req) => {
     const s = me(req)
     const { status } = parse(z.object({ status: z.enum(["Open", "In Progress", "Resolved", "Closed"]) }), req.body)
     return db.transaction(async (tx) => {
@@ -112,6 +93,35 @@ export async function supportRoutes(app: FastifyInstance, ctx: AppContext) {
       return t
     })
   })
+}
+
+export async function supportRoutes(app: FastifyInstance, ctx: AppContext) {
+  const db = ctx.db
+
+  app.get("/api/student/support", async (req) => {
+    const s = me(req)
+    const studentTicketIds = db.select({ id: support_tickets.id }).from(support_tickets).where(eq(support_tickets.student_id, s.id))
+    const [faqRows, votes, tickets, replies, settings] = await Promise.all([
+      db.select().from(faqs).orderBy(asc(faqs.position)),
+      db.select({ faq_id: faq_votes.faq_id, vote: faq_votes.vote }).from(faq_votes).where(eq(faq_votes.student_id, s.id)),
+      db.select().from(support_tickets).where(eq(support_tickets.student_id, s.id)).orderBy(desc(support_tickets.created_at)),
+      db.select().from(ticket_replies).where(inArray(ticket_replies.ticket_id, studentTicketIds)).orderBy(asc(ticket_replies.created_at)),
+      supportSettings(db),
+    ])
+    const chat = { enabled: settings.live_chat_enabled, open: deskOpen(settings), desk_name: settings.desk_name, hours: `${settings.opens_at}–${settings.closes_at} (${settings.timezone})`, contact_email: settings.contact_email }
+    return { faqs: faqRows, votes, tickets, replies, chat }
+  })
+
+  app.put<{ Params: { id: string } }>("/api/student/faqs/:id/vote", async (req) => {
+    const s = me(req)
+    const { vote } = parse(z.object({ vote: z.enum(["up", "down"]) }), req.body)
+    const f = await db.query.faqs.findFirst({ where: eq(faqs.id, req.params.id) })
+    if (!f) throw notFound("Question not found.")
+    await db.insert(faq_votes).values({ student_id: s.id, faq_id: f.id, vote }).onConflictDoUpdate({ target: [faq_votes.student_id, faq_votes.faq_id], set: { vote } })
+    return { vote }
+  })
+
+  await ticketRoutes(app, ctx, "/api/student/support")
 
   /* --------------------------------- Live chat -------------------------------- */
   app.get("/api/student/support/chat", async (req) =>

@@ -1,24 +1,20 @@
 import { useMemo } from "react"
-import { BookOpen, LogOut, Moon, Repeat, Sparkles, Sun } from "lucide-react"
-import type { UserRole } from "@/types"
+import { BookOpen, LogOut, Moon, Sparkles, Sun } from "lucide-react"
 import CommandPaletteDialog, { type CommandItem } from "@/components/ui/command-palette"
 import { useTheme } from "@/app/ThemeProvider"
 import { COURSE_SHORTCUTS, type ShellNavItem } from "./navConfig"
-import { ALL_ROLES } from "./RoleSwitcher"
 
 interface ShellCommandPaletteProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  role: UserRole
   items: ShellNavItem[]
   onNavigate: (id: string) => void
-  onSwitchRole: (role: UserRole) => void
   onLogout: () => void
   onOpenAi: () => void
 }
 
 /** ⌘K palette for the shell: current role's pages, courses, and quick actions. */
-export default function CommandPalette({ open, onOpenChange, role, items, onNavigate, onSwitchRole, onLogout, onOpenAi }: ShellCommandPaletteProps) {
+export default function CommandPalette({ open, onOpenChange, items, onNavigate, onLogout, onOpenAi }: ShellCommandPaletteProps) {
   const { resolved, setMode } = useTheme()
   const coursesTarget = items.find((i) => i.id === "courses")?.id
   const commands = useMemo<CommandItem[]>(() => {
@@ -39,18 +35,10 @@ export default function CommandPalette({ open, onOpenChange, role, items, onNavi
         keywords: ["theme", "appearance", "mode"],
         onSelect: () => setMode(resolved === "dark" ? "light" : "dark"),
       },
-      ...ALL_ROLES.filter((r) => r !== role).map<CommandItem>((r) => ({
-        id: `role-${r}`,
-        label: `Switch to ${r}`,
-        group: "Actions",
-        icon: <Repeat />,
-        keywords: ["role", "portal"],
-        onSelect: () => onSwitchRole(r),
-      })),
       { id: "logout", label: "Sign out", group: "Actions", icon: <LogOut />, onSelect: onLogout },
     ]
     return [...nav, ...courses, ...actions]
-  }, [items, coursesTarget, onNavigate, onOpenAi, resolved, setMode, role, onSwitchRole, onLogout])
+  }, [items, coursesTarget, onNavigate, onOpenAi, resolved, setMode, onLogout])
 
   return <CommandPaletteDialog open={open} onOpenChange={onOpenChange} items={commands} />
 }

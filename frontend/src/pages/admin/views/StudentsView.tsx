@@ -492,7 +492,7 @@ export default function StudentsView({
               onClick={onOpenManualEnrol}
               leftIcon={<UserPlus aria-hidden="true" />}
             >
-              Enrol learner
+              Add learners
             </Button>
           }
         />
@@ -500,7 +500,7 @@ export default function StudentsView({
 
       <StaggerItem>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={UserCheck}
             title="Active learners"
             value={metrics.active}
@@ -513,7 +513,7 @@ export default function StudentsView({
               setAccountFilter((prev) => (prev === "Active" ? "All" : "Active"))
             }}
           />
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={BookOpen}
             title="With course access"
             value={metrics.withAccess}
@@ -525,7 +525,7 @@ export default function StudentsView({
               setEnrollmentFilter((prev) => (prev === "access" ? "all" : "access"))
             }}
           />
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={Layers}
             title="In a batch"
             value={metrics.inBatch}
@@ -537,7 +537,7 @@ export default function StudentsView({
               setEnrollmentFilter((prev) => (prev === "batch" ? "all" : "batch"))
             }}
           />
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={UserPlus}
             title="New learners"
             value={metrics.recent}
@@ -674,7 +674,7 @@ export default function StudentsView({
             description={
               hasFilters
                 ? "Try another search, or clear your filters."
-                : "Enrol a learner to create their account and give them course access."
+                : "Add a learner to create their account and give them course access."
             }
             action={
               hasFilters ? (

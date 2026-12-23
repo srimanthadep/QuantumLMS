@@ -27,10 +27,11 @@ import { CustomSelect } from "@/components/ui/select"
 import { SkeletonCard } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, dayInZone, fromZoneInput, lastDayInZone, toZoneInput, zoneLabel } from "@/lib/utils"
 import ConfirmDialog, { type ConfirmRequest } from "../shared/ConfirmDialog"
 import { formatINR } from "../courses/courseTheme"
-import { deviceTimezone, InlineAlert, SectionCard, StickySaveBar, TabHeader, toLocalInput } from "./parts"
+import { formatShortDateRange } from "./batchTheme"
+import { InlineAlert, SectionCard, StickySaveBar, TabHeader } from "./parts"
 
 type Teacher = { id: string; name: string; role: string; disabled_at: string | null; provisioning_state: string }
 type Admission = {
@@ -51,10 +52,13 @@ type Admission = {
   available: number
   price: number
 }
-type Draft = { selected: string[]; minimum: number | ""; starts: string; ends: string; deadline: string; late: boolean }
+type Draft = { selected: string[]; minimum: number | ""; deadline: string; late: boolean }
 
 interface BatchAdmissionPanelProps {
   batchId: string
+  /** Changes when the batch's details are saved, so the dates and price shown here follow. */
+  revision: string
+  onEditDetails: () => void
   onSaved?: () => Promise<unknown>
   onDirtyChange?: (dirty: boolean) => void
   onBusyChange?: (busy: boolean) => void
@@ -72,10 +76,10 @@ const STAGE_HELP: Record<string, string> = {
 }
 const TRANSITIONS: Record<string, string[]> = { Draft: ["Recruiting"], Recruiting: ["Ready"], Ready: ["Scheduled", "Recruiting"], Scheduled: ["Running", "Recruiting"], Running: ["Completed"] }
 const TRANSITION_LABEL: Record<string, string> = { Recruiting: "Open registration", Ready: "Mark ready to launch", Scheduled: "Mark as scheduled", Running: "Start batch", Completed: "Complete batch" }
-const EMPTY: Draft = { selected: [], minimum: "", starts: "", ends: "", deadline: "", late: false }
+const EMPTY: Draft = { selected: [], minimum: "", deadline: "", late: false }
 
 /** Admissions & team: stage, registration offer, enrollment rules, teachers and exceptions. Same endpoints as before. */
-export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, onBusyChange, onOpenSessions }: BatchAdmissionPanelProps) {
+export default function BatchAdmissionPanel({ batchId, revision, onEditDetails, onSaved, onDirtyChange, onBusyChange, onOpenSessions }: BatchAdmissionPanelProps) {
   const [data, setData] = useState<Admission | null>(null)
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [draft, setDraft] = useState<Draft>(EMPTY)
@@ -109,9 +113,7 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
         const next: Draft = {
           selected: admission.teachers.map((t) => t.id).sort(),
           minimum: admission.price > 0 && defaultMin > 0 ? defaultMin : "",
-          starts: toLocalInput(admission.batch.starts_at),
-          ends: toLocalInput(admission.batch.ends_at),
-          deadline: toLocalInput(admission.batch.registration_deadline),
+          deadline: toZoneInput(admission.batch.registration_deadline, admission.batch.timezone),
           late: admission.batch.allow_late_join,
         }
         setDraft(next)
@@ -120,9 +122,11 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
     },
     [batchId],
   )
+  // An unsaved draft is kept when only the details changed.
   useEffect(() => {
-    void load().catch((e) => setError(e.message))
-  }, [load])
+    void load(!dirty).catch((e) => setError(e.message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load, revision])
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
 
@@ -149,11 +153,10 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
       () =>
         api.patch(`/admin/batches/${batchId}/admission`, {
           minimum_paid_registrations: draft.minimum === "" ? 0 : draft.minimum,
-          teacher_ids: draft.selected,
+          // Saving a team also sets the batch's instructor, so it is only sent when it changed.
+          ...(draft.selected.join() !== savedDraft.selected.join() ? { teacher_ids: draft.selected } : {}),
           allow_late_join: draft.late,
-          ...(draft.starts ? { starts_at: new Date(draft.starts).toISOString() } : {}),
-          ...(draft.ends ? { ends_at: new Date(draft.ends).toISOString() } : {}),
-          ...(draft.deadline ? { registration_deadline: new Date(draft.deadline).toISOString() } : {}),
+          ...(draft.deadline ? { registration_deadline: fromZoneInput(draft.deadline, data?.batch.timezone) } : {}),
         }),
       "Admissions and teaching team saved",
       true,
@@ -170,7 +173,7 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
   if (!data) {
     return (
       <div className="space-y-5">
-        <TabHeader title="Admissions & team" description="Registration, dates, teachers and the batch's launch stage." />
+        <TabHeader title="Admissions & team" description="Registration, teachers and the batch's launch stage." />
         {error ? (
           <InlineAlert
             tone="danger"
@@ -219,7 +222,7 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
       }}
       className="space-y-5"
     >
-      <TabHeader title="Admissions & team" description="Registration, dates, teachers and the batch's launch stage.">
+      <TabHeader title="Admissions & team" description="Registration, teachers and the batch's launch stage.">
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Reload admissions" disabled={busy} onClick={() => void load(!dirty).catch((e) => setError(e.message))}>
           <RefreshCw aria-hidden="true" />
         </Button>
@@ -249,11 +252,20 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
                 {isPaid ? "Paid" : "Free"}
               </Badge>
             </div>
-            <p className="mt-3 text-caption text-muted-foreground">Change the price in Settings. It is locked once the batch is running.</p>
+            <p className="mt-3 text-caption text-muted-foreground">Change the price in Details. It is locked once the batch is running.</p>
           </SectionCard>
 
-          {/* Target & dates */}
-          <SectionCard icon={CalendarClock} title="Enrollment target and dates" description={`Times use your device timezone (${deviceTimezone()}). Class times are set in Live sessions.`}>
+          {/* Registration rules */}
+          <SectionCard icon={CalendarClock} title="Registration" description="Who can still join, and until when.">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-2/60 px-3 py-2.5">
+              <div className="min-w-0 text-sm">
+                <p className="font-medium text-foreground">{data.batch.starts_at ? formatShortDateRange(dayInZone(data.batch.starts_at, data.batch.timezone), lastDayInZone(data.batch.ends_at, data.batch.timezone)) : "Dates not set"}</p>
+                <p className="text-caption text-muted-foreground">Batch dates, changed in Details.</p>
+              </div>
+              <Button type="button" size="sm" variant="outline" rightIcon={<ArrowRight aria-hidden="true" />} onClick={onEditDetails}>
+                Edit details
+              </Button>
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {isPaid && (
                 <Field
@@ -270,14 +282,8 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
                   />
                 </Field>
               )}
-              <Field label="Registration deadline" hint="Defaults to 3 days before the start.">
+              <Field label={`Registration deadline (${zoneLabel(data.batch.timezone)})`} hint="Defaults to 3 days before the start.">
                 <DateTimePicker value={draft.deadline} onChange={(deadline) => patch({ deadline })} placeholder="Select registration deadline" />
-              </Field>
-              <Field label="Batch starts">
-                <DateTimePicker value={draft.starts} onChange={(starts) => patch({ starts })} placeholder="Select start date & time" />
-              </Field>
-              <Field label="Batch ends">
-                <DateTimePicker value={draft.ends} min={draft.starts || undefined} onChange={(ends) => patch({ ends })} placeholder="Select end date & time" />
               </Field>
             </div>
             <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
@@ -293,7 +299,7 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
           <SectionCard
             icon={Users}
             title="Teaching team"
-            description="Teachers who deliver classes. The lead instructor is set in Settings."
+            description="Teachers who deliver classes. The lead instructor is set in Details."
             actions={
               <Badge tone="primary" size="sm">
                 {draft.selected.length} selected
@@ -350,7 +356,7 @@ export default function BatchAdmissionPanel({ batchId, onSaved, onDirtyChange, o
                     leftIcon={<Timer aria-hidden="true" />}
                     disabled={dirty || !draft.deadline}
                     onClick={() =>
-                      void perform(() => api.post(`/admin/batches/${batchId}/underfilled`, { action: "extend", deadline: new Date(draft.deadline).toISOString() }), "Registration extended")
+                      void perform(() => api.post(`/admin/batches/${batchId}/underfilled`, { action: "extend", deadline: fromZoneInput(draft.deadline, data.batch.timezone) }), "Registration extended")
                     }
                   >
                     Extend to saved deadline

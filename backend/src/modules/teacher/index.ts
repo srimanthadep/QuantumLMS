@@ -13,12 +13,24 @@ import {
   course_questions,
   enrollments,
   lessons,
+  support_tickets,
+  ticket_replies,
 } from "../../db/schema.js"
 import { forbidden, notFound } from "../../errors.js"
 import { minutesLabel } from "../../learning/content.js"
 import { authenticate, me, parse } from "../../http.js"
 import { assertCourseAccess, isAdmin, teacherCourseIds, teacherStudentPredicate } from "../../auth/access.js"
+import { ticketRoutes } from "../student/support.js"
+import { supportSettings } from "../support/settings.js"
 import { student360 } from "../admin/operations.js"
+
+/** Every result a learner has been given: released assignment scores and submitted quizzes, as percentages. */
+const resultRows = sql`
+  select s.student_id, a.course_id, a.id as assignment_id, s.score * 100.0 / a.max_marks as pct, s.graded_at as at
+    from lms.assignment_submissions s join lms.assignments a on a.id = s.assignment_id where s.status = 'Graded' and s.score is not null
+  union all
+  select t.student_id, q.course_id, null as assignment_id, t.pct::numeric as pct, t.submitted_at as at
+    from lms.quiz_attempts t join lms.quizzes q on q.id = t.quiz_id where t.submitted_at is not null`
 
 export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
   const db = ctx.db
@@ -217,6 +229,14 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
               coalesce(p.roll_number, '') as roll_number,
               coalesce(p.program, 'Artificial Intelligence') as program,
               count(distinct e.course_id)::int as enrolled_courses,
+              coalesce(jsonb_agg(distinct e.course_id) filter (where e.course_id is not null), '[]'::jsonb) as course_ids,
+              -- Lessons finished, and results already released, in this teacher's courses; null when there is nothing to measure.
+              (select round(100.0 * count(lp.lesson_id) / nullif(count(*), 0))::int
+                 from lms.enrollments pe join lms.lessons l on l.course_id = pe.course_id and l.archived_at is null
+                 left join lms.lesson_progress lp on lp.lesson_id = l.id and lp.student_id = u.id
+                 where pe.student_id = u.id and pe.course_id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))) as progress,
+              (select round(avg(r.pct))::int from (${resultRows}) r
+                 where r.student_id = u.id and r.course_id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))) as average_score,
               -- Share of ended classes, in batches they have a confirmed place in, that they joined; null before any class.
               (select round(100.0 * count(a.joined_at) / nullif(count(*), 0))::int
                  from lms.live_sessions s join lms.batch_registrations r on r.batch_id = s.batch_id and r.student_id = u.id and r.state = 'confirmed'
@@ -311,9 +331,50 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
         return student360(db, ctx.config.CAMPUS_TZ, id, { courseIds: await teacherCourseIds(db, u), batchIds })
       })
 
-      // 8. Teacher analytics and performance KPIs
-      scope.get("/analytics", async (req) => {
-        const ids = await teacherCourseIds(db, me(req))
+      // 7e. The teacher's own support tickets, with the desk's replies.
+      scope.get("/support/tickets", async (req) => {
+        const tickets = await db.select().from(support_tickets).where(eq(support_tickets.student_id, me(req).id)).orderBy(desc(support_tickets.created_at)).limit(50)
+        const replies = await db.select().from(ticket_replies).where(inArray(ticket_replies.ticket_id, tickets.map((t) => t.id))).orderBy(asc(ticket_replies.created_at))
+        return { tickets, replies, contact_email: (await supportSettings(db)).contact_email }
+      })
+      await ticketRoutes(scope, ctx, "/support")
+
+      // 8. Teacher analytics: counts, the last eight weeks of attendance and scores, and results per course and assignment.
+      scope.get<{ Querystring: { course_id?: string } }>("/analytics", async (req) => {
+        const u = me(req)
+        const courseId = parse(z.string().optional(), req.query.course_id)
+        if (courseId) await assertCourseAccess(db, u, courseId)
+        const ids = courseId ? [courseId] : await teacherCourseIds(db, u)
+        // Ended classes of the batches they teach, one row per confirmed learner.
+        const classes = sql`
+          select b.course_id, s.starts_at as at, (a.joined_at is not null) as joined
+          from lms.live_sessions s join lms.cohort_batches b on b.id = s.batch_id
+            join lms.batch_registrations r on r.batch_id = s.batch_id and r.state = 'confirmed'
+            left join lms.session_attendance a on a.session_id = s.id and a.student_id = r.student_id
+          where s.status = 'Ended' and b.course_id in (select id from c)
+            and ${isAdmin(u) ? sql`true` : sql`exists (select 1 from lms.batch_teachers bt where bt.batch_id = b.id and bt.teacher_id = ${u.id}::uuid)`}`
+        const results = sql`select r.* from (${resultRows}) r where r.course_id in (select id from c) and ${teacherStudentPredicate(u, sql`r.student_id`, sql`r.course_id`)}`
+        const inScope = sql`c as (select id from lms.courses where id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)))`
+        const [weeks, byCourse, assignmentRows] = await Promise.all([
+          db.execute(sql`
+            with ${inScope}, k as (${classes}), r as (${results}),
+              w as (select generate_series(date_trunc('week', now() at time zone 'Asia/Kolkata') - interval '7 weeks', date_trunc('week', now() at time zone 'Asia/Kolkata'), interval '1 week') as start)
+            select to_char(w.start, 'YYYY-MM-DD') as week,
+              (select round(100.0 * count(*) filter (where k.joined) / nullif(count(*), 0))::int from k where date_trunc('week', k.at at time zone 'Asia/Kolkata') = w.start) as attendance,
+              (select round(avg(r.pct))::int from r where date_trunc('week', r.at at time zone 'Asia/Kolkata') = w.start) as average
+            from w order by w.start`),
+          db.execute(sql`
+            with ${inScope}, k as (${classes}), r as (${results})
+            select c.id as course_id,
+              (select round(100.0 * count(*) filter (where k.joined) / nullif(count(*), 0))::int from k where k.course_id = c.id) as attendance,
+              (select round(avg(r.pct))::int from r where r.course_id = c.id) as average
+            from c`),
+          db.execute(sql`
+            with ${inScope}, r as (${results})
+            select a.id, a.title, a.course_id, round(avg(r.pct))::int as average, count(*)::int as graded
+            from r join lms.assignments a on a.id = r.assignment_id
+            group by a.id, a.title, a.course_id, a.due_at order by a.due_at desc limit 12`),
+        ])
         const [stats] = (
           await db.execute(sql`
             with c as (select id from lms.courses where id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)))
@@ -334,9 +395,10 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
             total_courses: stats?.total_courses || 0,
             live_sessions: stats?.live_sessions_scheduled || 0,
             pending_doubts: stats?.pending_doubts || 0,
-            attendance_average: null,
-            csat_rating: null,
           },
+          weeks: weeks.rows,
+          courses: byCourse.rows,
+          assignments: assignmentRows.rows,
         }
       })
     },

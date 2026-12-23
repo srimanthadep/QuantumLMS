@@ -11,9 +11,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import RecordingPlayer, { type ReplayChapter } from "@/components/live/RecordingPlayer"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatDateTime, fromZoneInput, toZoneInput, zoneLabel } from "@/lib/utils"
 import { announceApprovalsChanged } from "../../shared/usePendingApprovals"
-import { deviceTimezone, InlineAlert, toLocalInput } from "../parts"
+import { InlineAlert } from "../parts"
 import type { RecordingDetail } from "./types"
 
 interface RecordingReviewSheetProps {
@@ -48,8 +48,8 @@ export default function RecordingReviewSheet({ recordingId, title: fallbackTitle
     setDetail(r)
     setTitle(r.recording.title)
     setSummary(r.recording.summary)
-    setRelease(toLocalInput(r.recording.release_at))
-    setExpires(toLocalInput(r.recording.expires_at))
+    setRelease(toZoneInput(r.recording.release_at))
+    setExpires(toZoneInput(r.recording.expires_at))
     setChapters(r.chapters)
   }, [recordingId])
 
@@ -88,8 +88,8 @@ export default function RecordingReviewSheet({ recordingId, title: fallbackTitle
     !!detail &&
     (title !== detail.recording.title ||
       summary !== detail.recording.summary ||
-      release !== toLocalInput(detail.recording.release_at) ||
-      expires !== toLocalInput(detail.recording.expires_at) ||
+      release !== toZoneInput(detail.recording.release_at) ||
+      expires !== toZoneInput(detail.recording.expires_at) ||
       chapterKey(chapters) !== chapterKey(detail.chapters))
   const published = rec?.status === "Published"
   const request = detail?.approval?.state === "Pending" && detail.approval.target_version === detail.recording.version ? detail.approval : null
@@ -105,8 +105,8 @@ export default function RecordingReviewSheet({ recordingId, title: fallbackTitle
         expected_version: detail.recording.version,
         title,
         summary,
-        release_at: release === toLocalInput(detail.recording.release_at) ? detail.recording.release_at : new Date(release).toISOString(),
-        expires_at: expires === toLocalInput(detail.recording.expires_at) ? detail.recording.expires_at : new Date(expires).toISOString(),
+        release_at: release === toZoneInput(detail.recording.release_at) ? detail.recording.release_at : fromZoneInput(release),
+        expires_at: expires === toZoneInput(detail.recording.expires_at) ? detail.recording.expires_at : fromZoneInput(expires),
         chapters,
       })
       await loadDetail()
@@ -228,7 +228,7 @@ export default function RecordingReviewSheet({ recordingId, title: fallbackTitle
                           <DateTimePicker value={expires} min={release || undefined} onChange={setExpires} placeholder="Select expiry date & time" />
                         </Field>
                       </div>
-                      <p className="text-caption text-muted-foreground">Times in your device timezone ({deviceTimezone()}). The batch's replay delay and access period still apply.</p>
+                      <p className="text-caption text-muted-foreground">Times are in {zoneLabel()}. The batch's replay delay and access period still apply.</p>
                     </fieldset>
                   </TabsContent>
 
@@ -315,7 +315,7 @@ export default function RecordingReviewSheet({ recordingId, title: fallbackTitle
                           v{h.version} · {h.snapshot.title}
                         </span>
                         <span className="shrink-0 text-muted-foreground">
-                          {h.snapshot.status} · {new Date(h.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                          {h.snapshot.status} · {formatDateTime(h.created_at)}
                         </span>
                       </li>
                     ))}

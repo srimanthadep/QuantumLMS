@@ -33,8 +33,8 @@ import type { DatedSession } from "@/components/live/LiveSessionsPanel"
 import { PROVIDER_LABEL, type Links } from "@/components/live/SessionScheduleForm"
 import { useNavigate } from "react-router-dom"
 import { api } from "@/lib/api"
-import { cn, dayInZone as dayKey } from "@/lib/utils"
-import { deviceTimezone, EmptyBlock, InlineAlert, MiniStat, TabHeader, toLocalInput } from "../parts"
+import { cn, dayInZone as dayKey, formatDate, formatDateTime, formatTime, toZoneInput, zoneLabel } from "@/lib/utils"
+import { EmptyBlock, InlineAlert, MiniStat, TabHeader } from "../parts"
 import MeetingLinkFields from "./MeetingLinkFields"
 import ScheduleSheet from "./ScheduleSheet"
 
@@ -48,13 +48,12 @@ const STATUS_TONE: Record<DatedSession["status"], BadgeTone> = { Scheduled: "inf
 const PROVIDER = PROVIDER_LABEL
 const OP_TITLE: Record<Operation, string> = { attendance: "Join records", settings: "Meeting link", reschedule: "Reschedule class", cancel: "Cancel class", override: "Override status" }
 
-const timeLabel = (iso: string, tz?: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: tz })
 function dayHeading(iso: string, tz?: string) {
   const key = dayKey(iso, tz)
   const today = dayKey(new Date().toISOString(), tz)
   const tomorrow = dayKey(new Date(Date.now() + 86_400_000).toISOString(), tz)
   const yesterday = dayKey(new Date(Date.now() - 86_400_000).toISOString(), tz)
-  const label = new Date(iso).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", timeZone: tz })
+  const label = formatDate(iso, tz, { weekday: "long", day: "numeric", month: "long" })
   if (key === today) return `Today · ${label}`
   if (key === tomorrow) return `Tomorrow · ${label}`
   if (key === yesterday) return `Yesterday · ${label}`
@@ -208,8 +207,8 @@ export default function BatchSessionsPanel({
     setReason("")
     setRecords([])
     setOperation(op)
-    setNewStart(toLocalInput(s.starts_at))
-    setNewEnd(toLocalInput(s.ends_at))
+    setNewStart(toZoneInput(s.starts_at, s.timezone))
+    setNewEnd(toZoneInput(s.ends_at, s.timezone))
     setOverride(s.status)
     setSelected(s)
     if (op === "attendance" || op === "settings") {
@@ -312,7 +311,7 @@ export default function BatchSessionsPanel({
               </p>
               <p className="mt-1 truncate text-[15px] font-semibold text-foreground">{nextClass.title}</p>
               <p className="truncate text-caption text-muted-foreground">
-                {dayHeading(nextClass.starts_at, nextClass.timezone)} · {timeLabel(nextClass.starts_at, nextClass.timezone)} · {nextClass.teacher_name ?? "Teacher pending"}
+                {dayHeading(nextClass.starts_at, nextClass.timezone)} · {formatTime(nextClass.starts_at, nextClass.timezone)} · {nextClass.teacher_name ?? "Teacher pending"}
               </p>
             </div>
             <Button size="sm" className="shrink-0" leftIcon={<ExternalLink aria-hidden="true" />} loading={busy === nextClass.id} disabled={Boolean(busy)} onClick={() => void openHost(nextClass)}>
@@ -388,8 +387,8 @@ export default function BatchSessionsPanel({
                       <li key={s.id} className={cn("flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center", s.status === "Cancelled" && "opacity-70")}>
                         <div className="flex w-full min-w-0 items-start gap-3 sm:items-center">
                           <div className="w-[72px] shrink-0 text-sm tabular-nums">
-                            <p className="font-semibold text-foreground">{timeLabel(s.starts_at, s.timezone)}</p>
-                            <p className="text-caption text-muted-foreground">{timeLabel(s.ends_at, s.timezone)}</p>
+                            <p className="font-semibold text-foreground">{formatTime(s.starts_at, s.timezone)}</p>
+                            <p className="text-caption text-muted-foreground">{formatTime(s.ends_at, s.timezone)}</p>
                           </div>
                           <span className={cn("hidden h-10 w-1 shrink-0 rounded-full sm:block", s.status === "Live" ? "bg-success" : s.status === "Cancelled" ? "bg-danger/50" : s.status === "Ended" ? "bg-border-strong" : "bg-info")} aria-hidden="true" />
                           <div className="min-w-0 flex-1">
@@ -499,7 +498,7 @@ export default function BatchSessionsPanel({
             <DialogTitle>{OP_TITLE[operation]}</DialogTitle>
             <DialogDescription>
               {selected?.title}
-              {selected && ` · ${dayHeading(selected.starts_at, selected.timezone)}, ${timeLabel(selected.starts_at, selected.timezone)}`}
+              {selected && ` · ${dayHeading(selected.starts_at, selected.timezone)}, ${formatTime(selected.starts_at, selected.timezone)}`}
             </DialogDescription>
           </DialogHeader>
           {dialogError && <InlineAlert tone="danger">{dialogError}</InlineAlert>}
@@ -517,7 +516,7 @@ export default function BatchSessionsPanel({
                       <Avatar name={r.name} size="sm" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
-                        <p className="text-caption text-muted-foreground">First click {new Date(r.joined_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
+                        <p className="text-caption text-muted-foreground">First click {formatDateTime(r.joined_at, selected?.timezone)}</p>
                       </div>
                       {verified ? (
                         <Badge tone={r.in_class ? "success" : r.present_seconds ? "primary" : "neutral"} size="sm">
@@ -564,7 +563,7 @@ export default function BatchSessionsPanel({
               )}
               {operation === "reschedule" && (
                 <>
-                  <p className="text-caption text-muted-foreground">Times in your device timezone ({deviceTimezone()}). The batch dates still apply.</p>
+                  <p className="text-caption text-muted-foreground">Times are in {zoneLabel(selected?.timezone)}. The batch dates still apply.</p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="New start">
                       <DateTimePicker value={newStart} onChange={setNewStart} placeholder="Select start date & time" />

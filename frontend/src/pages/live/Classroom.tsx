@@ -23,7 +23,7 @@ import {
 import { DisconnectReason, RoomEvent, Track, VideoPresets, type Participant, type Room, type ScreenShareCaptureOptions } from "livekit-client"
 import { Circle, Hand, Lock, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Power, Square, UserMinus, Users, Video, VideoOff, X, type LucideIcon } from "lucide-react"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatTime } from "@/lib/utils"
 import { useToast } from "@/components/ui/toast"
 import { CustomSelect } from "@/components/ui/select"
 import type { RoomPass } from "./QuantumLiveRoom"
@@ -206,7 +206,7 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
           <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap items-center gap-2">
             <span className="qlive-chip">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
-              Live <span className="tabular-nums text-white/70">{elapsedLabel(now, pass.session.starts_at)}</span>
+              Live <span className="tabular-nums text-white/70">{elapsedLabel(now, pass.session.starts_at, pass.session.timezone)}</span>
             </span>
             {recordingNow && (
               <span className="qlive-chip" title="This class is being recorded">
@@ -238,7 +238,7 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
 
       <footer className="flex flex-wrap items-center justify-center gap-2 px-3 py-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5 md:py-4">
         <div className="hidden min-w-0 items-center gap-3 text-[15px] text-white md:flex">
-          <span className="tabular-nums">{new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+          <span className="tabular-nums">{formatTime(now, pass.session.timezone)}</span>
           <span className="h-4 w-px bg-white/25" aria-hidden="true" />
           <span className="truncate font-medium" title={pass.session.title}>{pass.session.title}</span>
         </div>
@@ -399,9 +399,9 @@ function useNow(ms = 1000) {
 }
 
 /** Time since the scheduled start (or when it starts, before then). */
-function elapsedLabel(now: number, startsAt: string) {
+function elapsedLabel(now: number, startsAt: string, timezone: string) {
   const started = Date.parse(startsAt)
-  if (now < started) return `starts ${new Date(started).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+  if (now < started) return `starts ${formatTime(started, timezone)}`
   const s = Math.floor((now - started) / 1000)
   const h = Math.floor(s / 3600)
   return `${h ? `${h}:` : ""}${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`
@@ -576,7 +576,7 @@ function ClassChat({ chat, participants, host }: { chat: ReturnType<typeof useCl
                   <Lock className="h-3 w-3" aria-hidden="true" /> {m.mine ? `Private to ${m.privateWith}` : "Private to you"}
                 </span>
               )}
-              <span className="lk-timestamp">{new Date(m.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+              <span className="lk-timestamp">{formatTime(m.at)}</span>
             </span>
             <span className="lk-message-body">{m.text}</span>
           </li>

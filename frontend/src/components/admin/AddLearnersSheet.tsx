@@ -9,27 +9,34 @@ import { Progress } from "@/components/ui/progress"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { SegmentedControl } from "@/components/ui/tabs"
+import { CustomSelect } from "@/components/ui/select"
 import type { AdminBatch, BatchAvailableStudent, useAdminStore } from "@/data/adminStore"
 import { cn } from "@/lib/utils"
-import { seatTone, seatUtilization } from "./batchTheme"
-import { InlineAlert } from "./parts"
+import { seatTone, seatUtilization } from "@/pages/admin/views/batches/batchTheme"
+import { InlineAlert } from "@/pages/admin/views/batches/parts"
 
-interface BatchEnrollmentPanelProps {
+interface AddLearnersSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  batch: AdminBatch
-  fetchCandidates: ReturnType<typeof useAdminStore>["fetchBatchCandidates"]
-  addStudents: ReturnType<typeof useAdminStore>["addStudentsToBatch"]
-  onAdded: () => Promise<void>
-  onBusyChange: (busy: boolean) => void
+  store: Pick<ReturnType<typeof useAdminStore>, "courses" | "batches" | "fetchCandidates" | "enrolLearners">
+  /** Opened from a batch: the learners go into this one. */
+  batch?: AdminBatch
+  /** Opened from a course: preselects it. */
+  courseId?: string
+  onAdded?: () => Promise<void>
+  onBusyChange?: (busy: boolean) => void
   onToast?: (message: string) => void
 }
 
 const MAX_SELECTION = 200
 type Mode = "existing" | "new"
 
-/** Side sheet for adding learners: pick from the directory or create one, then choose roster or waitlist. */
-export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchCandidates, addStudents, onAdded, onBusyChange, onToast }: BatchEnrollmentPanelProps) {
+/** The one way to add learners, wherever it is opened from: who (directory or new), what they get (a course, a batch or both), and roster or waitlist. */
+export default function AddLearnersSheet({ open, onOpenChange, store, batch: fixedBatch, courseId: initialCourseId = "", onAdded, onBusyChange, onToast }: AddLearnersSheetProps) {
+  const { courses, batches, fetchCandidates, enrolLearners } = store
+  const [courseId, setCourseId] = useState(initialCourseId)
+  const [batchId, setBatchId] = useState(fixedBatch?.id ?? "")
+  const batch = fixedBatch ?? batches.find((b) => b.id === batchId)
   const [mode, setMode] = useState<Mode>("existing")
   const [search, setSearch] = useState("")
   const deferredSearch = useDeferredValue(search)
@@ -45,6 +52,8 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchC
   // Start fresh every time the sheet opens.
   useEffect(() => {
     if (!open) return
+    setCourseId(initialCourseId)
+    setBatchId(fixedBatch?.id ?? "")
     setMode("existing")
     setSearch("")
     setSelectedIds([])
@@ -55,19 +64,19 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchC
     setProgram("")
     setResults(null)
     setError(null)
-  }, [open])
+  }, [open, initialCourseId, fixedBatch?.id])
 
-  // Students not in the batch, searched on the server; only the first page of matches is listed.
+  // Students not in the chosen batch (everyone when there is none), searched on the server; only the first page of matches is listed.
   const [results, setResults] = useState<{ students: BatchAvailableStudent[]; total: number } | null>(null)
   const query = deferredSearch.trim().slice(0, 200)
   useEffect(() => {
     if (!open) return
     let active = true
-    fetchCandidates(batch.id, query)
+    fetchCandidates(batchId, query)
       .then((r) => { if (active) setResults(r) })
       .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Could not load students.") })
     return () => { active = false }
-  }, [open, batch.id, query, fetchCandidates])
+  }, [open, batchId, query, fetchCandidates])
   const visible = results?.students ?? []
   const total = results?.total ?? 0
   const selected = useMemo(() => new Set(selectedIds), [selectedIds])
@@ -75,11 +84,11 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchC
   const allVisibleSelected = visible.length > 0 && visibleSelected === visible.length
 
   const selectionCount = mode === "existing" ? selectedIds.length : name.trim() || email.trim() ? 1 : 0
-  const seatsLeft = Math.max(0, batch.maxSeats - batch.enrolledSeats)
+  const seatsLeft = batch ? Math.max(0, batch.maxSeats - batch.enrolledSeats) : Infinity
   const tooMany = status === "Active" && !autoWaitlist && selectionCount > seatsLeft
   const enrolling = status === "Waitlisted" ? 0 : Math.min(selectionCount, seatsLeft)
   const waitlisting = status === "Waitlisted" ? selectionCount : autoWaitlist ? Math.max(0, selectionCount - seatsLeft) : 0
-  const occupancy = seatUtilization(batch.enrolledSeats, batch.maxSeats)
+  const occupancy = batch ? seatUtilization(batch.enrolledSeats, batch.maxSeats) : 0
 
   const toggleStudent = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < MAX_SELECTION ? [...prev, id] : prev))
@@ -94,26 +103,31 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchC
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (saving || tooMany || !selectionCount) return
+    if (!courseId && !batchId) return setError("Choose a course, a batch, or both.")
     if (mode === "new" && name.trim().length < 2) return setError("Enter the learner's full name (at least 2 characters).")
     if (mode === "new" && !/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter a valid email address.")
     setError(null)
     setSaving(true)
-    onBusyChange(true)
+    onBusyChange?.(true)
     try {
-      const result = await addStudents(batch.id, {
+      const admission = await enrolLearners({
+        courseId,
+        batchId,
         ...(mode === "existing" ? { studentIds: selectedIds } : { name: name.trim(), email: email.trim(), program: program.trim() || undefined }),
         status,
         autoWaitlistWhenFull: autoWaitlist,
       })
-      const parts = [`${result.added_count} enrolled`, `${result.waitlisted_count} waitlisted`]
-      if (result.skipped_count) parts.push(`${result.skipped_count} already in this batch`)
+      const parts = admission ? [`${admission.addedCount} added to the batch`, `${admission.waitlistedCount} waitlisted`] : []
+      if (admission?.skippedCount) parts.push(`${admission.skippedCount} already in this batch`)
+      if (courseId) parts.push(`${selectionCount} ${selectionCount === 1 ? "learner has" : "learners have"} course access`)
       onToast?.(parts.join(" · "))
-      await onAdded()
+      await onAdded?.()
+      onOpenChange(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add learners. Your selection is kept here; try again.")
     } finally {
       setSaving(false)
-      onBusyChange(false)
+      onBusyChange?.(false)
     }
   }
 
@@ -126,15 +140,15 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchC
           {/* Header */}
           <div className="border-b border-border px-6 pb-4 pt-6 pr-12">
             <SheetTitle>Add learners</SheetTitle>
-            <SheetDescription className="mt-1">{batch.name}</SheetDescription>
-            <div className="mt-4 flex items-center gap-3">
+            <SheetDescription className="mt-1">{fixedBatch?.name ?? "Give learners a course, a live batch, or both."}</SheetDescription>
+            {batch && <div className="mt-4 flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <Progress value={occupancy} size="xs" tone={seatTone(occupancy)} label="Seats filled" />
               </div>
               <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
                 <span className="font-semibold text-foreground">{seatsLeft}</span> {seatsLeft === 1 ? "seat" : "seats"} left of {batch.maxSeats}
               </span>
-            </div>
+            </div>}
           </div>
 
           <fieldset disabled={saving} className="flex min-w-0 flex-1 flex-col gap-5 px-6 py-5">
@@ -216,9 +230,9 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchC
                 ) : (
                   <div className="px-6 py-10 text-center">
                     <Users className="mx-auto mb-2 h-6 w-6 text-subtle-foreground" aria-hidden="true" />
-                    <p className="text-sm font-medium text-foreground">{query ? "No students match" : "Everyone is already placed"}</p>
+                    <p className="text-sm font-medium text-foreground">{!results ? "Loading students…" : query ? "No students match" : batch ? "Everyone is already placed" : "No students yet"}</p>
                     <p className="mx-auto mt-1 max-w-xs text-caption text-muted-foreground">
-                      {query ? "Try another name, email or ID." : "Create a new learner to grow this cohort."}
+                      {query ? "Try another name, email or ID." : "Create a new learner instead."}
                     </p>
                     <Button type="button" variant="link" size="sm" className="mt-2" onClick={() => (query ? setSearch("") : setMode("new"))}>
                       {query ? "Clear search" : "Add a new learner"}
@@ -241,7 +255,25 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchC
               </section>
             )}
 
-            <section className="space-y-3">
+            <section className="grid gap-4 sm:grid-cols-2">
+              <Field label="Course" hint="Self-paced lessons.">
+                <CustomSelect value={courseId} onChange={(v) => { setCourseId(v); setError(null) }} placeholder="No course" options={[{ value: "", label: "No course" }, ...courses.map((c) => ({ value: c.id, label: c.title }))]} />
+              </Field>
+              <Field label="Live batch" hint="Classes and recordings.">
+                <CustomSelect
+                  value={batchId}
+                  disabled={Boolean(fixedBatch)}
+                  onChange={(v) => { setBatchId(v); setError(null) }}
+                  placeholder="No batch"
+                  options={[
+                    { value: "", label: "No batch" },
+                    ...(fixedBatch ? [fixedBatch] : batches.filter((b) => b.status === "Active" || b.status === "Upcoming")).map((b) => ({ value: b.id, label: `${b.name} (${b.enrolledSeats}/${b.maxSeats} seats)` })),
+                  ]}
+                />
+              </Field>
+            </section>
+
+            {batch && <section className="space-y-3">
               <p className="text-sm font-medium text-foreground">Place them on</p>
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Placement">
                 {(
@@ -278,7 +310,7 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchC
                   <Switch aria-label="Waitlist the overflow" checked={autoWaitlist} onCheckedChange={setAutoWaitlist} />
                 </label>
               )}
-            </section>
+            </section>}
 
             {tooMany && (
               <InlineAlert tone="warning">
@@ -291,7 +323,9 @@ export default function BatchEnrollmentPanel({ open, onOpenChange, batch, fetchC
           {/* Footer */}
           <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-6 py-4">
             <p className="text-caption text-muted-foreground" aria-live="polite">
-              {selectionCount ? (
+              {selectionCount && !batch ? (
+                courseId ? "Course access starts right away" : "Choose a course, a batch, or both"
+              ) : selectionCount ? (
                 <>
                   <span className="font-semibold text-success">{enrolling}</span> get a seat ·{" "}
                   <span className="font-semibold text-warning">{waitlisting}</span> to waitlist

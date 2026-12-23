@@ -1,5 +1,6 @@
 import { api } from "@/lib/api"
 import { accessToken } from "@/lib/auth"
+import { formatDateTime } from "@/lib/utils"
 
 export interface SupportTicket {
   id: string
@@ -97,16 +98,16 @@ export function mapDbTicketToSupportTicket(
             ? "student"
             : "agent") as "student" | "agent",
           message: r.content,
-          timestamp: new Date(r.created_at).toLocaleString(),
+          timestamp: formatDateTime(r.created_at),
           avatar: r.author_avatar || undefined,
         }))
       : [
           {
             id: `msg-${row.id}-init`,
-            sender: profile?.full_name || row.student_name || "Aarav Mehta",
+            sender: profile?.full_name || row.student_name || "Unknown requester",
             role: "student" as const,
             message: row.description,
-            timestamp: new Date(row.created_at).toLocaleString(),
+            timestamp: formatDateTime(row.created_at),
             avatar: profile?.avatar_url || row.student_avatar || undefined,
           },
         ]
@@ -152,9 +153,9 @@ export function mapDbTicketToSupportTicket(
     // Frontend presentation fields
     ticketNumber: row.id.startsWith("TKT-") ? `#${row.id}` : `#TKT-${row.id}`,
     studentId: row.student_id,
-    studentName: profile?.full_name || row.student_name || "Aarav Mehta",
-    studentEmail: profile?.email || row.student_email || "aarav.mehta@learner.ai",
-    studentBatch: profile?.batch || row.student_batch || "Class of 2027 · AI Engineering Cohort",
+    studentName: profile?.full_name || row.student_name || "Unknown requester",
+    studentEmail: profile?.email || row.student_email || "",
+    studentBatch: profile?.batch || row.student_batch || "",
     assignedAgent: row.last_update_by || "Support Team",
     messages,
   }

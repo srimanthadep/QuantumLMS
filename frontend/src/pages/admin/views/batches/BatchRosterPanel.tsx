@@ -23,7 +23,7 @@ import { SegmentedControl } from "@/components/ui/tabs"
 import type { AdminBatch, BatchRosterStatus, BatchRosterStudent, useAdminStore } from "@/data/adminStore"
 import { cn, csvCell } from "@/lib/utils"
 import ConfirmDialog, { type ConfirmRequest } from "../shared/ConfirmDialog"
-import BatchEnrollmentPanel from "./BatchEnrollmentPanel"
+import AddLearnersSheet from "@/components/admin/AddLearnersSheet"
 import { seatTone, seatUtilization } from "./batchTheme"
 import { EmptyBlock, InlineAlert, MiniStat, TabHeader } from "./parts"
 
@@ -48,7 +48,7 @@ const formatDate = (iso: string) => {
 
 /** Learners tab: who is in the cohort, how they're doing, and quick actions per learner. */
 export default function BatchRosterPanel({ batch, allBatches, store, onToast, onRosterLoaded, onBusyChange }: BatchRosterPanelProps) {
-  const { fetchBatchStudents, fetchBatchCandidates, addStudentsToBatch, updateBatchStudent, removeStudentFromBatch } = store
+  const { fetchBatchStudents, updateBatchStudent, removeStudentFromBatch } = store
   const [loading, setLoading] = useState(false)
   const [liveBatch, setLiveBatch] = useState<AdminBatch>(batch)
   const [students, setStudents] = useState<BatchRosterStudent[]>([])
@@ -392,19 +392,7 @@ export default function BatchRosterPanel({ batch, allBatches, store, onToast, on
         )}
       </Card>
 
-      <BatchEnrollmentPanel
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        batch={activeBatch}
-        fetchCandidates={fetchBatchCandidates}
-        addStudents={addStudentsToBatch}
-        onAdded={async () => {
-          await loadRoster()
-          setAddOpen(false)
-        }}
-        onBusyChange={onBusyChange}
-        onToast={onToast}
-      />
+      <AddLearnersSheet open={addOpen} onOpenChange={setAddOpen} store={store} batch={activeBatch} onAdded={loadRoster} onBusyChange={onBusyChange} onToast={onToast} />
 
       <Dialog open={!!transfer} onOpenChange={(o) => !o && !busyId && setTransfer(null)}>
         <DialogContent className="max-w-md">

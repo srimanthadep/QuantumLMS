@@ -8,7 +8,7 @@ import { authenticate, me } from "../http.js"
 import type { DeliveryOptions } from "../modules/student/notify.js"
 import { offeringScope } from "../assessments/access.js"
 import { publishRealtime } from "./realtime.js"
-import { fmtLocal } from "../lib/time.js"
+import { fmtLocal, zoneLabel } from "../lib/time.js"
 
 async function allowed(tx:Tx,ctx:AppContext,row:typeof notification_outbox.$inferSelect) {
   const [user]=await tx.select().from(users).where(eq(users.id,row.recipient_id));if(!user||user.disabled_at)return false
@@ -75,9 +75,9 @@ export async function notifyCohort(tx:Tx,batch:string,title:string,message:strin
 export async function enqueueReminders(ctx:AppContext) {
   await ctx.db.transaction(async tx=>{
     const sessions=await tx.execute(sql`select id,batch_id,title,starts_at,timezone from lms.live_sessions where status='Scheduled' and starts_at>now() and starts_at<=now()+${ctx.config.SESSION_REMINDER_MINUTES}*interval '1 minute'`)
-    for(const s of sessions.rows){const starts=new Date(s.starts_at as string).toISOString();await notifyCohort(tx,String(s.batch_id),"Class starting soon",`${s.title} starts at ${fmtLocal(new Date(starts),String(s.timezone||ctx.config.CAMPUS_TZ))} (${String(s.timezone||ctx.config.CAMPUS_TZ)}). Open your schedule to join.`,{key:`session-reminder:${s.id}:${starts}`,guard:{session:s.id,starts}})}
+    for(const s of sessions.rows){const starts=new Date(s.starts_at as string).toISOString();await notifyCohort(tx,String(s.batch_id),"Class starting soon",`${s.title} starts at ${fmtLocal(new Date(starts),String(s.timezone||ctx.config.CAMPUS_TZ))}. Open your schedule to join.`,{key:`session-reminder:${s.id}:${starts}`,guard:{session:s.id,starts}})}
     // Learner and assessment pairs still owed a notice. Inserted set-wise with the keys and guards notify() would write;
-    // `iso` matches Date.toISOString() and the due text matches fmtLocal(), so rows from older releases still deduplicate.
+    // `iso` matches Date.toISOString(), so rows from older releases still deduplicate.
     const owed=sql`(select * from (select distinct ao.id,ao.title,ao.quiz_id,g.student_id,
       case when ao.days_after_enrollment is null then ao.due_at else least(ao.due_at,(select min(starts_at) from lms.entitlement_grants where student_id=g.student_id and offer_id=ao.offer_id and batch_id is null)+ao.days_after_enrollment*interval '1 day') end as due
       from lms.assessment_offerings ao join lms.entitlement_grants g on g.course_id=ao.course_id
@@ -94,7 +94,7 @@ export async function enqueueReminders(ctx:AppContext) {
       on conflict (event_key) do nothing`)
     await tx.execute(sql`insert into lms.notification_outbox (event_key,recipient_id,kind,title,message,link,preference,guard)
       select 'assessment-due:'||x.id||':'||${iso}||':'||x.student_id,x.student_id,'assessment','Assessment due soon',
-        x.title||' is due '||to_char(x.due at time zone ${ctx.config.CAMPUS_TZ}::text,'Mon FMDD, FMHH12:MI AM')||'.',${link},'assessments',${guard}
+        x.title||' is due '||to_char(x.due at time zone ${ctx.config.CAMPUS_TZ}::text,'Mon FMDD, FMHH12:MI AM')||${` ${zoneLabel(new Date(), ctx.config.CAMPUS_TZ)}.`}::text,${link},'assessments',${guard}
       from ${owed} where x.due<=now()+${ctx.config.ASSESSMENT_DUE_REMINDER_HOURS}*interval '1 hour'
       on conflict (event_key) do nothing`)
     await tx.execute(sql`insert into lms.notification_outbox (event_key,recipient_id,kind,title,message,link)

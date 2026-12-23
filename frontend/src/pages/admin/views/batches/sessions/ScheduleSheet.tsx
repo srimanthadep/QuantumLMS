@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Switch } from "@/components/ui/switch"
 import { asProvider, type Links } from "@/components/live/SessionScheduleForm"
 import { api } from "@/lib/api"
-import { cn, dayInZone, lastDayInZone } from "@/lib/utils"
+import { cn, dayInZone, lastDayInZone, zoneLabel } from "@/lib/utils"
 import { InlineAlert } from "../parts"
 import MeetingLinkFields from "./MeetingLinkFields"
 
@@ -171,7 +171,7 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
           <div className="border-b border-border px-6 pb-4 pt-6 pr-12">
             <SheetTitle>{rule ? "Edit weekly schedule" : "Schedule classes"}</SheetTitle>
             <SheetDescription className="mt-1">
-              {batch?.name ?? "This batch"} · times in {timezone}. Learners get the meeting link only when joining opens.
+              {batch?.name ?? "This batch"} · times in {zoneLabel(timezone)}. Learners get the meeting link only when joining opens.
             </SheetDescription>
           </div>
 
@@ -359,7 +359,7 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
                             {new Date(`${o.local_date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
                           </span>
                           <span className="tabular-nums text-muted-foreground">
-                            {time} {timezone}
+                            {time} {zoneLabel(timezone)}
                           </span>
                         </li>
                       ))}

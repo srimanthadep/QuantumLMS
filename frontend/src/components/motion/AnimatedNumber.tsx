@@ -15,7 +15,7 @@ interface AnimatedNumberProps {
   suffix?: string
 }
 
-/** Counts from 0 to `value` once it is in view. Tabular numerals keep width stable. */
+/** Counts up from 0 once it is in view; a later change counts on from the number already shown. Tabular numerals keep width stable. */
 export default function AnimatedNumber({
   value,
   format,
@@ -30,6 +30,8 @@ export default function AnimatedNumber({
   const inView = useInView(ref, { once: true, margin: "-20px" })
   const reduced = useReducedMotion()
   const [display, setDisplay] = useState(reduced ? value : 0)
+  const shown = useRef(display)
+  shown.current = display
 
   const fmt =
     format ??
@@ -46,7 +48,7 @@ export default function AnimatedNumber({
       return
     }
     if (!inView) return
-    const controls = animate(0, value, {
+    const controls = animate(shown.current, value, {
       duration,
       ease: [0.22, 1, 0.36, 1],
       onUpdate: (v) => setDisplay(v),

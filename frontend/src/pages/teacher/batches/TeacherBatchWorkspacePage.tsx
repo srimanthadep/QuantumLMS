@@ -34,11 +34,11 @@ import CourseCover from "@/components/shared/CourseCover"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
 import { api } from "@/lib/api"
 import { useResource } from "@/lib/resource"
-import { cn } from "@/lib/utils"
+import { cn, formatDate, formatWeekdayTime, inZone } from "@/lib/utils"
 import { Detail, Stat } from "@/pages/admin/views/batches/parts"
 import BatchSessionsPanel from "@/pages/admin/views/batches/sessions/BatchSessionsPanel"
 import BatchRecordingsPanel from "@/pages/admin/views/batches/recordings/BatchRecordingsPanel"
-import { batchStatusTone, batchTimeline, formatShortDateRange, safeHref, seatTone, seatUtilization, SHORT_DELIVERY_MODE } from "@/pages/admin/views/batches/batchTheme"
+import { batchStatusLabel, batchStatusTone, batchTimeline, formatShortDateRange, safeHref, seatTone, seatUtilization, SHORT_DELIVERY_MODE } from "@/pages/admin/views/batches/batchTheme"
 import Student360Sheet from "@/pages/admin/views/shared/Student360Sheet"
 import { useTabParam } from "@/pages/admin/views/shared/useTabParam"
 import { teacherBatchTheme, toAdminBatch, type TeacherBatchDetail } from "./teacherBatch"
@@ -55,7 +55,7 @@ const WEEK = 7 * 86_400_000
 const attendance = (s: Learner) => (s.sessions_held > 0 ? Math.round((s.sessions_attended / s.sessions_held) * 100) : null)
 const lessonPct = (s: Learner, total: number) => (total > 0 ? Math.min(100, Math.round((s.completed_lessons / total) * 100)) : null)
 const inactive = (s: Learner) => !s.last_activity || Date.now() - new Date(s.last_activity).getTime() > WEEK
-const dateLabel = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—")
+const dateLabel = (iso: string | null) => formatDate(iso) || "—"
 const ago = (iso: string | null) => {
   if (!iso) return "Not yet"
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
@@ -117,7 +117,7 @@ export default function TeacherBatchWorkspacePage() {
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="min-w-0 break-words">{batch.name}</span>
             <Badge tone={batchStatusTone(batch)} dot>
-              {batch.lifecycle ?? batch.status}
+              {batchStatusLabel(batch)}
             </Badge>
           </span>
         }
@@ -354,7 +354,7 @@ function Overview({
           ) : (
             <ul className="divide-y divide-border border-t border-border">
               {upcoming.map((s) => {
-                const d = new Date(s.starts_at)
+                const d = inZone(s.starts_at, s.timezone)
                 return (
                   <li key={s.id} className="flex items-center gap-3 px-5 py-3">
                     <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-md bg-surface-2 text-center" aria-hidden="true">
@@ -364,7 +364,7 @@ function Overview({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">{s.title}</p>
                       <p className="truncate text-caption text-muted-foreground">
-                        {d.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })} · {s.teacher_name}
+                        {formatWeekdayTime(s.starts_at, s.timezone)} · {s.teacher_name}
                       </p>
                     </div>
                     {s.status === "Live" && (

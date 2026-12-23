@@ -26,6 +26,7 @@ import {
 
 export { TAG_CONFIG, type AlumniProfile }
 import type { StudentNavPage } from "./studentTypes"
+import { api } from "@/lib/api"
 import { CustomSelect } from "@/components/ui/select"
 import PageHeader from "@/components/ui/page-header"
 import { Card } from "@/components/ui/card"
@@ -292,6 +293,29 @@ interface AlumniPageProps {
 }
 
 export default function AlumniPage({ onNavigate: _onNavigate, onToast, hideHeader = false, adminControls }: AlumniPageProps) {
+  const [requesting, setRequesting] = useState(false)
+  // Alumni have no accounts here, so the support desk makes the introduction and answers on the ticket.
+  const requestMentorship = async (alumni: AlumniProfile) => {
+    setRequesting(true)
+    try {
+      const { ticket } = await api.post<{ ticket: { id: string } }>(
+        "/student/support/tickets",
+        {
+          category: "Others",
+          subject: `Mentorship request: ${alumni.name}`.slice(0, 200),
+          description: `I'd like to be introduced to ${alumni.name} (${alumni.role} at ${alumni.currentCompany}) for mentorship.`,
+          priority: "Low",
+        },
+        "Your request couldn't be sent.",
+      )
+      onToast(`Request sent. The support desk will reply on ${ticket.id}, under Support.`)
+      setSelectedAlumni(null)
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Your request couldn't be sent.")
+    } finally {
+      setRequesting(false)
+    }
+  }
   const { profiles: alumniProfiles, metrics } = useAlumniNetwork(adminControls ? "admin" : "student")
   const [backgroundFilter, setBackgroundFilter] = useState<string>("all")
   const [locationFilter, setLocationFilter] = useState<string>("all")
@@ -987,12 +1011,8 @@ export default function AlumniPage({ onNavigate: _onNavigate, onToast, hideHeade
                   variant="primary"
                   size="sm"
                   leftIcon={<MessageSquare className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    onToast(
-                      `Mentorship request sent to ${selectedAlumni.name}! They typically respond within 24 hours.`
-                    )
-                    setSelectedAlumni(null)
-                  }}
+                  loading={requesting}
+                  onClick={() => void requestMentorship(selectedAlumni)}
                 >
                   Request Mentorship
                 </Button>

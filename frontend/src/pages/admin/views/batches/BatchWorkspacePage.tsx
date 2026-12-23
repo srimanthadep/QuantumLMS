@@ -34,7 +34,7 @@ import CourseCover from "@/components/shared/CourseCover"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
 import type { AdminBatch, useAdminStore } from "@/data/adminStore"
 import { api } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, formatDateTime, formatWeekdayTime, inZone } from "@/lib/utils"
 import ConfirmDialog, { type ConfirmRequest } from "../shared/ConfirmDialog"
 import { useTabParam } from "../shared/useTabParam"
 import BatchAdmissionPanel from "./BatchAdmissionPanel"
@@ -45,6 +45,7 @@ import { Detail, Stat } from "./parts"
 import BatchRecordingsPanel from "./recordings/BatchRecordingsPanel"
 import {
   batchInstructorNames,
+  batchStatusLabel,
   batchStatusTone,
   batchTimeline,
   formatShortDateRange,
@@ -143,6 +144,18 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeBatch?.id])
 
+  // Another tab can change the same batch (saving the team renames the instructor). Take those values, and keep what is being edited here.
+  useEffect(() => {
+    if (!storeBatch || initializedFor !== storeBatch.id) return
+    const latest = createBatchFields(storeBatch, courses, instructors[0] || "")
+    setFields((draft) => {
+      const edited = Object.fromEntries(Object.entries(draft).filter(([k, v]) => v !== savedFields[k as keyof BatchEditableFields]))
+      return { ...latest, ...edited }
+    })
+    setSavedFields(latest)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeBatch])
+
   const settingsDirty = (Object.keys(fields) as (keyof BatchEditableFields)[]).some((k) => fields[k] !== savedFields[k])
   const anyDirty = settingsDirty || admissionDirty
   const busy = savingSettings || enrollmentBusy || admissionBusy
@@ -162,7 +175,7 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
       if (!anyDirty) return navigate(path)
       setConfirm({
         title: "Leave without saving?",
-        description: `Your ${settingsDirty && admissionDirty ? "settings and admission" : admissionDirty ? "admission" : "settings"} changes haven't been saved.`,
+        description: `Your ${settingsDirty && admissionDirty ? "details and admission" : admissionDirty ? "admission" : "details"} changes haven't been saved.`,
         confirmLabel: "Discard and leave",
         onConfirm: () => navigate(path),
       })
@@ -198,7 +211,7 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
       setSavedFields(saved)
       onToast?.(`Saved "${payload.name}"`)
     } catch (err) {
-      setSettingsError(err instanceof Error ? err.message : "Could not save batch settings.")
+      setSettingsError(err instanceof Error ? err.message : "Could not save the batch details.")
     } finally {
       setSavingSettings(false)
     }
@@ -295,7 +308,7 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="min-w-0 break-words">{batch.name}</span>
             <Badge tone={batchStatusTone(batch)} dot>
-              {batch.lifecycle ?? batch.status}
+              {batchStatusLabel(batch)}
             </Badge>
           </span>
         }
@@ -383,7 +396,7 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
             Recordings
           </TabsTrigger>
           <TabsTrigger value="settings" disabled={busy}>
-            Settings
+            Details
             {settingsDirty && <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-label="unsaved changes" />}
           </TabsTrigger>
         </TabsList>
@@ -401,6 +414,8 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
             <BatchAdmissionPanel
               key={batch.id}
               batchId={batch.id}
+              revision={[batch.startDate, batch.endDate, batch.timezone, batch.price, batch.maxSeats].join("|")}
+              onEditDetails={() => setTab("settings")}
               onSaved={refreshOperations}
               onDirtyChange={setAdmissionDirty}
               onBusyChange={setAdmissionBusy}
@@ -454,18 +469,17 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
 // Overview: stage, launch checklist, next classes and key details.
 
 type Admission = {
-  batch: { lifecycle: string; offer_id: string | null; minimum_paid_registrations: number | null; max_seats: number; registration_deadline: string | null }
+  batch: { lifecycle: string; minimum_paid_registrations: number | null; max_seats: number; starts_at: string | null; ends_at: string | null; registration_deadline: string | null; timezone: string }
   teachers: { id: string }[]
   paid: number
   available: number
+  price: number
 }
-type Offer = { id: string; status: string; price: number; title: string }
 
 const STAGES = ["Draft", "Recruiting", "Ready", "Scheduled", "Running", "Completed"]
 
 function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) => void }) {
   const [admission, setAdmission] = useState<Admission | null>(null)
-  const [offers, setOffers] = useState<Offer[]>([])
   const [sessions, setSessions] = useState<DatedSession[] | null>(null)
   const [error, setError] = useState("")
 
@@ -474,14 +488,12 @@ function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) 
     setError("")
     Promise.allSettled([
       api.get<Admission>(`/admin/batches/${batch.id}/admission`, { bypassCache: true }),
-      api.get<{ offers: Offer[] }>("/admin/offers", { bypassCache: true }),
       api.get<{ sessions: DatedSession[] }>(`/sessions?${new URLSearchParams({ batch_id: batch.id, from: new Date().toISOString() })}`, { bypassCache: true }),
-    ]).then(([a, o, s]) => {
+    ]).then(([a, s]) => {
       if (cancelled) return
       if (a.status === "fulfilled") setAdmission(a.value)
-      if (o.status === "fulfilled") setOffers(o.value.offers ?? [])
       setSessions(s.status === "fulfilled" ? (s.value.sessions ?? []) : [])
-      const failed = [a, o, s].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
+      const failed = [a, s].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
       if (failed) setError(failed.reason instanceof Error ? failed.reason.message : "Some batch details could not load.")
     })
     return () => {
@@ -491,22 +503,18 @@ function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) 
 
   const lifecycle = admission?.batch.lifecycle ?? batch.lifecycle ?? ""
   const stageIndex = STAGES.indexOf(lifecycle)
-  const offer = offers.find((o) => o.id === admission?.batch.offer_id)
-  const minimum = admission?.batch.minimum_paid_registrations ?? null
+  // Free batches have nothing to pay, so only a priced one has a minimum (60% of the seats unless set). Same rule as the server.
+  const minimum = admission && admission.price > 0 ? (admission.batch.minimum_paid_registrations ?? Math.ceil(admission.batch.max_seats * 0.6)) : null
   const upcoming = (sessions ?? []).filter((s) => s.status !== "Cancelled").slice(0, 4)
 
   const steps = admission
     ? [
-        { label: "Link a live offer", detail: offer ? `${offer.title}` : "Learners register and pay through it", done: Boolean(offer), tab: "admissions" as TabId },
-        { label: "Publish the offer", detail: offer ? `Currently ${offer.status.toLowerCase()}` : "Choose an offer first", done: offer?.status === "Published", tab: "admissions" as TabId },
+        { label: "Set the dates", detail: admission.batch.starts_at ? formatShortDateRange(batch.startDate, batch.endDate) : "No dates yet", done: Boolean(admission.batch.starts_at && admission.batch.ends_at), tab: "settings" as TabId },
+        { label: "Set the registration deadline", detail: formatDateTime(admission.batch.registration_deadline, admission.batch.timezone) || "No deadline yet", done: Boolean(admission.batch.registration_deadline), tab: "admissions" as TabId },
+        { label: "Open registration", detail: stageIndex >= 1 ? "Learners can join" : `${admission.price > 0 ? "Learners pay at checkout" : "Free batch"} · opens from Admissions & team`, done: stageIndex >= 1, tab: "admissions" as TabId },
         { label: "Assign the teaching team", detail: admission.teachers.length ? `${admission.teachers.length} teacher${admission.teachers.length === 1 ? "" : "s"} assigned` : "No teachers yet", done: admission.teachers.length > 0, tab: "admissions" as TabId },
-        { label: "Schedule live classes", detail: sessions?.length ? `${sessions.length} upcoming` : "No upcoming classes", done: Boolean(sessions?.length), tab: "sessions" as TabId },
-        {
-          label: "Reach the minimum registrations",
-          detail: minimum !== null ? `${admission.paid} of ${minimum} paid` : `${admission.paid} paid so far`,
-          done: minimum !== null ? admission.paid >= minimum : false,
-          tab: "learners" as TabId,
-        },
+        { label: "Schedule live classes", detail: sessions?.length ? `${sessions.length} upcoming` : "No upcoming classes", done: Boolean(sessions?.length) || stageIndex >= 3, tab: "sessions" as TabId },
+        ...(minimum !== null ? [{ label: "Reach the minimum registrations", detail: `${admission.paid} of ${minimum} paid`, done: admission.paid >= minimum, tab: "learners" as TabId }] : []),
       ]
     : []
   const doneCount = steps.filter((s) => s.done).length
@@ -562,7 +570,7 @@ function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) 
             <div className="mt-5 grid grid-cols-3 divide-x divide-border rounded-md bg-surface-2 py-3 text-center">
               {[
                 { label: "Paid registrations", value: admission.paid },
-                { label: "Needed to start", value: minimum ?? "Not set" },
+                { label: "Needed to start", value: minimum ?? "None" },
                 { label: "Seats available", value: admission.available },
               ].map((m) => (
                 <div key={m.label} className="px-2">
@@ -648,7 +656,7 @@ function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) 
           ) : (
             <ul className="divide-y divide-border border-t border-border">
               {upcoming.map((s) => {
-                const d = new Date(s.starts_at)
+                const d = inZone(s.starts_at, s.timezone)
                 return (
                   <li key={s.id} className="flex items-center gap-3 px-5 py-3">
                     <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-md bg-surface-2 text-center" aria-hidden="true">
@@ -658,7 +666,7 @@ function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) 
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">{s.title}</p>
                       <p className="truncate text-caption text-muted-foreground">
-                        {d.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })} · {s.teacher_name}
+                        {formatWeekdayTime(s.starts_at, s.timezone)} · {s.teacher_name}
                       </p>
                     </div>
                     {s.status === "Live" && (
@@ -686,7 +694,7 @@ function BatchOverview({ batch, onGo }: { batch: AdminBatch; onGo: (tab: TabId) 
             <Detail icon={Hourglass} label="Access" value={`${batch.accessExpiryMonths} months`} />
           </dl>
           <Button size="sm" variant="ghost" className="mt-3 -ml-2" onClick={() => onGo("settings")}>
-            Edit settings
+            Edit details
           </Button>
         </Card>
       </div>

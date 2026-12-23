@@ -1,5 +1,6 @@
 import type { BadgeTone } from "@/components/ui/badge"
 import type { Preferences, QueueItem, QueueState, ReevaluationItem, RequestStatus } from "./types"
+import { formatDate, formatDateTime } from "@/lib/utils"
 
 /** Display helpers for the evaluator portal. Pure functions over the API rows. */
 
@@ -49,8 +50,8 @@ export function relTime(iso: string | null | undefined, now = Date.now()): strin
   return shortDate(iso)
 }
 
-export const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-export const dateTime = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+export const shortDate = (iso: string) => formatDate(iso, null, { day: "numeric", month: "short" })
+export const dateTime = (iso: string) => formatDateTime(iso)
 
 /** "Due today", "Due tomorrow", "Due in 5 days", "Closed 6 days ago". */
 export function dueLabel(iso: string, now = Date.now()): { label: string; urgent: boolean; closed: boolean } {

@@ -1,4 +1,5 @@
 import { admit, cancelRegistration, lockBatch, availableSeats } from "../../learning/admission.js"
+import { defaultDeadline } from "../../learning/lifecycle.js"
 import { setBatchPrice } from "../../learning/batch-offer.js"
 import { batch_registrations } from "../../db/schema.js"
 import { asc, eq, inArray, sql } from "drizzle-orm"
@@ -487,13 +488,15 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         await tx.execute(sql`select coalesce(min(position), 0)::int as "minPos" from lms.cohort_batches`)
       ).rows as { minPos: number }[]
 
+      const window = liveWindow(startDate, endDate, b.timezone)
       await tx.insert(cohort_batches).values({
         id: batchId,
         name: b.name,
         course_id: course?.id ?? null,
         instructor: b.instructor || course?.instructor || "Srimanth",
         instructor_avatar: b.instructor_avatar ?? "",
-        ...liveWindow(startDate, endDate, b.timezone),
+        ...window,
+        registration_deadline: defaultDeadline(window.starts_at),
         schedule: b.schedule,
         timezone: b.timezone,
         max_seats: b.max_seats,
@@ -636,7 +639,11 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
       const datesChanged = nextStart !== currentStart || nextEnd !== currentEnd || (b.timezone !== undefined && b.timezone !== existing.timezone)
       if (datesChanged && nextStart && nextEnd) {
         if (["Running", "Completed", "Cancelled"].includes(locked.lifecycle)) throw conflict("The dates of a running or closed batch are locked")
-        Object.assign(updateSet, liveWindow(nextStart, nextEnd, b.timezone ?? existing.timezone))
+        const window = liveWindow(nextStart, nextEnd, b.timezone ?? existing.timezone)
+        Object.assign(updateSet, window)
+        // Dates are edited here only, so the deadline has to stay possible: registration closes by the start unless late joining is on.
+        const deadline = locked.registration_deadline
+        if (!deadline || (deadline > window.starts_at && !locked.allow_late_join)) updateSet.registration_deadline = defaultDeadline(window.starts_at)
       }
       if (b.schedule !== undefined) updateSet.schedule = b.schedule
       if (b.timezone !== undefined) updateSet.timezone = b.timezone

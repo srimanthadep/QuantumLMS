@@ -25,6 +25,7 @@ import {
   Textarea,
   Tooltip,
 } from "@/components/ui"
+import ConfirmDialog, { type ConfirmRequest } from "@/pages/admin/views/shared/ConfirmDialog"
 import CopyButton from "@/components/student/CopyButton"
 import type { NoteItem } from "./studentTypes"
 import { downloadTextFile, relTime } from "./studentUtils"
@@ -58,6 +59,7 @@ export default function MyNotesPage({ onToast }: MyNotesPageProps) {
   const COURSES = useMemo(() => [...new Set([...view.courses.map((c) => c.title), ...notes.map((n) => n.course).filter(Boolean)])], [view.courses, notes])
   const EMPTY = { title: "", course: COURSES[0] ?? "", tags: "", content: "", snippet: "" }
   const [query, setQuery] = useState("")
+  const [confirming, setConfirming] = useState<ConfirmRequest | null>(null)
   const [course, setCourse] = useState("all")
   const [tag, setTag] = useState<string | null>(null)
   const [editing, setEditing] = useState<Note | "new" | null>(null)
@@ -322,7 +324,7 @@ export default function MyNotesPage({ onToast }: MyNotesPageProps) {
                       </Button>
                     </Tooltip>
                     <Tooltip content="Delete">
-                      <Button variant="ghost" size="icon-sm" aria-label="Delete note" onClick={() => remove(n)} className="hover:text-danger">
+                      <Button variant="ghost" size="icon-sm" aria-label="Delete note" onClick={() => setConfirming({ title: "Delete this note?", description: `"${n.title}" will be removed from your notes.`, confirmLabel: "Delete note", onConfirm: () => remove(n) })} className="hover:text-danger">
                         <Trash2 aria-hidden="true" />
                       </Button>
                     </Tooltip>
@@ -456,6 +458,7 @@ export default function MyNotesPage({ onToast }: MyNotesPageProps) {
           </form>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
     </div>
   )
 }

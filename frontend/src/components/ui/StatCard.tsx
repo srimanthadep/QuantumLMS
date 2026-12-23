@@ -2,6 +2,7 @@ import React from "react"
 import { cn } from "@/lib/utils"
 import type { MetricItem } from "../../types"
 import { Icon } from "../Icon"
+import { Skeleton } from "./skeleton"
 import AnimatedNumber from "../motion/AnimatedNumber"
 import Sparkline from "../charts/Sparkline"
 
@@ -49,6 +50,8 @@ export interface StatCardProps {
   isActive?: boolean
   /** Optional trailing series drawn as a sparkline. */
   sparkline?: number[]
+  /** The value isn't known yet: shows a placeholder, never a zero. */
+  loading?: boolean
 }
 
 /** Splits "₹4,82,000", "96.2%" or "3 Due" into prefix / number / suffix so the number can animate. */
@@ -84,6 +87,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   onClick,
   isActive = false,
   sparkline,
+  loading = false,
 }) => {
   const resolvedTitle = item ? item.label : title || ""
   const resolvedValue = item ? item.value : (value ?? "")
@@ -146,13 +150,17 @@ export const StatCard: React.FC<StatCardProps> = ({
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <strong className="block truncate text-[26px] max-sm:text-[22px] font-semibold leading-8 tracking-tight text-foreground">
-            {numeric ? (
+            {loading ? (
+              <Skeleton className="my-1 h-6 w-16" />
+            ) : numeric ? (
               <AnimatedNumber value={numeric.num} decimals={numeric.decimals} prefix={numeric.prefix} suffix={numeric.suffix} />
             ) : (
               resolvedValue
             )}
           </strong>
-          {trendText && (
+          {loading ? (
+            <Skeleton className="mt-1.5 h-3 w-24" />
+          ) : trendText && (
             <span
               className={cn(
                 "mt-0.5 block truncate text-caption font-medium tabular-nums",
@@ -165,7 +173,7 @@ export const StatCard: React.FC<StatCardProps> = ({
           )}
         </div>
         {/* Narrow cards (two-up on phones) drop the sparkline so the value never truncates. */}
-        {sparkline && sparkline.length > 1 && (
+        {!loading && sparkline && sparkline.length > 1 && (
           <Sparkline data={sparkline} stroke={TONE_STROKE[resolvedTone]} className="hidden h-8 w-20 shrink-0 @min-[12rem]:block" />
         )}
       </div>

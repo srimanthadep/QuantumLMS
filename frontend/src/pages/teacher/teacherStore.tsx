@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { api } from "@/lib/api"
-import { timeAgo } from "@/lib/utils"
+import { formatDate, inZone, timeAgo, toZoneInput } from "@/lib/utils"
 import type {
   AIMonitoringData,
   CalendarEventItem,
@@ -11,13 +11,12 @@ import type {
   LiveAttendanceRecord,
   LiveSessionItem,
   ModuleAssignmentItem,
-  ReportItem,
   SessionRecordingItem,
   StudentItem,
   TeachingSuggestionItem,
 } from "@/types"
 import { useSession } from "@/app/session"
-import { isoDate } from "./teacherUtils"
+import { isoDate, learnerStatus } from "./teacherUtils"
 
 // last_seen_at is refreshed at most every 5 minutes while someone uses the app, so within 10 minutes counts as online.
 const seenLabel = (iso: string | null | undefined) => {
@@ -72,10 +71,10 @@ function save(key: string, value: unknown) {
 
 /** Day and local start and end of a campus event. A missing or next-day end shows as one hour, kept within the day. */
 function campusEventTimes(startsAt?: string | null, endsAt?: string | null): Pick<CalendarEventItem, "startDate" | "startTime" | "endTime"> {
-  const start = startsAt ? new Date(startsAt) : null
+  const start = startsAt ? inZone(startsAt) : null
   if (!start || Number.isNaN(start.getTime())) return { startDate: "", startTime: "10:00", endTime: "11:00" }
   const clock = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
-  const end = endsAt ? new Date(endsAt) : null
+  const end = endsAt ? inZone(endsAt) : null
   const sameDay = end && isoDate(end) === isoDate(start) && end > start
   const fallback = new Date(Math.min(start.getTime() + 3_600_000, new Date(start).setHours(23, 59, 0, 0)))
   return { startDate: isoDate(start), startTime: clock(start), endTime: clock(sameDay ? end : fallback) }
@@ -128,8 +127,9 @@ interface TeacherData {
   doubts: DoubtItem[]
   events: CalendarEventItem[]
   recordings: SessionRecordingItem[]
-  reports: ReportItem[]
   suggestions: TeachingSuggestionItem[]
+  /** True once the first load has finished, so pages can hold back zeros until then. */
+  loaded: boolean
   attendance: LiveAttendanceRecord[]
   monitoring: AIMonitoringData
   assignments: Record<string, ModuleAssignmentItem>
@@ -151,9 +151,7 @@ interface TeacherData {
 
 
 
-  addReport: (r: Omit<ReportItem, "id">) => void
   updateStudent: (id: string, patch: Partial<StudentItem>) => void
-  addStudent: (s: Pick<StudentItem, "name" | "email" | "assignedCourse">) => void
   dismissSuggestion: (id: string) => void
 
   gradeSubmission: (key: string, studentId: string, score: number, feedback: string) => void
@@ -163,13 +161,13 @@ const TeacherDataContext = createContext<TeacherData | null>(null)
 
 export function TeacherDataProvider({ onToast, children }: { onToast: (msg: string) => void; children: ReactNode }) {
   const { user } = useSession()
-  const [courses, setCourses] = useState<CourseItem[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [courseRows, setCourses] = useState<CourseItem[]>([])
   const [students, setStudents] = useState<StudentItem[]>([])
   const [sessions, setSessions] = useState<LiveSessionItem[]>([])
   const [doubts, setDoubts] = useState<DoubtItem[]>(() => load(KEYS.doubts, []))
   const [events, setEvents] = useState<CalendarEventItem[]>(() => load(KEYS.events, []))
   const [recordings, setRecordings] = useState<SessionRecordingItem[]>([])
-  const [reports, setReports] = useState<ReportItem[]>([])
   const [suggestions, setSuggestions] = useState<TeachingSuggestionItem[]>([])
   const [assignments, setAssignments] = useState<Record<string, ModuleAssignmentItem>>({})
 
@@ -191,6 +189,8 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
           api.get<{ recordings: { id:string;session_id:string;title:string;course_title:string|null;course_code:string|null;starts_at:string|null;processing_state:string;duration_seconds:number|null }[] }>("/recordings", { bypassCache:true }),
         ])
         if (cancelled) return
+        // When nothing could be read the pages keep their placeholders (it's tried again every 30 seconds), not zeros.
+        if ([courseRes, cRes, dRes, sRes].some((r) => r.status === "fulfilled")) setLoaded(true)
 
         if (rRes.status === "fulfilled") setRecordings(rRes.value.recordings.map(r=>({ id:r.id,sessionId:r.session_id??"",title:r.title,courseName:r.course_title??"Batch video",courseCode:r.course_code??"",sessionDate:(r.starts_at??"").slice(0,10),duration:r.duration_seconds?`${Math.ceil(r.duration_seconds/60)} min`:"Pending",status:r.processing_state==="ready"?"Available":["queued","processing"].includes(r.processing_state)?"Processing":"Not Available",keyTakeaways:[] })))
         if (courseRes.status === "fulfilled" && Array.isArray(courseRes.value?.courses)) {
@@ -205,15 +205,16 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
             courseName: c.course_title || "Course",
             courseCode: c.course_code || "",
             batchName: c.batch_name,
-            scheduledDate: new Intl.DateTimeFormat("en-CA", { timeZone: c.timezone }).format(new Date(c.starts_at)),
-            startTime: new Intl.DateTimeFormat("en-GB", { timeZone: c.timezone, hour: "2-digit", minute: "2-digit" }).format(new Date(c.starts_at)),
-            endTime: new Intl.DateTimeFormat("en-GB", { timeZone: c.timezone, hour: "2-digit", minute: "2-digit" }).format(new Date(c.ends_at)),
+            scheduledDate: toZoneInput(c.starts_at, c.timezone).slice(0, 10),
+            startTime: toZoneInput(c.starts_at, c.timezone).slice(11),
+            endTime: toZoneInput(c.ends_at, c.timezone).slice(11),
+            timezone: c.timezone,
+            endsAt: c.ends_at,
             durationMinutes: (Date.parse(c.ends_at) - Date.parse(c.starts_at)) / 60000,
             status: c.status === "Live" ? "Live Now" : c.status === "Ended" ? "Completed" : c.status,
             platform: c.provider === "own_stream" ? "QuantumLive" : c.provider === "meet_link" ? "Google Meet" : "Zoom",
             meetingUrl: undefined,
             instructorName: c.teacher_name || "Teacher pending",
-            enrolledCount: 0,
             topicsCovered: [],
             isReadOnly: false,
           }))
@@ -226,13 +227,13 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
             studentId: d.student_id || "",
             studentName: d.student_name || "Student",
             studentAvatar: d.student_avatar || undefined,
-            studentRoll: "QAI-104",
+            studentRoll: "",
             courseId: d.course_id || "",
             courseName: d.course_title || "Course",
             courseCode: "",
             questionTitle: d.body?.slice(0, 50) || "",
             questionText: d.body || "",
-            submittedAt: d.created_at ? new Date(d.created_at).toLocaleDateString() : "Recently",
+            submittedAt: d.created_at ? formatDate(d.created_at) : "Recently",
             priority: "Medium",
             status: d.answer ? "Resolved" : "Pending",
             responses: d.answer
@@ -272,15 +273,14 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
             rollNumber: s.roll_number || "",
             image: s.avatar_url || undefined,
             email: s.email,
-            completion: 0,
-            average: 0,
-            attendance: s.attendance_rate ?? 100, // 100 until they have missed a class
-            status: "On Track",
+            completion: s.progress ?? 0,
+            average: s.average_score,
+            attendance: s.attendance_rate,
+            status: learnerStatus(s.attendance_rate, s.average_score),
             tone: "purple",
-            subjects: { english: 0, math: 0, science: 0, art: 0 },
             tags: [],
-            assignedCourse: "",
-            grade: "A",
+            courseIds: s.course_ids ?? [],
+            batch: s.batch_name || undefined,
             pendingAssignments: Number(s.pending_assignments ?? 0),
             lastActivity: seenLabel(s.last_seen_at),
           }))
@@ -297,6 +297,12 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
       cancelled = true
     }
   }, [])
+
+  // Who is on each course comes from the learners, so both always agree.
+  const courses = useMemo(
+    () => courseRows.map((c) => ({ ...c, enrolledStudentIds: students.filter((s) => s.courseIds?.includes(c.id)).map((s) => s.id) })),
+    [courseRows, students],
+  )
 
   const editCourse = useCallback((id: string, fn: (c: CourseItem) => CourseItem) => setCourses((list) => list.map((c) => (c.id === id ? fn(c) : c))), [])
 
@@ -395,34 +401,7 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
   const setDoubtStatus = useCallback((id: string, status: DoubtItem["status"]) => setDoubts((list) => list.map((d) => (d.id === id ? { ...d, status } : d))), [])
 
 
-  const addReport = useCallback((r: Omit<ReportItem, "id">) => setReports((list) => [{ ...r, id: `r-${Date.now()}` }, ...list]), [])
   const updateStudent = useCallback((id: string, patch: Partial<StudentItem>) => setStudents((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s))), [])
-  const addStudent = useCallback(
-    (s: Pick<StudentItem, "name" | "email" | "assignedCourse">) =>
-      setStudents((list) => [
-        ...list,
-        {
-          id: `s-${Date.now()}`,
-          name: s.name,
-          email: s.email,
-          assignedCourse: s.assignedCourse,
-          rollNumber: `#Y4-${100 + list.length + 1}`,
-          image: "",
-          completion: 0,
-          average: 0,
-          attendance: 100,
-          status: "On Track",
-          tone: "purple",
-          subjects: { english: 0, math: 0, science: 0, art: 0 },
-          tags: ["New learner"],
-          parentName: "",
-          parentEmail: "",
-          lastActivity: "Invited just now",
-          pendingAssignments: 0,
-        },
-      ]),
-    [],
-  )
   const dismissSuggestion = useCallback((id: string) => setSuggestions((list) => list.filter((s) => s.id !== id)), [])
 
   const gradeSubmission = useCallback(
@@ -564,8 +543,8 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
       doubts,
       events,
       recordings,
-      reports,
       suggestions,
+      loaded,
       attendance: [],
       monitoring: EMPTY_MONITORING,
       assignments,
@@ -576,9 +555,7 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
       toggleLessonDelivered,
       replyToDoubt,
       setDoubtStatus,
-      addReport,
       updateStudent,
-      addStudent,
       dismissSuggestion,
       gradeSubmission,
       addAssignment,
@@ -596,8 +573,8 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
       doubts,
       events,
       recordings,
-      reports,
       suggestions,
+      loaded,
       assignments,
       addCourse,
       addModule,
@@ -606,9 +583,7 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
       toggleLessonDelivered,
       replyToDoubt,
       setDoubtStatus,
-      addReport,
       updateStudent,
-      addStudent,
       dismissSuggestion,
       gradeSubmission,
       addAssignment,

@@ -5,6 +5,7 @@ import { KeyRound, Laptop, LogOut, ShieldCheck } from "lucide-react"
 import { useSession } from "@/app/session"
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui"
 import { api } from "@/lib/api"
+import { formatDateTime } from "@/lib/utils"
 
 interface SecuritySettingsProps {
   /** Shared demo accounts can't change their password, two-factor settings or sessions. */
@@ -72,7 +73,7 @@ export default function SecuritySettings({ isDemo, ownAccountHint, onToast, onLo
               <Laptop className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">This browser</p>
-                <p className="text-caption text-muted-foreground">Last active {s.lastActiveAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
+                <p className="text-caption text-muted-foreground">Last active {formatDateTime(s.lastActiveAt)}</p>
               </div>
               {s.id === clerk.session?.id && (
                 <Badge tone="success" size="sm">

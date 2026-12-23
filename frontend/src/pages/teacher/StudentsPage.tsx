@@ -33,7 +33,7 @@ import { spring } from "@/lib/motion"
 import type { CourseItem, StudentItem } from "@/types"
 import { coverCategory, downloadTextFile } from "@/pages/student/studentUtils"
 import { useTeacherData } from "./teacherStore"
-import { average, courseArt, STUDENT_STATUS_TONE } from "./teacherUtils"
+import { averageOf, courseArt, LOW_ATTENDANCE, pct, STUDENT_STATUS_TONE } from "./teacherUtils"
 
 type StatusFilter = "all" | StudentItem["status"]
 
@@ -58,13 +58,7 @@ function CourseStudentsDialog({
 
   if (!course) return null
 
-  const enrolled = allStudents.filter(
-    (s) =>
-      course.enrolledStudentIds?.includes(s.id) ||
-      s.assignedCourse === course.name ||
-      s.assignedCourse === course.code ||
-      s.courses?.some((c) => c.name === course.name || c.code === course.code),
-  )
+  const enrolled = allStudents.filter((s) => s.courseIds?.includes(course.id))
 
   const excelling = enrolled.filter((s) => s.status === "Excelling")
   const onTrack = enrolled.filter((s) => s.status === "On Track")
@@ -80,7 +74,7 @@ function CourseStudentsDialog({
   const exportCourseCsv = () => {
     const rows = [
       ["Name", "Roll", "Course", "Completion", "Average", "Attendance", "Status", "Email"],
-      ...visible.map((s) => [s.name, s.rollNumber, course.name, `${s.completion}%`, `${s.average}%`, `${s.attendance}%`, s.status, s.email || ""]),
+      ...visible.map((s) => [s.name, s.rollNumber, course.name, `${s.completion}%`, s.average === null ? "" : `${pct(s.average)}`, s.attendance === null ? "" : `${pct(s.attendance)}`, s.status, s.email || ""]),
     ]
     downloadTextFile(
       rows.map((r) => r.map(csvCell).join(",")).join("\n"),
@@ -216,11 +210,11 @@ function CourseStudentsDialog({
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right font-medium tabular-nums text-foreground">
-                        {s.average}%
+                        {pct(s.average)}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <span className={cn("text-xs font-medium tabular-nums", s.attendance < 80 ? "text-danger font-semibold" : "text-foreground")}>
-                          {s.attendance}%
+                        <span className={cn("text-xs font-medium tabular-nums", s.attendance !== null && s.attendance < LOW_ATTENDANCE ? "text-danger font-semibold" : "text-foreground")}>
+                          {pct(s.attendance)}
                         </span>
                       </td>
                     </tr>
@@ -237,7 +231,7 @@ function CourseStudentsDialog({
 
 /** Students Page: View learners by course or across all courses; clicking anywhere on a student opens their 360 profile. */
 export default function StudentsPage() {
-  const { students, courses, notify } = useTeacherData()
+  const { students, courses, loaded, notify } = useTeacherData()
   const [params, setParams] = useSearchParams()
   const [viewMode, setViewMode] = useState<"by-course" | "all-learners">("by-course")
   const [courseQuery, setCourseQuery] = useState("")
@@ -279,25 +273,17 @@ export default function StudentsPage() {
       const matchStatus = learnerStatus === "all" || s.status === learnerStatus
       const matchQ =
         !q ||
-        `${s.name} ${s.rollNumber} ${s.email || ""} ${s.assignedCourse || ""} ${s.tags?.join(" ") || ""}`
+        `${s.name} ${s.rollNumber} ${s.email || ""} ${courseNames(s)}`
           .toLowerCase()
           .includes(q)
       return matchStatus && matchQ
     })
-  }, [students, learnerQuery, learnerStatus])
+  }, [students, courses, learnerQuery, learnerStatus]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const avg = Math.round(average(students.map((s) => s.average)))
+  const avg = averageOf(students.map((s) => s.average))
   const attention = students.filter((s) => s.status === "Needs Attention").length
 
-  const getCourseEnrolled = (c: CourseItem) => {
-    return students.filter(
-      (s) =>
-        c.enrolledStudentIds?.includes(s.id) ||
-        s.assignedCourse === c.name ||
-        s.assignedCourse === c.code ||
-        s.courses?.some((sc) => sc.code === c.code || sc.name === c.name),
-    )
-  }
+  const courseNames = (s: StudentItem) => courses.filter((c) => s.courseIds?.includes(c.id)).map((c) => c.name).join(", ")
 
   return (
     <div className="flex w-full min-w-0 flex-col">
@@ -321,10 +307,11 @@ export default function StudentsPage() {
       <Stagger className="flex flex-col gap-5" stagger={0.05}>
         <StaggerItem>
           <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard title="Total Courses" value={courses.length} trend="active cohorts" tone="primary" icon={BookOpen} />
-            <StatCard title="Total Learners" value={students.length} trend={`${students.filter((s) => s.status === "Excelling").length} excelling`} tone="success" icon={Users} />
-            <StatCard title="Class Average" value={`${avg}%`} trend={{ value: "3 pts this month", isPositive: true }} tone="info" icon={GraduationCap} sparkline={[74, 76, 75, 78, 80, 79, 82, avg]} />
+            <StatCard loading={!loaded} title="Total Courses" value={courses.length} trend="assigned to you" tone="primary" icon={BookOpen} />
+            <StatCard loading={!loaded} title="Total Learners" value={students.length} trend={`${students.filter((s) => s.status === "Excelling").length} excelling`} tone="success" icon={Users} />
+            <StatCard loading={!loaded} title="Class Average" value={pct(avg)} trend={avg === null ? "Nothing graded yet" : "Released scores and quizzes"} tone="info" icon={GraduationCap} />
             <StatCard
+              loading={!loaded}
               title="Need Attention"
               value={attention}
               trend="across all courses"
@@ -416,7 +403,7 @@ export default function StudentsPage() {
                           </td>
                           <td className="px-4 py-3.5">
                             <span className="text-xs text-muted-foreground line-clamp-1">
-                              {s.assignedCourse || "Cohort 14"}
+                              {courseNames(s) || "–"}
                             </span>
                           </td>
                           <td className="px-4 py-3.5">
@@ -429,11 +416,11 @@ export default function StudentsPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3.5 text-right font-medium tabular-nums text-foreground">
-                            {s.average}%
+                            {pct(s.average)}
                           </td>
                           <td className="px-4 py-3.5 text-right">
-                            <span className={cn("text-xs font-medium tabular-nums", s.attendance < 80 ? "text-danger font-semibold" : "text-foreground")}>
-                              {s.attendance}%
+                            <span className={cn("text-xs font-medium tabular-nums", s.attendance !== null && s.attendance < LOW_ATTENDANCE ? "text-danger font-semibold" : "text-foreground")}>
+                              {pct(s.attendance)}
                             </span>
                           </td>
                         </tr>
@@ -495,9 +482,9 @@ export default function StudentsPage() {
                 <motion.ul layout className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                   <AnimatePresence initial={false}>
                     {filteredCourses.map((c) => {
-                      const enrolled = getCourseEnrolled(c)
-                      const courseAvg = enrolled.length ? Math.round(average(enrolled.map((s) => s.average))) : 0
-                      const courseAtt = enrolled.length ? Math.round(average(enrolled.map((s) => s.attendance))) : 0
+                      const enrolled = students.filter((s) => s.courseIds?.includes(c.id))
+                      const courseAvg = averageOf(enrolled.map((s) => s.average))
+                      const courseAtt = averageOf(enrolled.map((s) => s.attendance))
                       const excelling = enrolled.filter((s) => s.status === "Excelling").length
                       const onTrack = enrolled.filter((s) => s.status === "On Track").length
                       const needsAttn = enrolled.filter((s) => s.status === "Needs Attention").length
@@ -557,12 +544,12 @@ export default function StudentsPage() {
                               <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-2/70 p-2.5 text-xs">
                                 <div>
                                   <span className="text-[11px] text-muted-foreground block">Class Avg</span>
-                                  <span className="font-semibold tabular-nums text-foreground">{courseAvg}%</span>
+                                  <span className="font-semibold tabular-nums text-foreground">{pct(courseAvg)}</span>
                                 </div>
                                 <div>
                                   <span className="text-[11px] text-muted-foreground block">Attendance</span>
-                                  <span className={cn("font-semibold tabular-nums", courseAtt < 80 ? "text-danger" : "text-foreground")}>
-                                    {courseAtt}%
+                                  <span className={cn("font-semibold tabular-nums", courseAtt !== null && courseAtt < LOW_ATTENDANCE ? "text-danger" : "text-foreground")}>
+                                    {pct(courseAtt)}
                                   </span>
                                 </div>
                               </div>

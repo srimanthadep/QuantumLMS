@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { course_teachers, batch_students, batch_teachers, cohort_batches, enrollments, live_sessions } from "../src/db/schema.js"
+import { assignment_submissions, assignments, course_teachers, batch_students, batch_teachers, cohort_batches, enrollments, live_sessions } from "../src/db/schema.js"
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
@@ -87,6 +87,23 @@ describe("teacher API access control", () => {
 })
 
 describe("teacher workflow", () => {
+  test("a teacher raises a support ticket, the desk answers it, and only they can follow it", async () => {
+    const desk = await h.user({ name: "Desk Agent", groups: ["support"] })
+    const created = await teacher.call("POST", "/api/teacher/support/tickets", { category: "Live Class", subject: "Studio has no audio", description: "Learners can't hear me in the live studio.", priority: "High" })
+    assert.equal(created.status, 200, JSON.stringify(created.body))
+    const id = created.body.ticket.id
+    const listed = (await desk.call("GET", "/api/support/tickets")).body.tickets.find((t: { id: string }) => t.id === id)
+    assert.equal(listed.student.full_name, "Teacher Shanmuk")
+    assert.equal(listed.student.batch, "Teacher")
+    assert.equal((await desk.call("POST", `/api/support/tickets/${id}/replies`, { content: "Check the microphone permission." })).status, 200)
+    const mine = await teacher.call("GET", "/api/teacher/support/tickets")
+    assert.deepEqual(mine.body.replies.filter((r: { ticket_id: string }) => r.ticket_id === id).map((r: { author_name: string }) => r.author_name), ["Teacher Shanmuk", "Desk Agent"])
+    assert.equal((await teacher.call("POST", `/api/teacher/support/tickets/${id}/replies`, { content: "That fixed it, thanks." })).status, 200)
+    const other = await h.user({ name: "Other Teacher", groups: ["teachers"] })
+    assert.equal((await other.call("GET", "/api/teacher/support/tickets")).body.tickets.length, 0)
+    assert.equal((await other.call("POST", `/api/teacher/support/tickets/${id}/replies`, { content: "Not mine" })).status, 404)
+  })
+
   test("teacher can list live classes", async () => {
     const res = await teacher.call("GET", "/api/teacher/classes")
     assert.equal(res.status, 200)
@@ -121,7 +138,11 @@ describe("teacher workflow", () => {
     const res = await teacher.call("GET", "/api/teacher/students")
     assert.equal(res.status, 200)
     assert.ok(Array.isArray(res.body.students))
-    for (const s of res.body.students) assert.equal(typeof s.pending_assignments, "number")
+    for (const s of res.body.students) {
+      assert.equal(typeof s.pending_assignments, "number")
+      assert.ok(Array.isArray(s.course_ids))
+      for (const key of ["progress", "average_score", "attendance_rate"]) assert.ok(s[key] === null || (s[key] >= 0 && s[key] <= 100), key)
+    }
   })
 
   test("teacher can fetch teaching analytics KPIs", async () => {
@@ -130,6 +151,30 @@ describe("teacher workflow", () => {
     assert.ok(res.body.analytics)
     assert.ok(typeof res.body.analytics.total_students === "number")
     assert.ok(typeof res.body.analytics.total_courses === "number")
+    assert.equal(res.body.weeks.length, 8)
+    assert.deepEqual(res.body.courses.map((c: { course_id: string }) => c.course_id), ["c-1"])
+    // Another teacher's course can't be asked for by id.
+    assert.equal((await teacher.call("GET", "/api/teacher/analytics?course_id=c-2")).status, 403)
+  })
+
+  test("teacher analytics average only released results of the teacher's own learners", async () => {
+    const mine = (await student.call("GET", "/api/student/profile")).body.id
+    const other = await h.user({ name: "Other learner", groups: ["students"] })
+    const otherId = (await other.call("GET", "/api/student/profile")).body.id
+    await h.ctx.db.insert(enrollments).values({ course_id: "c-1", student_id: mine }).onConflictDoNothing()
+    await h.ctx.db.delete(enrollments).where(eq(enrollments.student_id, otherId))
+    await h.ctx.db.insert(assignments).values({ id: "teacher-analytics-a", course_id: "c-1", title: "Analytics fixture", max_marks: 50, due_at: new Date() })
+    try {
+      await h.ctx.db.insert(assignment_submissions).values([
+        { student_id: mine, assignment_id: "teacher-analytics-a", status: "Graded", score: 40, graded_at: new Date() },
+        { student_id: otherId, assignment_id: "teacher-analytics-a", status: "Graded", score: 5, graded_at: new Date() },
+      ])
+      const row = (await teacher.call("GET", "/api/teacher/analytics?course_id=c-1")).body.assignments.find((a: { id: string }) => a.id === "teacher-analytics-a")
+      assert.equal(row.average, 80)
+      assert.equal(row.graded, 1)
+    } finally {
+      await h.ctx.db.delete(assignments).where(eq(assignments.id, "teacher-analytics-a"))
+    }
   })
 })
 

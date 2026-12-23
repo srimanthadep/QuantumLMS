@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { AnimatePresence, motion } from "framer-motion"
+import { useMemo, useState } from "react"
+import { motion } from "framer-motion"
 import {
   BookOpen,
   ClipboardCheck,
-  Headphones,
   LifeBuoy,
   Mail,
   MessageCircleQuestion,
-  Phone,
   PlayCircle,
   Radio,
   Search,
@@ -19,7 +17,6 @@ import {
 } from "lucide-react"
 import {
   Accordion,
-  Avatar,
   Badge,
   Button,
   Card,
@@ -30,28 +27,27 @@ import {
   Field,
   Input,
   PageHeader,
-  SegmentedControl,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Skeleton,
   Textarea,
   type BadgeTone,
 } from "@/components/ui"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import CopyButton from "@/components/student/CopyButton"
 import IconTile, { type IconTone } from "@/components/teacher/IconTile"
-import { cn } from "@/lib/utils"
+import { api, type Tables } from "@/lib/api"
+import { useResource } from "@/lib/resource"
+import { cn, formatDate, formatDateTime } from "@/lib/utils"
 import { spring } from "@/lib/motion"
-import {
-  getAllTickets,
-  createTicket,
-  subscribeToTickets,
-  type SupportTicket as GlobalSupportTicket,
-} from "@/services/ticketService"
 import { useTeacherData } from "./teacherStore"
 import { firstName } from "./teacherUtils"
+
+type TicketRow = Tables<"support_tickets">
+type ReplyRow = Tables<"ticket_replies">
 
 type TopicId =
   | "account"
@@ -92,227 +88,105 @@ const FAQ: { id: string; topic: TopicId; q: string; a: string }[] = [
   { id: "f12", topic: "account", q: "How do I change which notifications I get?", a: "Go to Settings, then Notifications, and choose what you want by email, in the app, or both." },
 ]
 
-interface ChatMessage {
-  id: string
-  sender: "teacher" | "agent"
-  text: string
-  time: string
-}
+/** One of the teacher's tickets: the desk's replies, and a box to answer them. */
+function TicketCard({ ticket, replies, onChanged }: { ticket: TicketRow; replies: ReplyRow[]; onChanged: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [reply, setReply] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-function TeacherLiveChatBox({
-  teacherName,
-  onRaiseTicket,
-}: {
-  teacherName: string
-  onRaiseTicket: (subject: string, desc: string) => void
-}) {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "m-1",
-      sender: "agent",
-      text: `Hello ${firstName(teacherName)}! I'm Priya from Quantum Faculty Support. How can I assist you with your live classes, assignments, or student queries today?`,
-      time: "Just now",
-    },
-  ])
-  const [input, setInput] = useState("")
-  const [isTyping, setIsTyping] = useState(false)
-
-  const quickPrompts = [
-    "Live class camera/mic troubleshooting",
-    "Student attendance calculation query",
-    "How to reorder modules in curriculum",
-    "Need urgent help during active studio stream",
-  ]
-
-  const handleSend = (textToSend?: string) => {
-    const text = (textToSend || input).trim()
-    if (!text) return
-    const newMsg: ChatMessage = {
-      id: `m-${Date.now()}`,
-      sender: "teacher",
-      text,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+  const run = async (work: () => Promise<unknown>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await work()
+      setReply("")
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That didn't work. Please try again.")
+    } finally {
+      setBusy(false)
     }
-    setMessages((prev) => [...prev, newMsg])
-    if (!textToSend) setInput("")
-
-    setIsTyping(true)
-    setTimeout(() => {
-      let reply = "Thanks for providing the details! I've logged this directly with our faculty technical team. Our on-call studio engineers are monitoring your classes."
-      const lower = text.toLowerCase()
-      if (lower.includes("mic") || lower.includes("camera") || lower.includes("troubleshoot")) {
-        reply = "For mic or camera issues in the studio: 1) Verify Chrome has microphone permissions enabled in site settings. 2) In the studio bottom bar, click the Audio Settings icon to switch your input device. 3) If issues persist, refresh with Ctrl+F5; your learners will remain in the room."
-      } else if (lower.includes("attendance")) {
-        reply = "Learner attendance rates calculate based on the total minutes spent in live sessions relative to session duration. Learners joining over 10 minutes late are marked as 'Late' but their percentage is still computed proportionally."
-      } else if (lower.includes("reorder") || lower.includes("curriculum")) {
-        reply = "You can reorder curriculum modules right inside the Course Workspace using the up and down arrow controls on each module card. The updated syllabus reflects instantly for all enrolled students."
-      } else if (lower.includes("urgent") || lower.includes("live") || lower.includes("studio")) {
-        reply = "I understand this is urgent! I have flagged your active studio room with priority tag [HIGH]. If you need an official ticket tracked in the system, click the 'Create Ticket from Chat' button above."
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `m-rep-${Date.now()}`,
-          sender: "agent",
-          text: reply,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        },
-      ])
-      setIsTyping(false)
-    }, 850)
   }
+  const url = `/teacher/support/tickets/${encodeURIComponent(ticket.id)}`
+  const done = ticket.status === "Resolved" || ticket.status === "Closed"
 
   return (
-    <Card className="flex flex-col h-[520px] overflow-hidden border-border bg-surface">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-border bg-surface-2 px-4 py-3 sm:px-5">
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Avatar name="Priya Sharma" size="sm" src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150" />
-            <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-surface-2" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h4 className="text-sm font-semibold text-foreground">Faculty Support Desk</h4>
-              <Badge tone="success" size="sm" dot>Live</Badge>
-            </div>
-            <p className="text-[11px] text-muted-foreground">Priya Sharma · Typical reply &lt; 1 min</p>
-          </div>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          leftIcon={<Ticket className="h-3 w-3" />}
-          onClick={() => {
-            const lastTeacherMsg = [...messages].reverse().find((m) => m.sender === "teacher")?.text || "Faculty Support Query"
-            onRaiseTicket(lastTeacherMsg.slice(0, 45), lastTeacherMsg)
-          }}
-        >
-          Create Ticket from Chat
-        </Button>
-      </div>
-
-      {/* Messages Stream */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5 bg-surface-2/30">
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            className={cn("flex flex-col max-w-[84%]", m.sender === "teacher" ? "ml-auto items-end" : "mr-auto items-start")}
+    <li className="rounded-md border border-border">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="w-full rounded-md p-3 text-left transition-colors hover:bg-surface-2">
+        <span className="flex items-start justify-between gap-3">
+          <span className="min-w-0 text-sm font-medium text-foreground">{ticket.subject}</span>
+          <Badge tone={TICKET_TONE[ticket.status] || "info"}>{ticket.status}</Badge>
+        </span>
+        <span className="mt-1 block text-caption text-muted-foreground">
+          {ticket.id} · {ticket.category} · {formatDate(ticket.created_at)}
+        </span>
+      </button>
+      {open && (
+        <div className="border-t border-border p-3">
+          <ul className="flex flex-col gap-3">
+            {replies.map((r) => (
+              <li key={r.id} className="text-sm">
+                <p className="text-caption text-muted-foreground">
+                  <span className="font-medium text-foreground">{r.author_role === "Student" ? "You" : r.author_name}</span> · {formatDateTime(r.created_at)}
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap break-words text-foreground">{r.content}</p>
+              </li>
+            ))}
+          </ul>
+          <form
+            className="mt-3 grid gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (reply.trim()) void run(() => api.post(`${url}/replies`, { content: reply.trim() }, "Your reply couldn't be sent."))
+            }}
           >
-            <div
-              className={cn(
-                "rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed",
-                m.sender === "teacher"
-                  ? "bg-primary text-white rounded-br-xs"
-                  : "bg-surface border border-border text-foreground rounded-bl-xs shadow-xs"
+            <Textarea value={reply} onChange={(e) => setReply(e.target.value)} aria-label={`Reply on ${ticket.id}`} placeholder={done ? "Replying reopens this request" : "Write a reply"} maxLength={5000} />
+            {error && (
+              <p role="alert" className="text-caption text-danger">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" size="sm" disabled={busy || !reply.trim()}>
+                Send reply
+              </Button>
+              {!done && (
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => api.patch(url, { status: "Resolved" }, "The request couldn't be updated."))}>
+                  Mark resolved
+                </Button>
               )}
-            >
-              {m.text}
             </div>
-            <span className="text-[10px] text-muted-foreground mt-1 px-1">{m.time}</span>
-          </div>
-        ))}
-
-        {isTyping && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground bg-surface border border-border rounded-xl px-3 py-2 w-fit">
-            <span className="flex gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-bounce [animation-delay:-0.3s]" />
-              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-bounce [animation-delay:-0.15s]" />
-              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-bounce" />
-            </span>
-            <span>Support agent is typing...</span>
-          </div>
-        )}
-      </div>
-
-      {/* Quick Prompts Bar */}
-      <div className="no-scrollbar overflow-x-auto border-t border-border/60 bg-surface px-4 py-2 flex items-center gap-1.5">
-        <span className="text-[10px] font-medium text-muted-foreground shrink-0">Quick ask:</span>
-        {quickPrompts.map((q, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => handleSend(q)}
-            className="shrink-0 rounded-full border border-border bg-surface-2 px-2.5 py-1 text-[11px] text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors"
-          >
-            {q}
-          </button>
-        ))}
-      </div>
-
-      {/* Chat Input Bar */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          handleSend()
-        }}
-        className="flex items-center gap-2 border-t border-border bg-surface p-3"
-      >
-        <Input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Type your question for the support agent..."
-          className="text-xs sm:text-sm"
-          wrapperClassName="flex-1"
-        />
-        <Button
-          type="submit"
-          size="sm"
-          disabled={!input.trim()}
-          leftIcon={<Send className="h-3.5 w-3.5" />}
-        >
-          Send
-        </Button>
-      </form>
-    </Card>
+          </form>
+        </div>
+      )}
+    </li>
   )
 }
 
 const TICKET_TONE: Record<string, BadgeTone> = {
   Open: "warning",
   "In Progress": "info",
-  "In progress": "info",
   Resolved: "success",
   Closed: "neutral",
 }
 
-const SERVICES = [
-  { name: "Live classroom", note: "Operational" },
-  { name: "Recording pipeline", note: "1 recording processing" },
-  { name: "Transcription", note: "Operational" },
-  { name: "Email and notifications", note: "Operational" },
-]
-
-/** Help for teaching on Quantum: live chat box, ticket desk sync, searchable guides and service status. */
+/** Help for teaching on Quantum: searchable guides and the teacher's own requests to the support desk. */
 export default function SupportPage() {
   const { teacherName, notify } = useTeacherData()
-  const [activeTab, setActiveTab] = useState<"guides" | "chat">("guides")
   const [query, setQuery] = useState("")
   const [topic, setTopic] = useState<TopicId | null>(null)
-  const [tickets, setTickets] = useState<GlobalSupportTicket[]>([])
+  const desk = useResource(
+    "teacher-support",
+    () => api.get<{ tickets: TicketRow[]; replies: ReplyRow[]; contact_email: string }>("/teacher/support/tickets", { bypassCache: true, fallback: "Your requests couldn't be loaded." }),
+    15_000,
+  )
+  const tickets = desk.data?.tickets ?? []
   const [formTopic, setFormTopic] = useState<TopicId>("live")
   const [subject, setSubject] = useState("")
   const [message, setMessage] = useState("")
-  const [errors, setErrors] = useState<{ subject?: string; message?: string }>({})
+  const [errors, setErrors] = useState<{ subject?: string; message?: string; form?: string }>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
-
-  const loadAllTickets = useCallback(async () => {
-    try {
-      const list = await getAllTickets()
-      setTickets(list)
-    } catch (err) {
-      console.warn("Could not load support tickets:", err)
-    }
-  }, [])
-
-  useEffect(() => {
-    loadAllTickets()
-    const unsubscribe = subscribeToTickets(() => {
-      loadAllTickets()
-    })
-    return unsubscribe
-  }, [loadAllTickets])
 
   const faqs = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -322,8 +196,8 @@ export default function SupportPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     const next = {
-      subject: subject.trim().length < 5 ? "Add a short subject (at least 5 characters)." : undefined,
-      message: message.trim().length < 15 ? "Tell us a little more (at least 15 characters)." : undefined,
+      subject: subject.trim().length < 8 ? "Summarise the issue in at least 8 characters." : undefined,
+      message: message.trim().length < 20 ? "Describe what happened in at least 20 characters." : undefined,
     }
     setErrors(next)
     if (next.subject || next.message) return
@@ -332,116 +206,43 @@ export default function SupportPage() {
     const categoryTitle = TOPICS.find((t) => t.id === formTopic)?.title || "General"
 
     try {
-      const created = await createTicket({
-        category: categoryTitle,
-        subject: subject.trim(),
-        description: message.trim(),
-        priority: formTopic === "live" || formTopic === "technical" ? "Urgent" : "Medium",
-      })
+      const { ticket } = await api.post<{ ticket: TicketRow }>(
+        "/teacher/support/tickets",
+        {
+          category: categoryTitle,
+          subject: subject.trim(),
+          description: message.trim(),
+          priority: formTopic === "live" || formTopic === "technical" ? "Urgent" : "Medium",
+        },
+        "Your request couldn't be sent.",
+      )
       setSubject("")
       setMessage("")
-      notify(`Ticket ${created.ticketNumber || created.id} created and synced with Support Desk!`)
-      loadAllTickets()
+      notify(`Request ${ticket.id} sent to the support desk`)
+      void desk.reload()
     } catch (err) {
-      notify("Ticket registered and queued for Support Desk.")
+      setErrors({ form: err instanceof Error ? err.message : "Your request couldn't be sent." })
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  const handleRaiseTicketFromChat = (sub: string, desc: string) => {
-    setActiveTab("guides")
-    setSubject(sub)
-    setMessage(desc)
-    notify("Drafted ticket from chat message. Review and click Send request.")
-    setTimeout(() => {
-      document.getElementById("support-subject")?.focus()
-    }, 200)
-  }
-
   return (
     <div className="flex w-full min-w-0 flex-col">
-      <PageHeader
-        title="Help & support"
-        description="Guides for teaching on Quantum, live chat with support staff, and verified ticket tracking."
-        actions={
-          <SegmentedControl
-            size="sm"
-            aria-label="Support view selector"
-            options={[
-              { value: "guides", label: "Knowledge & Tickets" },
-              { value: "chat", label: "Live Support Chat" },
-            ]}
-            value={activeTab}
-            onChange={(v) => setActiveTab(v as any)}
-          />
-        }
-      />
+      <PageHeader title="Help & support" description="Guides for teaching on Quantum, and a direct line to the support desk." />
 
-      {activeTab === "chat" ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <TeacherLiveChatBox
-            teacherName={teacherName}
-            onRaiseTicket={handleRaiseTicketFromChat}
-          />
-          <div className="flex flex-col gap-5">
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm">About Live Support</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-xs text-muted-foreground">
-                <p>
-                  Our faculty support engineers are on standby during all active class hours (8:00 AM – 10:00 PM IST).
-                </p>
-                <div className="rounded-lg border border-border bg-surface-2 p-3 space-y-1.5">
-                  <span className="font-semibold text-foreground text-[11px] uppercase tracking-wider block">Urgent Help</span>
-                  <p>In-session classroom disconnects are treated as Priority 1 incidents.</p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm">Recent Tickets</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="flex flex-col gap-2">
-                  {tickets.slice(0, 3).map((t) => (
-                    <li key={t.id} className="rounded-md border border-border p-2.5 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-medium text-foreground truncate">{t.subject}</span>
-                        <Badge tone={TICKET_TONE[t.status] || "info"} size="sm">{t.status}</Badge>
-                      </div>
-                      <span className="text-[10px] text-muted-foreground mt-1 block font-mono">{t.ticketNumber || t.id}</span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      ) : (
         <Stagger className="flex flex-col gap-5" stagger={0.05}>
           <StaggerItem>
             <Card className="relative isolate overflow-hidden border-primary-border">
               <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 -z-10 h-64 w-64 rounded-full bg-primary/15 blur-3xl" />
               <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-10 -z-10 h-56 w-56 rounded-full bg-secondary/10 blur-3xl" />
               <div className="flex flex-col gap-4 p-6 sm:p-8">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3">
-                    <IconTile icon={LifeBuoy} size="lg" />
-                    <div>
-                      <h2 className="text-h3 font-semibold text-foreground">How can we help, {firstName(teacherName)}?</h2>
-                      <p className="text-sm text-muted-foreground">Search the teaching guides, or connect live with our faculty team.</p>
-                    </div>
+                <div className="flex items-center gap-3">
+                  <IconTile icon={LifeBuoy} size="lg" />
+                  <div>
+                    <h2 className="text-h3 font-semibold text-foreground">How can we help, {firstName(teacherName)}?</h2>
+                    <p className="text-sm text-muted-foreground">Search the teaching guides, or send the support desk a request.</p>
                   </div>
-                  <Button
-                    variant="secondary"
-                    leftIcon={<Headphones className="h-4 w-4" />}
-                    onClick={() => setActiveTab("chat")}
-                  >
-                    Open Live Chat
-                  </Button>
                 </div>
                 <Input
                   leading={<Search aria-hidden="true" />}
@@ -559,7 +360,7 @@ export default function SupportPage() {
                       <IconTile icon={Send} />
                       <CardTitle>Ask the support team</CardTitle>
                     </div>
-                    <p className="text-caption text-muted-foreground">Synced directly with Quantum Support Desk inbox.</p>
+                    <p className="text-caption text-muted-foreground">The support desk answers here, in Your requests.</p>
                   </CardHeader>
                   <CardContent>
                     <form onSubmit={submit} noValidate className="grid gap-4">
@@ -583,6 +384,11 @@ export default function SupportPage() {
                       <Field label="What happened?" required error={errors.message}>
                         <Textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What you did, what you expected, and what you saw instead" />
                       </Field>
+                      {errors.form && (
+                        <p role="alert" className="text-sm text-danger">
+                          {errors.form}
+                        </p>
+                      )}
                       <Button type="submit" leftIcon={<Send aria-hidden="true" />} disabled={isSubmitting}>
                         {isSubmitting ? "Sending..." : "Send request"}
                       </Button>
@@ -597,77 +403,42 @@ export default function SupportPage() {
                         <IconTile icon={Ticket} tone="info" />
                         <CardTitle>Your requests</CardTitle>
                       </div>
-                      <Badge tone="neutral" size="sm">{tickets.length} total</Badge>
+                      {desk.data && <Badge tone="neutral" size="sm">{tickets.length} total</Badge>}
                     </div>
                   </CardHeader>
                   <CardContent>
-                    {tickets.length === 0 ? (
-                      <p className="text-xs text-muted-foreground text-center py-4">No active requests logged.</p>
+                    {desk.error && !desk.data ? (
+                      <div role="alert" className="flex flex-col items-start gap-2">
+                        <p className="text-sm text-danger">{desk.error.message}</p>
+                        <Button size="sm" variant="outline" onClick={() => void desk.reload()}>
+                          Try again
+                        </Button>
+                      </div>
+                    ) : !desk.data ? (
+                      <Skeleton className="h-16 w-full" />
+                    ) : tickets.length === 0 ? (
+                      <p className="py-4 text-center text-sm text-muted-foreground">You haven't sent any requests yet.</p>
                     ) : (
                       <ul className="flex flex-col gap-2">
-                        <AnimatePresence initial={false}>
-                          {tickets.slice(0, 6).map((t) => (
-                            <motion.li key={t.id} layout initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="rounded-md border border-border p-3">
-                              <div className="flex items-start justify-between gap-3">
-                                <p className="min-w-0 text-sm font-medium text-foreground">{t.subject}</p>
-                                <Badge tone={TICKET_TONE[t.status] || "info"}>{t.status}</Badge>
-                              </div>
-                              <p className="mt-1 text-caption text-muted-foreground">
-                                {t.ticketNumber || t.id} · {t.category} · {new Date(t.created_at).toLocaleDateString()}
-                              </p>
-                            </motion.li>
-                          ))}
-                        </AnimatePresence>
+                        {tickets.map((t) => (
+                          <TicketCard key={t.id} ticket={t} replies={desk.data!.replies.filter((r) => r.ticket_id === t.id)} onChanged={() => void desk.reload()} />
+                        ))}
                       </ul>
                     )}
                   </CardContent>
                 </Card>
 
-                <Card>
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <CardTitle>Service status</CardTitle>
-                      <span className="inline-flex items-center gap-1.5 text-caption font-medium text-success">
-                        <span className="relative flex h-2 w-2" aria-hidden="true">
-                          <span className="absolute inset-0 animate-[q-pulse-ring_1.6s_ease-out_infinite] rounded-full bg-success" />
-                          <span className="relative h-2 w-2 rounded-full bg-success" />
-                        </span>
-                        All systems running
-                      </span>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <ul className="flex flex-col gap-2.5">
-                      {SERVICES.map((s) => (
-                        <li key={s.name} className="flex items-center justify-between gap-3 text-sm">
-                          <span className="flex items-center gap-2 text-foreground">
-                            <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
-                            {s.name}
-                          </span>
-                          <span className="text-caption text-muted-foreground">{s.note}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="mt-4 grid gap-2 border-t border-border pt-4">
-                      <div className="flex items-center gap-2 text-sm text-foreground">
-                        <Mail className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 truncate">support@quantumschool.ai</span>
-                        <CopyButton text="support@quantumschool.ai" size="icon-sm" aria-label="Copy support email" onCopied={() => notify("Support email copied")} />
-                      </div>
-                      <div className="flex items-center gap-2 text-sm text-foreground">
-                        <Phone className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                        <a href="tel:+918047182200" className="hover:text-primary-text">
-                          +91 80 4718 2200
-                        </a>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
+                {desk.data?.contact_email && (
+                  <Card className="flex items-center gap-2 p-4 text-sm text-foreground">
+                    <Mail className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{desk.data.contact_email}</span>
+                    <CopyButton text={desk.data.contact_email} size="icon-sm" aria-label="Copy support email" onCopied={() => notify("Support email copied")} />
+                  </Card>
+                )}
               </div>
             </div>
           </StaggerItem>
         </Stagger>
-      )}
     </div>
   )
 }

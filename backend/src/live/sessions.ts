@@ -11,6 +11,7 @@ import { transitionBatch } from "../learning/lifecycle.js"
 import { assertBatchAuthor, sessionFor } from "./access.js"
 import { localInstant } from "./calendar.js"
 import { liveProvider, validatedLinks } from "./providers.js"
+import { fmtLocal } from "../lib/time.js"
 import { chooseTeacher, notifyBatch } from "./schedules.js"
 
 export interface SessionInput {
@@ -30,7 +31,7 @@ export async function createSession(ctx: AppContext, actor: AuthUser, input: Ses
     const id = input.id ?? randomUUID()
     const [session] = await tx.insert(live_sessions).values({ id, occurrence_key: `manual:${id}`, batch_id: batch.id, title: input.title, teacher_id: teacher,
       starts_at: start, ends_at: end, local_date: input.date, timezone: input.timezone, ...links }).returning()
-    await notifyBatch(tx, batch.id, "Class scheduled", `${session.title} is scheduled for ${input.date} at ${input.local_start} (${input.timezone}).`)
+    await notifyBatch(tx, batch.id, "Class scheduled", `${session.title} is scheduled for ${fmtLocal(start, input.timezone)}.`)
     await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: "session.scheduled", target: id, outcome: "success" })
     return session
   })

@@ -39,6 +39,7 @@ import { SegmentedControl } from "@/components/ui/tabs"
 import type { AdminBatch, AdminCourse, AdminOrder, useAdminStore } from "@/data/adminStore"
 import { cn } from "@/lib/utils"
 import {
+  batchStatusLabel,
   batchStatusTone,
   formatShortDateRange,
   resolveBatchTheme,
@@ -418,7 +419,7 @@ export default function OverviewView({
                 onClick={onOpenManualEnrol}
                 leftIcon={<UserPlus aria-hidden="true" />}
               >
-                Enrol learner
+                Add learners
               </Button>
               <Button onClick={onOpenCreateBatch} leftIcon={<Plus aria-hidden="true" />}>
                 New batch
@@ -430,7 +431,7 @@ export default function OverviewView({
 
       <StaggerItem>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={Users}
             title="Learners"
             value={learnerStats.total}
@@ -439,7 +440,7 @@ export default function OverviewView({
             sparkline={learnerStats.growth[7] > learnerStats.growth[0] ? learnerStats.growth : undefined}
             onClick={() => onNavigate("students")}
           />
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={Layers}
             title="Running batches"
             value={batchStats.active}
@@ -451,7 +452,7 @@ export default function OverviewView({
             tone="info"
             onClick={() => onNavigate("batches")}
           />
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={Gauge}
             title="Seat occupancy"
             value={`${batchStats.occupancy}%`}
@@ -463,7 +464,7 @@ export default function OverviewView({
             tone="success"
             onClick={() => onNavigate("batches")}
           />
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={Wallet}
             title="Net collected"
             value={compactINR(Math.max(0, Math.round(paymentStats.net)))}
@@ -673,7 +674,7 @@ export default function OverviewView({
                 className="flex-1"
                 icon={<Users aria-hidden="true" />}
                 title="No learners yet"
-                description="Enrol a learner to give them course access."
+                description="Add a learner to give them a course or a batch."
                 action={
                   <Button
                     size="sm"
@@ -681,7 +682,7 @@ export default function OverviewView({
                     onClick={onOpenManualEnrol}
                     leftIcon={<UserPlus aria-hidden="true" />}
                   >
-                    Enrol learner
+                    Add learners
                   </Button>
                 }
               />
@@ -1066,7 +1067,7 @@ function PipelineRow({
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-medium text-foreground">{batch.name}</span>
           <Badge tone={batchStatusTone(batch)} size="sm" dot className="shrink-0">
-            {isActive ? "Running" : "Upcoming"}
+            {batchStatusLabel(batch)}
           </Badge>
         </span>
         <span className="block truncate text-caption text-muted-foreground">{batch.courseTitle}</span>

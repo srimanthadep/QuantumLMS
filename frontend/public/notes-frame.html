@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Notes</title>
+    <script>
+      // Loads an uploaded HTML lesson sent by NotesViewer. The notes need their own inline scripts, which the app's
+      // Content-Security-Policy forbids, so this page is served with its own policy (deploy/docker/web-nginx.conf).
+      addEventListener("message", function (e) {
+        if (e.source !== parent || !e.data || typeof e.data.notesHtml !== "string") return
+        document.open()
+        document.write(e.data.notesHtml)
+        document.close()
+      })
+      parent.postMessage({ notesFrameReady: true }, "*")
+    </script>
+  </head>
+  <body></body>
+</html>

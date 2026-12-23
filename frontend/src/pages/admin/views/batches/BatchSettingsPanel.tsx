@@ -109,15 +109,16 @@ export default function BatchSettingsPanel({
   const errFor = (field: keyof BatchEditableFields) => (error && errorField === field ? error : undefined)
   const seatsBelowEnrolled = Number.isFinite(values.maxSeats) && values.maxSeats < batch.enrolledSeats
   const priceLocked = batch.lifecycle === "Running" || batch.lifecycle === "Completed"
+  const datesLocked = priceLocked || batch.lifecycle === "Cancelled"
 
   return (
     <form ref={formRef} onSubmit={onSave} noValidate className="space-y-5">
-      <TabHeader title="Settings" description="Details, dates, delivery and perks for this batch. Changes save together." />
+      <TabHeader title="Details" description="Name, price, dates, seats and delivery. This is the only place to change them after the batch is created." />
 
       {error && !errorField && <InlineAlert tone="danger">{error}</InlineAlert>}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <nav aria-label="Settings sections" className="lg:sticky lg:top-4 lg:self-start">
+        <nav aria-label="Details sections" className="lg:sticky lg:top-4 lg:self-start">
           <ul className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 lg:mx-0 lg:flex-col lg:px-0">
             {SECTIONS.map(({ id, label, icon: Icon, fields }) => (
               <li key={id} className="shrink-0">
@@ -185,22 +186,23 @@ export default function BatchSettingsPanel({
             </div>
           </SectionCard>
 
-          <SectionCard id="settings-schedule" icon={CalendarDays} title="Dates and seats" description="When the batch runs and how many learners it holds.">
+          <SectionCard id="settings-schedule" icon={CalendarDays} title="Dates and seats" description="When the batch runs and how many learners it holds. The registration deadline is in Admissions & team.">
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Start date" error={errFor("startDate")} id={fid("startDate")}>
-                  <DatePicker value={values.startDate} onChange={(startDate) => onChange({ startDate })} placeholder="Select start date" />
+                  <DatePicker disabled={datesLocked} value={values.startDate} onChange={(startDate) => onChange({ startDate })} placeholder="Select start date" />
                 </Field>
                 <Field label="End date" error={errFor("endDate")} id={fid("endDate")}>
-                  <DatePicker value={values.endDate} onChange={(endDate) => onChange({ endDate })} placeholder="Select end date" min={values.startDate || undefined} />
+                  <DatePicker disabled={datesLocked} value={values.endDate} onChange={(endDate) => onChange({ endDate })} placeholder="Select end date" min={values.startDate || undefined} />
                 </Field>
               </div>
+              {datesLocked && <p className="text-caption text-muted-foreground">Dates are locked once a batch is running or closed.</p>}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Class schedule" hint="Shown to learners, e.g. Mon, Wed · 7:30 PM" error={errFor("schedule")} id={fid("schedule")}>
                   <Input maxLength={150} placeholder="Mon, Wed, Fri · 7:30 PM - 9:30 PM" value={values.schedule} onChange={(e) => onChange({ schedule: e.target.value })} />
                 </Field>
                 <Field label="Timezone" id={fid("timezone")}>
-                  <CustomSelect value={values.timezone} onChange={(timezone) => onChange({ timezone })} options={TIMEZONES} />
+                  <CustomSelect disabled={datesLocked} value={values.timezone} onChange={(timezone) => onChange({ timezone })} options={TIMEZONES} />
                 </Field>
               </div>
               <Field

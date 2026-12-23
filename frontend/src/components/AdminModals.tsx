@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import {
   Dialog,
   DialogContent,
@@ -13,12 +13,11 @@ import { Input } from "./ui/input"
 import { Badge } from "./ui/badge"
 import { CustomSelect } from "./ui/select"
 import {
-  UserPlus,
   ShieldAlert,
 } from "lucide-react"
+import { formatDateTime } from "@/lib/utils"
 import type {
   AdminCourse,
-  AdminBatch,
   AdminTeacher,
   SecurityAuditLog,
 } from "../data/adminStore"
@@ -82,137 +81,6 @@ export function CreateBatchModal({
   )
 }
 
-// 3. Manual Enrolment Modal
-export function ManualEnrolModal({
-  isOpen,
-  onClose,
-  onEnrol,
-  courses,
-  batches,
-  initialCourseId = "",
-}: {
-  isOpen: boolean
-  onClose: () => void
-  onEnrol: (data: { name: string; email: string; courseId: string; batchId: string }) => Promise<void> | void
-  courses: AdminCourse[]
-  batches: AdminBatch[]
-  /** Preselects a course, e.g. when opened from that course's Learners tab. */
-  initialCourseId?: string
-}) {
-  const [name, setName] = useState("")
-  const [email, setEmail] = useState("")
-  const [courseId, setCourseId] = useState("")
-  const [batchId, setBatchId] = useState("")
-  const [submitting, setSubmitting] = useState(false)
-
-  const [formError, setFormError] = useState("")
-
-  useEffect(() => {
-    if (!isOpen) return
-    setCourseId(initialCourseId)
-    setBatchId("")
-    setFormError("")
-  }, [isOpen, initialCourseId])
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim() || !email.trim()) return
-    if (!courseId && !batchId) {
-      setFormError("Choose a course, a batch, or both.")
-      return
-    }
-    setSubmitting(true)
-    setFormError("")
-    try {
-      await onEnrol({ name: name.trim(), email: email.trim(), courseId, batchId })
-      setName("")
-      setEmail("")
-      onClose()
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Could not enrol this learner.")
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-text border border-primary-border">
-              <UserPlus className="h-5 w-5" />
-            </div>
-            <div>
-              <DialogTitle>Manual Learner Enrolment</DialogTitle>
-              <DialogDescription>Give a learner access to a course, a live batch, or both</DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-4 py-2">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground">Student Name</label>
-            <Input
-              required
-              placeholder="e.g. Priyanshu Das"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground">Email Address</label>
-            <Input
-              type="email"
-              required
-              placeholder="priyanshu@company.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground">Course (self-paced lessons)</label>
-            <CustomSelect
-              value={courseId}
-              onChange={setCourseId}
-              placeholder="No course"
-              options={[{ value: "", label: "No course" }, ...courses.map((c) => ({ value: c.id, label: c.title }))]}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-foreground">Live batch (classes and recordings)</label>
-            <CustomSelect
-              value={batchId}
-              onChange={setBatchId}
-              placeholder="No batch"
-              options={[
-                { value: "", label: "No batch" },
-                ...batches.map((b) => ({ value: b.id, label: `${b.name} (${b.enrolledSeats}/${b.maxSeats} seats)` })),
-              ]}
-            />
-          </div>
-          <p className="text-[11px] text-subtle-foreground">Courses and batches are separate. Pick either one, or both.</p>
-          {formError && (
-            <p role="alert" className="rounded-lg border border-danger/25 bg-danger-soft px-3 py-2 text-xs text-danger">
-              {formError}
-            </p>
-          )}
-
-          <DialogFooter className="pt-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submitting}>{submitting ? "Enrolling…" : "Complete Enrolment"}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 // 6. Audit Detail Sheet
 export function AuditDetailSheet({
   log,
@@ -240,7 +108,7 @@ export function AuditDetailSheet({
           <div className="space-y-2 rounded-xl border border-border bg-surface-2 p-3">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Timestamp:</span>
-              <span className="font-medium text-foreground">{log.timestamp}</span>
+              <span className="font-medium text-foreground">{formatDateTime(log.timestamp)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Actor:</span>

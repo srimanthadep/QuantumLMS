@@ -10,7 +10,7 @@ import type { AdminBatch } from "@/data/adminStore"
 import { transition } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import BatchActionsMenu from "./BatchActionsMenu"
-import { batchPriceLabel, batchStatusTone, batchTimeline, formatShortDateRange, SHORT_DELIVERY_MODE, seatTone, seatUtilization } from "./batchTheme"
+import { batchPriceLabel, batchStatusLabel, batchStatusTone, batchTimeline, formatShortDateRange, SHORT_DELIVERY_MODE, seatTone, seatUtilization } from "./batchTheme"
 
 interface BatchCardProps {
   batch: AdminBatch
@@ -103,7 +103,7 @@ export default function BatchCard({ batch, theme, onOpen, onEdit, onDuplicate, o
         </div>
         <div className="absolute bottom-3 left-3 z-10">
           <Badge tone={batchStatusTone(batch)} dot className="bg-ink-950/75 text-white ring-1 ring-white/15 backdrop-blur-md">
-            {batch.lifecycle ?? batch.status}
+            {batchStatusLabel(batch)}
           </Badge>
         </div>
       </CourseCover>

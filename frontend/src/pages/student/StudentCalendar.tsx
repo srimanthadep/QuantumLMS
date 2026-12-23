@@ -4,19 +4,22 @@ import { Badge, Button, EmptyState, Skeleton, SkeletonCard } from "@/components/
 import CalendarBoard, { DetailRow, EventDetails, useCalendarState } from "@/components/calendar/CalendarBoard"
 import type { CalendarEventItem } from "@/types"
 import { isoDate } from "@/pages/teacher/teacherUtils"
+import { useJoinClass } from "@/components/live/useJoinClass"
+import { joinOpenNow } from "./data/classAlerts"
 import { useStudentData, useStudentResource } from "./data/StudentDataProvider"
 import { loadCampusFeed, loadTimetable, type CampusFeed, type SlotRow } from "./data/schedule"
 import type { StudentNavPage } from "./studentTypes"
+import { inZone } from "@/lib/utils"
 
 const STUDENT_CATEGORIES: CalendarEventItem["category"][] = ["Class", "Deadline", "Quiz", "Event"]
 const pad = (n: number) => String(n).padStart(2, "0")
 const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 const PROVIDER: Record<string, string> = { own_stream: "QuantumLive", zoom_link: "Zoom", meet_link: "Google Meet" }
 
-/** A class on this student's own day and clock, like the deadlines and events. The batch timezone is in the details. */
+/** A class on the day and clock of its batch's time zone. Deadlines and events use the school's zone. */
 function classEvent(r: SlotRow): CalendarEventItem {
-  const start = new Date(r.starts_at)
-  const end = new Date(r.ends_at)
+  const start = inZone(r.starts_at, r.timezone)
+  const end = inZone(r.ends_at, r.timezone)
   const startDate = isoDate(start)
   return {
     id: `class-${r.id}`,
@@ -32,9 +35,9 @@ function classEvent(r: SlotRow): CalendarEventItem {
   }
 }
 
-/** A due time, as a single point on the day it falls on for this student. */
+/** A due time, as a single point on the day it falls on. */
 function dueEvent(id: string, title: string, dueAt: string, category: "Deadline" | "Quiz", extra: Partial<CalendarEventItem>): CalendarEventItem {
-  const due = new Date(dueAt)
+  const due = inZone(dueAt)
   return { id, title, startDate: isoDate(due), startTime: clock(due), endTime: clock(due), category, isReadOnly: true, ...extra }
 }
 
@@ -49,8 +52,9 @@ export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalend
   const { view, now: nowMs } = useStudentData()
   const timetable = useStudentResource<SlotRow[]>("timetable", loadTimetable, 15_000)
   const feed = useStudentResource<CampusFeed>("campus", () => loadCampusFeed(), 120_000)
-  const now = useMemo(() => new Date(nowMs), [nowMs])
+  const now = useMemo(() => inZone(nowMs), [nowMs])
   const state = useCalendarState(now)
+  const { join } = useJoinClass()
 
   const { events, rows, campus } = useMemo(() => {
     const rows = new Map((timetable.data ?? []).filter((r) => r.status !== "Cancelled").map((r) => [`class-${r.id}`, r]))
@@ -80,8 +84,8 @@ export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalend
     const campus = new Map((feed.data?.events ?? []).map((e) => [`event-${e.id}`, e]))
     const campusEvents: CalendarEventItem[] = (feed.data?.events ?? []).flatMap((e) => {
       if (!e.startsAt) return []
-      const start = new Date(e.startsAt)
-      const end = e.endsAt ? new Date(e.endsAt) : null
+      const start = inZone(e.startsAt)
+      const end = e.endsAt ? inZone(e.endsAt) : null
       const sameDay = end && isoDate(end) === isoDate(start)
       const startTime = clock(start)
       // One block on the first day. A multi-day event gets an hour there; its date range is in the details.
@@ -96,13 +100,13 @@ export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalend
           endTime: endTime > startTime ? endTime : startTime,
           category: "Event" as const,
           location: e.location,
-          status: end && end.getTime() < nowMs ? ("Completed" as const) : ("Scheduled" as const),
+          status: end && end < now ? ("Completed" as const) : ("Scheduled" as const),
           isReadOnly: true,
         },
       ]
     })
     return { events: [...classes, ...assignments, ...quizzes, ...campusEvents], rows, campus }
-  }, [timetable.data, feed.data, view.assignments, view.quizzes, nowMs])
+  }, [timetable.data, feed.data, view.assignments, view.quizzes, now])
 
   const details = (e: CalendarEventItem) => {
     const session = rows.get(e.id)
@@ -122,7 +126,7 @@ export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalend
             {campusEvent?.registered && <Badge tone="success">Registered</Badge>}
           </>
         }
-        meeting={session && { provider: PROVIDER[session.provider] ?? "Online class", onJoin: live ? () => onOpenTab("timetable") : undefined }}
+        meeting={session && { provider: PROVIDER[session.provider] ?? "Online class", onJoin: joinOpenNow(session, nowMs) ? () => void join(session) : undefined }}
         timezone={session?.timezone}
         participants={session?.teacher_name ? [session.teacher_name] : undefined}
         rows={

@@ -39,7 +39,7 @@ import {
 } from "@/services/ticketService"
 import { SUPPORT_CATEGORIES } from "./supportTicketsData"
 import StudentPicker, { type PickedStudent } from "./StudentPicker"
-import { cn } from "@/lib/utils"
+import { cn, formatDate, formatTime } from "@/lib/utils"
 
 interface TicketsInboxPageProps {
   onToast?: (msg: string) => void
@@ -408,16 +408,10 @@ export default function TicketsInboxPage({ onToast }: TicketsInboxPageProps) {
                   <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 pt-2 sm:pt-0 border-t border-border sm:border-0">
                     <div className="text-right">
                       <p className="text-xs font-medium text-foreground">
-                        {new Date(tkt.created_at).toLocaleDateString([], {
-                          month: "short",
-                          day: "numeric",
-                        })}
+                        {formatDate(tkt.created_at)}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        {new Date(tkt.created_at).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+                        {formatTime(tkt.created_at)}
                       </p>
                     </div>
 

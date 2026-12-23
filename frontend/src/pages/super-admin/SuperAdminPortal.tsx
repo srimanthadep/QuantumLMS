@@ -9,8 +9,8 @@ import { useAdminStore, useSuperAdminStore } from "@/data/adminStore"
 import {
   AddTeacherModal,
   CreateBatchModal,
-  ManualEnrolModal,
 } from "@/components/AdminModals"
+import AddLearnersSheet from "@/components/admin/AddLearnersSheet"
 import { usePendingApprovals } from "../admin/views/shared/usePendingApprovals"
 
 // Super Admin platform console views
@@ -99,16 +99,6 @@ export default function SuperAdminPortal({
       onToast(`Cohort batch created: ${data.name}`)
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Could not create cohort batch.")
-      throw err
-    }
-  }
-
-  const handleManualEnrol = async (data: any) => {
-    try {
-      await adminStore.enrolStudent(data)
-      onToast(`Enrolled ${data.name}`)
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not enrol student.")
       throw err
     }
   }
@@ -236,13 +226,7 @@ export default function SuperAdminPortal({
         teachers={adminStore.teachers}
       />
 
-      <ManualEnrolModal
-        isOpen={isManualEnrolOpen}
-        onClose={() => setIsManualEnrolOpen(false)}
-        onEnrol={handleManualEnrol}
-        courses={adminStore.courses}
-        batches={adminStore.batches}
-      />
+      <AddLearnersSheet open={isManualEnrolOpen} onOpenChange={setIsManualEnrolOpen} store={adminStore} onToast={onToast} />
 
       <AddTeacherModal
         isOpen={isAddTeacherOpen}

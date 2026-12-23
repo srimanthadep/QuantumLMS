@@ -155,7 +155,7 @@ function TeacherShell() {
             <Route path="support" element={<SupportPage />} />
             <Route path="settings" element={<SettingsPage />} />
             {/* Old links */}
-            <Route path="reports" element={<Navigate to="/teacher/analytics?tab=reports" replace />} />
+            <Route path="reports" element={<Navigate to="/teacher/analytics" replace />} />
             <Route path="help" element={<Navigate to="/teacher/support" replace />} />
             <Route path="live-class/recordings" element={<Navigate to="/teacher/recordings" replace />} />
             <Route path="live-class/review/:sessionId" element={<LegacyReviewRedirect />} />

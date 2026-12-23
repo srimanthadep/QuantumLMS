@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress"
 import type { AdminBatch } from "@/data/adminStore"
 import { cn } from "@/lib/utils"
 import BatchActionsMenu from "./BatchActionsMenu"
-import { batchPriceLabel, batchStatusTone, batchTimeline, formatShortDateRange, safeHref, SHORT_DELIVERY_MODE, seatTone, seatUtilization } from "./batchTheme"
+import { batchPriceLabel, batchStatusLabel, batchStatusTone, batchTimeline, formatShortDateRange, safeHref, SHORT_DELIVERY_MODE, seatTone, seatUtilization } from "./batchTheme"
 
 interface BatchRowProps {
   batch: AdminBatch
@@ -102,7 +102,7 @@ export default function BatchRow({ batch, theme, onOpen, onEdit, onDuplicate, on
       </td>
       <td className="px-3 py-3">
         <Badge tone={batchStatusTone(batch)} dot>
-          {batch.lifecycle ?? batch.status}
+          {batchStatusLabel(batch)}
         </Badge>
       </td>
       <td className="py-3 pl-2 pr-4 text-right" onClick={(e) => e.stopPropagation()}>

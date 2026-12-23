@@ -125,7 +125,12 @@ test("Super Admin policy is read-only and mutation audit records are persisted",
   assert.equal((await owner.call("PATCH", "/api/super-admin/rbac/platform", { role: "admin", enabled: true })).status, 403)
   const res = await owner.call("GET", "/api/super-admin/audit")
   assert.equal(res.status, 200)
-  assert.ok(res.body.logs.some((e: { action: string }) => e.action === "PATCH /api/super-admin/rbac/:id"))
+  const refused = res.body.logs.find((e: { action: string }) => e.action === "PATCH /api/super-admin/rbac/:id")
+  assert.equal(refused.ip, "127.0.0.1")
+  // Events written inside a handler carry the caller's address too, not only the per-request row.
+  assert.equal((await admin.call("PATCH", "/api/admin/settings", { tagline: "Learn by building" })).status, 200)
+  const logs = (await owner.call("GET", "/api/super-admin/audit")).body.logs
+  assert.equal(logs.find((e: { action: string }) => e.action === "academy.profile-updated").ip, "127.0.0.1")
 })
 
 test("list requests do not create example batches or alumni", async () => {

@@ -289,4 +289,30 @@ describe("batch dates set the live scheduling window", () => {
     assert.equal(row.starts_at?.toISOString(), "2031-03-31T18:30:00.000Z")
     assert.equal(row.ends_at?.toISOString(), "2031-04-02T18:30:00.000Z")
   })
+
+  test("registration closes three days before the start by default, and never after a start that moves earlier", async () => {
+    const created = await admin.call("POST", "/api/admin/batches", { name: "Deadline batch", start_date: "2031-05-10", end_date: "2031-06-10", timezone: "Asia/Kolkata" })
+    assert.equal(created.status, 201, JSON.stringify(created.body))
+    const id = created.body.batch.id as string
+    createdBatchIds.push(id)
+    const deadline = async () => (await h.ctx.db.select().from(cohort_batches).where(eq(cohort_batches.id, id)))[0]!.registration_deadline?.toISOString()
+    assert.equal(await deadline(), "2031-05-06T18:30:00.000Z")
+    assert.equal((await admin.call("PATCH", `/api/admin/batches/${id}`, { start_date: "2031-05-01" })).status, 200)
+    assert.equal(await deadline(), "2031-04-27T18:30:00.000Z")
+  })
+
+  test("several learners are added at once, straight to the waitlist when asked", async () => {
+    const created = await admin.call("POST", "/api/admin/batches", { name: "Bulk add batch", start_date: "2031-05-10", end_date: "2031-06-10", timezone: "Asia/Kolkata" })
+    const id = created.body.batch.id as string
+    createdBatchIds.push(id)
+    const second = await h.user({ name: "Student RosterTwo", groups: ["students"] })
+    const ids = await Promise.all([student, second].map(async (u) => (await u.call("GET", "/api/student/profile")).body.id as string))
+    const added = await admin.call("POST", "/api/admin/students/enrol", { student_ids: ids, batch_id: id, status: "Waitlisted" })
+    assert.equal(added.status, 200, JSON.stringify(added.body))
+    const roster = await admin.call("GET", `/api/admin/batches/${id}/students`)
+    assert.deepEqual(roster.body.students.map((s: { status: string }) => s.status), ["Waitlisted", "Waitlisted"])
+    // One unknown learner refuses the whole list.
+    const bad = await admin.call("POST", "/api/admin/students/enrol", { student_ids: [ids[0], "00000000-0000-4000-8000-000000000000"], batch_id: id })
+    assert.equal(bad.status, 404)
+  })
 })

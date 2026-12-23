@@ -239,7 +239,7 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
 
       <StaggerItem>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={Layers}
             title="Running now"
             value={statusCounts.Active}
@@ -252,8 +252,8 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
               setStatusFilter((prev) => (prev === "Active" ? "All" : "Active"))
             }}
           />
-          <StatCard icon={Users} title="Learners" value={metrics.enrolled.toLocaleString("en-IN")} trend="Across all batches" tone="info" />
-          <StatCard
+          <StatCard loading={!store.loaded} icon={Users} title="Learners" value={metrics.enrolled.toLocaleString("en-IN")} trend="Across all batches" tone="info" />
+          <StatCard loading={!store.loaded}
             icon={Gauge}
             title="Seats filled"
             value={`${metrics.utilization}%`}
@@ -265,7 +265,7 @@ export default function BatchesView({ store, onOpenCreateBatch, onToast }: Batch
               setCapacityFilter((prev) => (prev === "near-full" ? "All" : "near-full"))
             }}
           />
-          <StatCard
+          <StatCard loading={!store.loaded}
             icon={Clock3}
             title="Waitlist"
             value={metrics.waitlisted}

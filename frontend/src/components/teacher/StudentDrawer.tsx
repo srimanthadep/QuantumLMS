@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import {
   Award,
-  BellRing,
   BookOpen,
   Check,
   CheckCircle2,
@@ -13,28 +12,20 @@ import {
   PlayCircle,
   type LucideIcon,
 } from "lucide-react"
-import { Avatar, Badge, Button, Progress, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Textarea } from "@/components/ui"
+import { Avatar, Badge, Button, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, Textarea } from "@/components/ui"
 import ProgressRing from "@/components/charts/ProgressRing"
-import CopyButton from "@/components/student/CopyButton"
 import { api } from "@/lib/api"
 import { cn, timeAgo } from "@/lib/utils"
 import { transition } from "@/lib/motion"
 import type { StudentActivitySummary, StudentDayActivity } from "@/types"
 import { useTeacherData } from "@/pages/teacher/teacherStore"
-import { firstName, STUDENT_STATUS_TONE, toDate } from "@/pages/teacher/teacherUtils"
+import { firstName, LOW_ATTENDANCE, LOW_AVERAGE, pct, STUDENT_STATUS_TONE, toDate } from "@/pages/teacher/teacherUtils"
 
 interface StudentDrawerProps {
   studentId: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
 }
-
-const SUBJECTS = [
-  { key: "math", label: "Math & Deep Learning" },
-  { key: "science", label: "Agentic Systems" },
-  { key: "english", label: "LLMs & Prompt Eng" },
-  { key: "art", label: "System Design & Labs" },
-] as const
 
 const LEVEL = ["bg-surface-2 ring-1 ring-inset ring-border", "bg-primary/25", "bg-primary/45", "bg-primary/70", "bg-primary"]
 const WEEKDAY_LABELS = ["Mon", "", "Wed", "", "Fri", "", ""]
@@ -87,8 +78,6 @@ function buildSummary(studentId: string, heatmap: Learner360["heatmap"]): Studen
 }
 
 const activeTime = (minutes: number) => (minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`)
-
-const scoreTone = (v: number) => (v >= 85 ? "success" : v >= 70 ? "primary" : "warning") as "success" | "primary" | "warning"
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return <h3 className="text-[11px] font-semibold uppercase tracking-wider text-subtle-foreground">{children}</h3>
@@ -161,13 +150,12 @@ function ActivityGrid({ summary }: { summary: StudentActivitySummary }) {
   )
 }
 
-/** Learner profile: progress, subjects, activity, notes and family contact, with message, report and nudge actions. */
+/** Learner profile: progress, activity and the teacher's notes, with an email link. */
 export default function StudentDrawer({ studentId, open, onOpenChange }: StudentDrawerProps) {
   const { students, updateStudent, notify } = useTeacherData()
   const student = students.find((s) => s.id === studentId) ?? null
   const [notes, setNotes] = useState("")
   const [saved, setSaved] = useState(false)
-  const [nudged, setNudged] = useState(false)
 
   // Reset the form whenever the drawer opens for a learner (state adjusted during render, not in an effect).
   const syncKey = open && student ? student.id : null
@@ -176,7 +164,6 @@ export default function StudentDrawer({ studentId, open, onOpenChange }: Student
     setSyncedFor(syncKey)
     if (student && syncKey) {
       setNotes(student.teacherNotes ?? "")
-      setNudged(false)
       setSaved(false)
     }
   }
@@ -221,13 +208,12 @@ export default function StudentDrawer({ studentId, open, onOpenChange }: Student
                   <div className="min-w-0">
                     <SheetTitle className="truncate">{student.name}</SheetTitle>
                     <SheetDescription className="truncate">
-                      {student.rollNumber} · {student.assignedClass ?? "Cohort 14"}
+                      {[student.rollNumber, student.batch].filter(Boolean).join(" · ")}
                     </SheetDescription>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <Badge tone={STUDENT_STATUS_TONE[student.status]} dot>
                         {student.status}
                       </Badge>
-                      {student.grade && <Badge tone="primary">Grade {student.grade}</Badge>}
                       <span className="text-caption text-muted-foreground">{student.lastActivity ? `Active ${student.lastActivity.toLowerCase()}` : "Hasn't signed in yet"}</span>
                     </div>
                   </div>
@@ -237,53 +223,17 @@ export default function StudentDrawer({ studentId, open, onOpenChange }: Student
               <section aria-label="Progress" className="grid grid-cols-3 gap-3 rounded-lg border border-border bg-surface-2/60 p-4">
                 {[
                   { label: "Completion", value: completion, tone: "primary" as const },
-                  { label: "Average", value: student.average, tone: scoreTone(student.average) === "warning" ? ("warning" as const) : ("success" as const) },
-                  { label: "Attendance", value: student.attendance, tone: student.attendance < 80 ? ("danger" as const) : ("success" as const) },
+                  { label: "Average", value: student.average, tone: student.average !== null && student.average < LOW_AVERAGE ? ("warning" as const) : ("success" as const) },
+                  { label: "Attendance", value: student.attendance, tone: student.attendance !== null && student.attendance < LOW_ATTENDANCE ? ("danger" as const) : ("success" as const) },
                 ].map((r) => (
                   <div key={r.label} className="flex flex-col items-center gap-2 text-center">
-                    <ProgressRing value={r.value} size={72} thickness={7} tone={r.tone} label={`${r.label} ${r.value}%`} />
+                    <ProgressRing value={r.value ?? 0} size={72} thickness={7} tone={r.tone} label={`${r.label} ${pct(r.value)}`}>
+                      {r.value === null ? <span className="text-xs font-semibold text-muted-foreground">–</span> : undefined}
+                    </ProgressRing>
                     <span className="text-caption font-medium text-muted-foreground">{r.label}</span>
                   </div>
                 ))}
               </section>
-
-              <section className="space-y-3">
-                <SectionLabel>Subjects</SectionLabel>
-                <ul className="grid gap-3 sm:grid-cols-2">
-                  {SUBJECTS.map((s) => {
-                    const v = student.subjects[s.key]
-                    return (
-                      <li key={s.key}>
-                        <div className="mb-1.5 flex items-center justify-between text-sm">
-                          <span className="text-foreground">{s.label}</span>
-                          <span className="font-medium tabular-nums text-foreground">{v}%</span>
-                        </div>
-                        <Progress value={v} tone={scoreTone(v)} label={`${s.label} ${v}%`} />
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-
-              {student.courses && student.courses.length > 0 && (
-                <section className="space-y-3">
-                  <SectionLabel>Courses</SectionLabel>
-                  <ul className="divide-y divide-border rounded-lg border border-border">
-                    {student.courses.map((c) => (
-                      <li key={c.code} className="flex items-center gap-3 px-3 py-2.5">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-foreground">{c.name}</p>
-                          <p className="text-caption text-muted-foreground">{c.code}</p>
-                        </div>
-                        <div className="w-28 shrink-0">
-                          <Progress value={c.progress} size="xs" label={`${c.name} ${c.progress}%`} />
-                        </div>
-                        <span className="w-9 shrink-0 text-right text-sm font-medium tabular-nums text-foreground">{c.progress}%</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
 
               <section className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -375,30 +325,7 @@ export default function StudentDrawer({ studentId, open, onOpenChange }: Student
                 </div>
               </section>
 
-              <section className="space-y-2">
-                <SectionLabel>Cohort & Sponsor Contact</SectionLabel>
-                <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-                  <Avatar name={student.parentName || "Academic Sponsor"} size="md" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">{student.parentName || "Self-Sponsored"}</p>
-                    <p className="truncate text-caption text-muted-foreground">{student.parentEmail || student.email || "No secondary contact"}</p>
-                  </div>
-                  {student.parentEmail && <CopyButton text={student.parentEmail} size="icon-sm" aria-label="Copy contact email" />}
-                </div>
-              </section>
-
               <div className="sticky bottom-0 -mx-6 mt-auto flex flex-wrap items-center gap-2 border-t border-border bg-surface/95 px-6 py-3 backdrop-blur">
-                <Button
-                  variant="outline"
-                  disabled={nudged}
-                  leftIcon={nudged ? <Check aria-hidden="true" /> : <BellRing aria-hidden="true" />}
-                  onClick={() => {
-                    setNudged(true)
-                    notify(`Nudge sent to ${name}`)
-                  }}
-                >
-                  {nudged ? "Nudged" : "Nudge"}
-                </Button>
                 {student.email && (
                   <Button asChild variant="ghost" className="ml-auto">
                     <a href={`mailto:${student.email}`}>
