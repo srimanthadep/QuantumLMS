@@ -96,17 +96,12 @@ export default function AppShell({
   }, [navigate, session, toast])
 
   // Every portal keeps its data on the server; only the shared demo student and evaluator accounts have demo data to restore.
-  const hasAccount = role === "Student" || role === "Evaluator"
   const canReset = role === "Student" ? isDemoStudentEmail(session.user.email) : role === "Evaluator" && isDemoEvaluatorEmail(session.user.email)
   const resetDemo = useCallback(() => {
     toast.show("Restoring the demo account's data…")
     session.resetDemoData().catch((e: Error) => toast.error(e.message || "The demo data couldn't be reset."))
   }, [session, toast])
-  const storageNote = hasAccount
-    ? canReset
-      ? `Shared demo account · ${role === "Student" ? "progress" : "marking"} is saved online`
-      : `Your ${role === "Student" ? "progress" : "marking"} is saved to your account`
-    : undefined
+  const storageNote = canReset ? `Shared demo account · ${role === "Student" ? "progress" : "marking"} is saved online` : undefined
 
   const hasSettings = items.some((i) => i.id === "settings")
   const openAi = () => ai.open()

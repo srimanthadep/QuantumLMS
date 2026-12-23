@@ -15,7 +15,7 @@ interface TopBarProps {
   onLogout: () => void
   /** Omitted when the account has no demo data to reset. */
   onResetDemo?: () => void
-  /** Where the account's data lives, shown above "Sign out". */
+  /** Shared demo accounts only: says the data is shared, shown under the account's email. */
   storageNote?: string
   onOpenSettings?: () => void
   notifications?: NotificationSource
