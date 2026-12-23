@@ -368,10 +368,11 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
         {/* The dashboard's one focal surface: the active learning command center on the right, clearing the lanyard on the left. */}
         <StaggerItem>
           <div className="lg:pl-[164px] xl:pl-[176px]">
+            {/* bg-ink-950 sits under the gradient: it marks the card as always dark, so its pale text isn't inverted in dark mode. */}
             <section
-              className="relative isolate overflow-hidden rounded-2xl border border-[#2B7AE4]/35 shadow-[0_14px_34px_-10px_rgba(3,49,108,0.45)] [contain:paint] transform-gpu"
+              className="relative isolate overflow-hidden rounded-2xl border border-[#2B7AE4]/35 bg-ink-950 shadow-[0_14px_34px_-10px_rgba(3,49,108,0.45)] [contain:paint] transform-gpu"
               style={{
-                background: "linear-gradient(90deg, #03316C 0%, #00326F 40%, #0E58B5 76%, #0B6FDE 100%)",
+                backgroundImage: "linear-gradient(90deg, #03316C 0%, #00326F 40%, #0E58B5 76%, #0B6FDE 100%)",
               }}
               aria-label="Learning command center"
             >
@@ -445,7 +446,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                       rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
                       onClick={() => activeCourse && openCourse(activeCourse)}
                       disabled={!activeCourse}
-                      className="rounded-xl bg-white px-5 font-semibold text-[#03265A] shadow-[0_8px_20px_-6px_rgba(0,0,0,0.35)] hover:bg-blue-50 hover:text-[#03265A] active:scale-[0.98]"
+                      className="rounded-xl bg-white px-5 font-semibold text-[#03265A] shadow-[0_8px_20px_-6px_rgba(0,0,0,0.35)] hover:bg-white/90 hover:text-[#03265A] active:scale-[0.98]"
                     >
                       Resume learning
                     </Button>
@@ -461,7 +462,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                 </div>
 
                 {/* Only the stats the tiles below do not already show (hours and tasks live there). */}
-                <div className="grid grid-cols-2 lg:grid-cols-1 self-center overflow-hidden rounded-2xl border border-white/15 bg-white/[0.07] backdrop-blur-md">
+                <div className="grid grid-cols-2 lg:grid-cols-1 self-center overflow-hidden rounded-2xl border border-white/15 bg-black/20">
                   {[
                     { label: "Focus score", value: scoreReady ? String(focusScore) : null, icon: Target, tint: "text-emerald-300" },
                     { label: "Day streak", value: activityReady ? String(streak) : null, icon: Flame, tint: "text-amber-300" },

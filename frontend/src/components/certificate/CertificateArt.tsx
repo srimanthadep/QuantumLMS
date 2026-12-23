@@ -225,7 +225,7 @@ const CertificateArt = forwardRef<SVGSVGElement, CertificateData & { logoHref?: 
         <text x="0" y="30" fill={INK} fontFamily={SANS} fontSize="18" fontWeight="600">
           Date of issue
         </text>
-        <text x="0" y="54" fill={MUTED} fontFamily={SANS} fontSize="15">
+        <text x="0" y="54" fill={MUTED} fontFamily={SANS} fontSize="13">
           Verify at {verifyUrl.replace(/^https?:\/\//, "")}
         </text>
       </g>

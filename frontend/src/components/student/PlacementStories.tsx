@@ -271,8 +271,8 @@ export default function PlacementStories({ onNavigate, className, adminControls 
               type="button"
               onClick={() => openStory(idx)}
               aria-label={`${story.fullName} at ${story.company}${story.video ? ", play story video" : ""}`}
-              className="group relative flex h-[300px] w-[200px] flex-none cursor-pointer flex-col justify-end overflow-hidden rounded-2xl text-left select-none shadow-[0_10px_26px_-12px_rgba(3,10,28,0.55)] ring-1 ring-black/5 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_20px_36px_-14px_rgba(3,10,28,0.6)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              style={{ background: `linear-gradient(165deg, ${story.accent} 0%, #0B1222 78%)` }}
+              className="group relative flex h-[300px] w-[200px] flex-none cursor-pointer flex-col justify-end overflow-hidden rounded-2xl bg-ink-950 text-left select-none shadow-[0_10px_26px_-12px_rgba(3,10,28,0.55)] ring-1 ring-black/5 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_20px_36px_-14px_rgba(3,10,28,0.6)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              style={{ backgroundImage: `linear-gradient(165deg, ${story.accent} 0%, #0B1222 78%)` }}
             >
               {story.image ? (
                 <img
@@ -313,7 +313,7 @@ export default function PlacementStories({ onNavigate, className, adminControls 
               </div>
             </button>
             {adminControls && (
-              <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded-full border border-white/20 bg-black/70 p-1 backdrop-blur-md">
+              <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded-full border border-white/20 bg-ink-900/80 p-1 backdrop-blur-md">
                 <button
                   type="button"
                   aria-label={`Edit ${story.fullName}`}
@@ -355,10 +355,9 @@ export default function PlacementStories({ onNavigate, className, adminControls 
                   animate={{ scale: 1, opacity: 1, y: 0 }}
                   exit={{ scale: 0.94, opacity: 0, y: 15 }}
                   transition={spring.snappy}
-                  className="relative flex h-[600px] max-h-[90vh] w-full max-w-[360px] select-none flex-col overflow-hidden rounded-[22px] border border-white/20 text-white shadow-2xl sm:h-[640px] sm:max-w-[380px]"
+                  className="relative flex h-[600px] max-h-[90vh] w-full max-w-[360px] select-none flex-col overflow-hidden rounded-[22px] border border-white/20 bg-ink-950 text-white shadow-2xl sm:h-[640px] sm:max-w-[380px]"
                   style={{
-                    backgroundColor: "#070C18",
-                    background: `radial-gradient(125% 70% at 50% 0%, ${activeStory.glow}, transparent 68%), linear-gradient(180deg, #0E172B 0%, #050912 100%)`,
+                    backgroundImage: `radial-gradient(125% 70% at 50% 0%, ${activeStory.glow}, transparent 68%), linear-gradient(180deg, #0E172B 0%, #050912 100%)`,
                   }}
                   onClick={(e) => e.stopPropagation()}
                   onMouseEnter={() => setIsStoryModalPaused(true)}

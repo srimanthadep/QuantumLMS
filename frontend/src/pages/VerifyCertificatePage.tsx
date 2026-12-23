@@ -111,7 +111,7 @@ export default function VerifyCertificatePage() {
                         <d.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                         <div className="min-w-0">
                           <dt className="text-caption text-muted-foreground">{d.label}</dt>
-                          <dd className={d.mono ? "break-all font-mono text-foreground" : "font-medium text-foreground"}>{d.value}</dd>
+                          <dd className={d.mono ? "break-all font-mono text-xs leading-5 text-foreground" : "font-medium text-foreground"}>{d.value}</dd>
                         </div>
                       </div>
                     ))}

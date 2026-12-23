@@ -120,20 +120,22 @@ Verify it here: ${c.verifyUrl}`)}`),
       )}
 
       <div className={owner ? "py-5" : "pb-5"}>
-        <p className={label}>Share your achievement</p>
-        <ul className="flex justify-between gap-1">
+        <p className={label} id="share-certificate-label">
+          Share your achievement
+        </p>
+        <ul aria-labelledby="share-certificate-label" className="grid grid-cols-3 gap-x-1 gap-y-2 sm:max-lg:grid-cols-6">
           {channels.map((ch) => (
-            <li key={ch.name} className="min-w-0 flex-1">
+            <li key={ch.name}>
               <button
                 type="button"
                 onClick={ch.onClick}
-                aria-label={`Share on ${ch.name}`}
+                // Named by its visible text: ad blockers hide buttons labelled "Share on Facebook".
                 className="group flex w-full flex-col items-center gap-1.5 rounded-lg py-1.5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface transition-[transform,box-shadow,border-color] duration-150 group-hover:-translate-y-0.5 group-hover:border-border-strong group-hover:shadow-[var(--elev-sm)]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-2 text-foreground transition-[transform,box-shadow,border-color] duration-150 group-hover:-translate-y-0.5 group-hover:border-border-strong group-hover:shadow-[var(--elev-sm)]">
                   {ch.brand ? <BrandLogo brand={ch.brand} className="h-[18px] w-[18px]" /> : ch.icon}
                 </span>
-                <span className="max-w-full truncate text-[11px] font-medium text-muted-foreground group-hover:text-foreground">{ch.name}</span>
+                <span className="text-[11px] font-medium text-muted-foreground group-hover:text-foreground">{ch.name}</span>
               </button>
             </li>
           ))}

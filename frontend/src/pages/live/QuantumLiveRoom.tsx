@@ -80,7 +80,7 @@ export default function QuantumLiveRoom() {
 
   if (stage.kind === "live") {
     return (
-      <div data-lk-theme="default" className="qlive h-dvh w-full">
+      <div data-lk-theme="default" className="qlive h-dvh w-full bg-ink-950">
         <Suspense fallback={<FullScreenMessage icon={<Radio className="h-6 w-6 animate-pulse" />} title="Joining class…" />}>
           <Classroom
             pass={stage.pass}
@@ -110,7 +110,7 @@ export default function QuantumLiveRoom() {
   }
 
   return (
-    <div data-lk-theme="default" className="qlive flex min-h-dvh w-full flex-col">
+    <div data-lk-theme="default" className="qlive flex min-h-dvh w-full flex-col bg-ink-950">
       <header className="flex items-center gap-3 px-4 py-3 sm:px-6">
         <span className="inline-flex items-center gap-2 text-[17px] font-medium tracking-tight text-white">
           <img src="/assets/logo.png" alt="" className="h-6 w-auto" />
