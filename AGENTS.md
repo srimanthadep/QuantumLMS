@@ -35,6 +35,8 @@ Full-stack Learning Management System monorepo segregated into `frontend/` and `
 - Supabase's session pooler allows 15 clients in total, so keep `DATABASE_POOL_MAX` low (5 in development).
 - Local development needs two processes: `npm run dev` in `backend/` (API on :4000) and `npm run dev` in `frontend/` (Vite proxies `/api` to the API). Sign-in uses a local Cognito emulator: `npm run cognito:local`, then once `npm run cognito:setup` and `npm run accounts:create` (all in `backend/`). On AWS the pool comes from `deploy/cognito-setup.sh`. Video uploads also need `npm run worker:media`, and QuantumLive classes need `npm run livekit:local` (both in `backend/`).
 - Live classes run on QuantumLive (in-app, self-hosted LiveKit) and nothing else. Its API is in `backend/src/live/quantumlive.ts` and its classroom in `frontend/src/pages/live/` at `/live/:sessionId`.
+- What happens in a class is kept by the API and pushed to everyone over LiveKit data packets sent by the server only (`backend/src/live/classroom.ts`, `useClassroom.ts`): chat, documents, shared code, polls, the whiteboard and the waiting room. Teachers may share documents only when an administrator allows it (`users.can_share_files`, a switch on the Teachers page).
+- Classes record themselves. The host's browser captures its tab and sends a piece every 10 seconds (`recorder.ts`, `backend/src/live/recording.ts`); when the class ends, the media worker joins the pieces (`backend/src/media/assemble.ts`) and an approval request opens on its own. There is no manual record or upload step for teachers.
 - Keep grading, quiz answers, ownership checks and author fields on the server; ids in request bodies are never trusted.
 
 ## Development Server

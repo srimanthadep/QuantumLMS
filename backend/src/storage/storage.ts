@@ -25,6 +25,7 @@ const DOCUMENTS = [
 export const BUCKETS = {
   submissions: { maxBytes: 50 * 1024 * 1024, types: DOCUMENTS, label: "a PDF, notebook, archive, document, image or text file" },
   "ticket-attachments": { maxBytes: 10 * 1024 * 1024, types: DOCUMENTS, label: "a PDF, document, image or text file" },
+  "class-files": { maxBytes: 50 * 1024 * 1024, types: DOCUMENTS, label: "a document" },
   avatars: { maxBytes: 2 * 1024 * 1024, types: IMAGES, label: "a PNG, JPG, WebP or GIF image" },
   videos: { maxBytes: 5 * 1024 * 1024 * 1024, types: ["video/mp4", "video/webm", "video/quicktime"], label: "an MP4, WebM or MOV video" },
 } as const

@@ -8,7 +8,7 @@ import { audit_events, cohort_batches, media_assets, processing_jobs, recording_
 import { conflict, forbidden, notFound } from "../errors.js"
 import { authenticate, me, parse } from "../http.js"
 import { lockBatch } from "../learning/admission.js"
-import { assertBatchAuthor, batchFor, sessionFor, sessionScope } from "../live/access.js"
+import { assertBatchAuthor, batchFor, MEETING_NAME, sessionFor, sessionScope } from "../live/access.js"
 import { beginUpload, verifyUpload } from "../storage/uploads.js"
 import { videoKey } from "../storage/storage.js"
 import { recordingFor } from "./access.js"
@@ -21,13 +21,13 @@ export async function recordingModule(app: FastifyInstance, ctx: AppContext) {
     scope.addHook("preHandler",authenticate(ctx,["Student","Teacher","Admin","Super Admin"]))
     scope.get("/recordings",async req => {
       const input = parse(z.object({ batch_id: z.string().optional(), session_id: z.string().optional(), course_id: z.string().optional() }),req.query), actor=me(req)
-      const rows = await ctx.db.execute(sql`select r.id,r.session_id,r.title,r.summary,r.status,r.version,r.release_at,r.expires_at,r.published_at,r.batch_id,case when r.session_id is null then 'video' else 'replay' end as kind,b.name as batch_name,b.replay_enabled,b.course_id,c.title as course_title,c.code as course_code,coalesce(s.starts_at,r.created_at) as starts_at,coalesce(s.timezone,b.timezone) as timezone,
+      const rows = await ctx.db.execute(sql`select r.id,r.session_id,r.title,r.summary,r.status,r.version,r.release_at,r.expires_at,r.published_at,r.batch_id,case when r.session_id is null then 'video' else 'replay' end as kind,coalesce(b.name,${MEETING_NAME}) as batch_name,coalesce(b.replay_enabled,true) as replay_enabled,b.course_id,c.title as course_title,c.code as course_code,coalesce(s.starts_at,r.created_at) as starts_at,coalesce(s.timezone,b.timezone) as timezone,
         a.state as processing_state,a.error as processing_error,a.duration_seconds
         ${actor.role === "Student" ? sql`` : sql`,ap.id as approval_id,ap.state as approval_state,ap.target_version as approval_version,ap.decision_note as approval_note`}
-        from lms.recordings r left join lms.live_sessions s on s.id=r.session_id join lms.cohort_batches b on b.id=r.batch_id join lms.media_assets a on a.id=r.asset_id left join lms.courses c on c.id=b.course_id
+        from lms.recordings r left join lms.live_sessions s on s.id=r.session_id left join lms.cohort_batches b on b.id=r.batch_id join lms.media_assets a on a.id=r.asset_id left join lms.courses c on c.id=b.course_id
         ${actor.role === "Student" ? sql`` : sql`left join lateral (select x.id,x.state,x.target_version,x.decision_note from lms.approval_requests x where x.kind='recording.publish' and x.target_id=r.id order by x.created_at desc limit 1) ap on true`}
         where ${sessionScope(actor)} ${input.batch_id ? sql`and b.id=${input.batch_id}` : sql``} ${input.session_id ? sql`and s.id=${input.session_id}` : sql``} ${input.course_id ? sql`and b.course_id=${input.course_id}` : sql``}
-        ${actor.role === "Student" ? sql`and ${ctx.config.REPLAY_ENABLED} and (b.replay_enabled or r.session_id is null) and r.status='Published' and r.release_at<=now() and r.expires_at>now() and a.state='ready'` : sql``}
+        ${actor.role === "Student" ? sql`and ${ctx.config.REPLAY_ENABLED} and (coalesce(b.replay_enabled,true) or r.session_id is null) and r.status='Published' and r.release_at<=now() and r.expires_at>now() and a.state='ready'` : sql``}
         order by coalesce(s.starts_at,r.created_at) desc limit 1000`)
       return { recordings: rows.rows, replay_enabled: ctx.config.REPLAY_ENABLED }
     })
@@ -54,11 +54,11 @@ export async function recordingModule(app: FastifyInstance, ctx: AppContext) {
     // Uploads are scoped to a batch: either to one of its ended classes (a replay) or to the batch itself (a video outside any class).
     scope.post("/recordings/uploads",{ config: { rateLimit: { max: 30, timeWindow: "1 hour" } } }, async req => {
       const b=parse(z.object({ session_id:z.string().optional(),batch_id:z.string().optional(),filename:z.string().min(1).max(200),content_type:z.enum(["video/mp4","video/webm","video/quicktime"]),bytes:z.number().int().positive().max(ctx.config.MEDIA_MAX_UPLOAD_BYTES) }).refine(v=>Boolean(v.session_id)!==Boolean(v.batch_id),"Choose either a class or a batch"),req.body)
-      let sessionId:string|null=null,batchId:string,group:string
+      let sessionId:string|null=null,batchId:string|null,group:string
       if(b.session_id){
         const { session,batch }=await sessionFor(ctx.db,me(req),b.session_id,true)
         if(session.status!=="Ended" || !session.actual_end) throw conflict("End the class before uploading its recording")
-        sessionId=session.id; batchId=batch.id; group=batch.name
+        sessionId=session.id; batchId=batch.id||null; group=batch.name
       } else {
         const { batch }=await batchFor(ctx.db,me(req),b.batch_id!,true)
         if(["Completed","Cancelled"].includes(batch.lifecycle)) throw conflict("This batch is closed")

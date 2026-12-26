@@ -23,7 +23,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
 
   // 3. List faculty & teachers
   app.get("/teachers", async () => {
-    const teachers = (await db.execute(sql`select u.id, u.full_name as name, u.email, u.username, u.avatar_url as avatar, u.role, u.created_at, u.disabled_at, u.provisioning_state,
+    const teachers = (await db.execute(sql`select u.id, u.full_name as name, u.email, u.username, u.avatar_url as avatar, u.role, u.created_at, u.disabled_at, u.provisioning_state, u.can_share_files,
       array(select c.title from lms.course_teachers ct join lms.courses c on c.id=ct.course_id where ct.teacher_id=u.id) as assigned_courses,
       array(select b.name from lms.batch_teachers bt join lms.cohort_batches b on b.id=bt.batch_id where bt.teacher_id=u.id) as active_batches,
       (select count(*)::int from (select e.student_id from lms.enrollments e join lms.course_teachers ct on ct.course_id=e.course_id where ct.teacher_id=u.id
@@ -53,7 +53,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
     return { sign_in: await resetPassword(ctx, user) }
   })
   app.patch<{ Params: { id: string } }>("/teachers/:id", async req => {
-    const b = parse(z.object({ name: z.string().trim().min(2).max(120).optional(), enabled: z.boolean().optional() }), req.body)
+    const b = parse(z.object({ name: z.string().trim().min(2).max(120).optional(), enabled: z.boolean().optional(), can_share_files: z.boolean().optional() }), req.body)
     const id = parse(z.string().uuid(), req.params.id)
     const [existing] = await db.select().from(users).where(eq(users.id, id))
     if (!existing || !["Teacher", "Evaluator"].includes(existing.role)) throw notFound("Teacher not found")
@@ -61,7 +61,8 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
       if (!b.enabled) await db.update(users).set({ disabled_at: new Date(), sessions_revoked_at: new Date() }).where(eq(users.id, id))
       if (existing.username) await ctx.auth.setEnabled(existing.username, b.enabled)
     }
-    const [teacher] = await db.update(users).set({ ...(b.name ? { full_name: b.name } : {}), ...(b.enabled !== undefined ? { disabled_at: b.enabled ? null : new Date(), sessions_revoked_at: new Date() } : {}), updated_at: new Date() }).where(eq(users.id, id)).returning()
+    const [teacher] = await db.update(users).set({ ...(b.name ? { full_name: b.name } : {}), ...(b.can_share_files !== undefined ? { can_share_files: b.can_share_files } : {}), ...(b.enabled !== undefined ? { disabled_at: b.enabled ? null : new Date(), sessions_revoked_at: new Date() } : {}), updated_at: new Date() }).where(eq(users.id, id)).returning()
+    if (b.can_share_files !== undefined) await db.insert(audit_events).values({ actor_id: me(req).id, actor_role: me(req).role, action: "teacher.class-documents", target: id, outcome: b.can_share_files ? "allowed" : "not allowed" })
     return { teacher: { ...teacher, name: teacher.full_name } }
   })
   app.delete<{ Params: { id: string } }>("/teachers/:id", async req => {

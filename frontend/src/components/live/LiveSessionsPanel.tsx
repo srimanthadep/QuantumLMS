@@ -54,7 +54,7 @@ export default function LiveSessionsPanel({ sessionId, attendanceOnly = false }:
         {s.joined_at && <p className="mt-2 text-xs text-muted-foreground">First joined {formatDateTime(s.joined_at, s.timezone)} · joined {s.join_clicks} {s.join_clicks === 1 ? "time" : "times"}</p>}
       </div><div className="flex max-w-md flex-wrap justify-end gap-2">
         {!attendanceOnly && <Button type="button" size="sm" disabled={Boolean(busy) || !joinOpen} onClick={() => navigate(`/live/${s.id}`)} leftIcon={<Video />}>Join class</Button>}
-        {s.status === "Ended" && s.batch_id && <Button type="button" size="sm" variant="outline" onClick={() => setReplaySession(replaySession === s.id ? null : s.id)}>Watch replay</Button>}
+        {s.status === "Ended" && <Button type="button" size="sm" variant="outline" onClick={() => setReplaySession(replaySession === s.id ? null : s.id)}>Watch replay</Button>}
         <Button type="button" size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => void openRecords(s)}>Join records</Button>
       </div></div>
       {/* Opens under its own class, not at the end of a long list where it looked like nothing happened. */}

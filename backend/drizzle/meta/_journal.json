@@ -274,6 +274,13 @@
       "when": 1798264351556,
       "tag": "0038_cognito_accounts_and_open_classes",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798276180919,
+      "tag": "0039_live_classroom",
+      "breakpoints": true
     }
   ]
 }

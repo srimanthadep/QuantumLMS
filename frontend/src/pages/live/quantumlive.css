@@ -7,6 +7,8 @@
   --lk-bg5: #46474f;
   --lk-fg: #f3f4f6;
   --lk-accent-bg: var(--primary, #6d4aff);
+  --lk-accent2: var(--primary-hover);
+  --lk-accent3: var(--primary-hover);
   --lk-accent-fg: #ffffff;
   --lk-border-radius: 14px;
   --lk-grid-gap: 0.75rem;
@@ -118,18 +120,6 @@
   background: color-mix(in oklab, var(--lk-accent-bg) 30%, #e8eaed);
   color: #1c1d21;
 }
-.qlive .qlive-btn-rec[aria-pressed="true"] {
-  /* Wide enough for the stop icon and the clock; the round 3rem button would squash them. */
-  width: auto;
-  padding: 0 1rem;
-  background: rgb(234 67 53 / 0.18);
-  color: #fecaca;
-  box-shadow: inset 0 0 0 1px rgb(234 67 53 / 0.5);
-}
-.qlive .qlive-btn-rec svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
 
 .qlive-hangup {
   display: inline-flex;
@@ -209,6 +199,79 @@
   outline: none;
 }
 
+/* ── Whiteboard: a 16:9 sheet as large as the stage allows, its tools on the edge ── */
+.qlive-board {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  place-items: center;
+  container-type: size;
+}
+.qlive-board-sheet {
+  position: relative;
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+}
+.qlive-board-tools {
+  position: absolute;
+  left: 50%;
+  bottom: 0.75rem;
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.25rem;
+  border-radius: 12px;
+  background: rgb(28 29 33 / 0.92);
+  transform: translateX(-50%);
+}
+.qlive-board-tool {
+  display: inline-flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: #fff;
+}
+.qlive-board-tool:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+.qlive-board-tool[aria-pressed="true"] {
+  background: rgb(255 255 255 / 0.2);
+}
+.qlive-strip {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
+  height: 6rem;
+  justify-content: safe center;
+  overflow-x: auto;
+}
+.qlive-strip .lk-participant-tile {
+  flex: 0 0 auto;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+/* A shared document or piece of code in the chat */
+.qlive-attachment {
+  display: flex;
+  width: min(100%, 18rem);
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 14px;
+  background: var(--lk-bg3);
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+.qlive-attachment,
+.qlive-attachment * {
+  margin-block: 0;
+}
+.qlive-attachment:hover {
+  background: var(--lk-bg4);
+}
+
 /* ── Side panel: a floating card beside the stage ── */
 .qlive-panel {
   overflow: hidden;
@@ -224,6 +287,7 @@
   max-width: none;
   min-height: 0;
   flex: 1;
+  align-items: stretch;
   background: transparent;
   border: 0;
 }
@@ -257,6 +321,8 @@
 .qlive-panel form.lk-chat-form {
   flex-direction: column;
   align-items: stretch;
+  flex-shrink: 0;
+  max-height: none;
 }
 .qlive-panel .lk-chat-form-input {
   background: transparent;
@@ -370,4 +436,17 @@
   background: var(--lk-accent-bg);
   font-size: 0.9375rem;
   font-weight: 600;
+}
+
+/* Pop-up messages show at the top in class, so they never cover the controls or the chat box. */
+:root:has(.qlive) .toast-stack {
+  inset: 0 0 auto;
+  align-items: center;
+}
+
+/* Phones can't share their screen from a browser, and the bar has no room to spare there. */
+@media (max-width: 639px) {
+  .qlive .qlive-wide {
+    display: none;
+  }
 }

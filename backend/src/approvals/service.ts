@@ -4,8 +4,7 @@ import type { AuthUser } from "../auth/users.js"
 import { isAdmin } from "../auth/access.js"
 import { approval_requests, audit_events, live_sessions, recordings } from "../db/schema.js"
 import { conflict, forbidden, notFound } from "../errors.js"
-import { lockBatch } from "../learning/admission.js"
-import { batchFor, sessionFor } from "../live/access.js"
+import { batchFor, MEETING_NAME, lockScope, sessionFor } from "../live/access.js"
 import { applySessionChange, lockedSession } from "../live/sessions.js"
 import { notify } from "../modules/student/notify.js"
 import { applyPublication, assertPublishable } from "../recordings/service.js"
@@ -44,9 +43,9 @@ export async function approveRequest(ctx: AppContext, admin: AuthUser, id: strin
   const [rec] = await ctx.db.select({ session_id: recordings.session_id, batch_id: recordings.batch_id }).from(recordings).where(eq(recordings.id, hint.target_id))
   if (!rec) throw conflict("The recording for this request was removed.")
   // A recording with no session is a batch video; both kinds are published through the same approval.
-  const context = rec.session_id ? await sessionFor(ctx.db, admin, rec.session_id, true) : await batchFor(ctx.db, admin, rec.batch_id, true)
+  const context = rec.session_id ? await sessionFor(ctx.db, admin, rec.session_id, true) : await batchFor(ctx.db, admin, rec.batch_id!, true)
   return ctx.db.transaction(async (tx) => {
-    const batch = await lockBatch(tx, context.batch.id)
+    const batch = await lockScope(tx, context.batch)
     const session = rec.session_id ? (await sessionFor(tx, admin, rec.session_id, true)).session : null
     const [r] = await tx.select().from(recordings).where(eq(recordings.id, hint.target_id)).for("update")
     const [req] = await tx.select().from(approval_requests).where(eq(approval_requests.id, id)).for("update")
@@ -108,7 +107,7 @@ export async function listRequests(ctx: AppContext, state: ApprovalState | "all"
       r.title as recording_title, r.summary as recording_summary, r.status as recording_status, r.version as recording_version,
       r.release_at, r.expires_at,
       s.id as session_id, s.title as session_title, s.starts_at as session_starts_at, s.ends_at as session_ends_at, s.status as session_status, s.timezone as session_timezone,
-      b.id as batch_id, b.name as batch_name, b.replay_enabled,
+      b.id as batch_id, coalesce(b.name, case when s.id is not null and s.batch_id is null then ${MEETING_NAME} end) as batch_name, coalesce(b.replay_enabled, true) as replay_enabled,
       c.id as course_id, c.title as course_title,
       m.state as processing_state, m.duration_seconds,
       (select count(*)::int from lms.recording_chapters rc where rc.recording_id = r.id) as chapter_count

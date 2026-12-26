@@ -94,6 +94,8 @@ export interface AdminTeacher {
   avatar: string
   attendanceRate: number
   username?: string | null
+  /** May share documents in class chat. */
+  canShareFiles?: boolean
 }
 
 export interface AdminStudent {
@@ -415,6 +417,7 @@ export function useAdminStore() {
           avatar: t.avatar || "",
           attendanceRate: 0,
           username: t.username,
+          canShareFiles: t.can_share_files,
         })),
       )
     }
@@ -678,7 +681,7 @@ export function useAdminStore() {
     return response.teacher
   }, [refreshOperations])
   const updateTeacher = useCallback(async (teacherId: string, patch: Partial<AdminTeacher>) => {
-    await api.patch(`/admin/teachers/${teacherId}`, { name: patch.name })
+    await api.patch(`/admin/teachers/${teacherId}`, { name: patch.name, can_share_files: patch.canShareFiles })
     await refreshOperations()
   }, [refreshOperations])
   const deleteTeacher = useCallback(async (teacherId: string) => {

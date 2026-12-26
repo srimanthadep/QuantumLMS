@@ -7,6 +7,8 @@ import { notify } from "../modules/student/notify.js"
 
 export const RECORDING_PUBLISH = "recording.publish"
 export const SESSION_RESCHEDULE = "session.reschedule"
+/** Who asks: a signed-in person, or the account behind something that happened on its own. */
+type Actor = Pick<AuthUser, "id" | "full_name"> & { role: string }
 export type ApprovalRequest = typeof approval_requests.$inferSelect
 
 const MAX_NOTE = 1000
@@ -18,7 +20,7 @@ async function openFor(tx: Tx, kind: string, targetId: string) {
 }
 
 /** Saves the request, records it and tells every active administrator. */
-async function createRequest(tx: Tx, actor: AuthUser, values: Omit<typeof approval_requests.$inferInsert, "requested_by">, text: { outcome: string; title: string; message: string }) {
+async function createRequest(tx: Tx, actor: Actor, values: Omit<typeof approval_requests.$inferInsert, "requested_by">, text: { outcome: string; title: string; message: string }) {
   const [created] = await tx.insert(approval_requests).values({ ...values, requested_by: actor.id }).returning()
   await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: "approval.requested", target: created.id, outcome: text.outcome })
   const admins = await tx.select({ id: users.id }).from(users).where(and(inArray(users.role, ["Admin", "Super Admin"]), isNull(users.disabled_at)))
@@ -30,14 +32,14 @@ async function createRequest(tx: Tx, actor: AuthUser, values: Omit<typeof approv
  * A teacher asks to publish the current reviewed version. Asking again for the same version returns the open request;
  * asking for a newer version closes the old one first. Every active administrator is notified.
  */
-export async function openRecordingRequest(tx: Tx, actor: AuthUser, r: typeof recordings.$inferSelect, batch: typeof cohort_batches.$inferSelect, note?: string): Promise<ApprovalRequest> {
+export async function openRecordingRequest(tx: Tx, actor: Actor, r: typeof recordings.$inferSelect, batch: Pick<typeof cohort_batches.$inferSelect, "id" | "name">, note?: string): Promise<ApprovalRequest> {
   const open = await openFor(tx, RECORDING_PUBLISH, r.id)
   const same = open.find((o) => o.target_version === r.version)
   if (same) return same
   for (const old of open) {
     await tx.update(approval_requests).set({ state: "Superseded", decided_by: actor.id, decided_at: new Date(), decision_note: "A newer version was submitted.", updated_at: new Date() }).where(eq(approval_requests.id, old.id))
   }
-  return createRequest(tx, actor, { kind: RECORDING_PUBLISH, target_id: r.id, target_version: r.version, batch_id: batch.id, note: clean(note) }, {
+  return createRequest(tx, actor, { kind: RECORDING_PUBLISH, target_id: r.id, target_version: r.version, batch_id: batch.id || null, note: clean(note) }, {
     outcome: `recording ${r.id} v${r.version}`,
     title: "Recording waiting for approval",
     message: `${actor.full_name || "A teacher"} asked to publish "${r.title}" in ${batch.name}.`,

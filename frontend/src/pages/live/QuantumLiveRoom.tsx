@@ -2,26 +2,30 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { PreJoin, type LocalUserChoices } from "@livekit/components-react"
 import { DisconnectReason } from "livekit-client"
-import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Radio, RotateCcw, UploadCloud } from "lucide-react"
+import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Radio, RotateCcw, UserRoundCheck } from "lucide-react"
 import "@livekit/components-styles"
 import "./quantumlive.css"
 import { ROLE_HOME, useSession } from "@/app/session"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
-import { uploadClassRecording } from "./recorder"
+import { api, ApiError } from "@/lib/api"
+import { themeService } from "@/services/themeService"
+import { canRecord, captureTab } from "./recorder"
 import { formatTimeRange } from "@/lib/utils"
 
 const Classroom = lazy(() => import("./Classroom"))
 
+interface ClassInfo { id: string; title: string; status: string; starts_at: string; ends_at: string; timezone: string; batch_name: string }
 export interface RoomPass {
   url: string
   token: string
   room: string
   role: "host" | "learner"
-  session: { id: string; title: string; status: string; starts_at: string; ends_at: string; timezone: string; batch_name: string; /** False for classes outside a batch: there is no Recordings page to keep the file on. */ recordable: boolean }
+  /** This browser records the class: ask to capture the tab as the host walks in. */
+  record: boolean
+  session: ClassInfo
 }
 
-type Stage = { kind: "loading" } | { kind: "error"; message: string } | { kind: "lobby"; pass: RoomPass } | { kind: "live"; pass: RoomPass; choices: LocalUserChoices } | { kind: "left"; pass: RoomPass; reason: string }
+type Stage = { kind: "loading" } | { kind: "error"; message: string } | { kind: "waiting"; session: ClassInfo } | { kind: "lobby"; pass: RoomPass } | { kind: "live"; pass: RoomPass; choices: LocalUserChoices; capture: MediaStream | null } | { kind: "left"; pass: RoomPass; reason: string }
 
 /** QuantumLive: the in-app classroom at /live/:sessionId, for learners, teachers and admins. */
 export default function QuantumLiveRoom() {
@@ -29,38 +33,30 @@ export default function QuantumLiveRoom() {
   const { user, role } = useSession()
   const navigate = useNavigate()
   const [stage, setStage] = useState<Stage>({ kind: "loading" })
-  // A finished class recording waiting to be saved, and how its upload is going.
-  const [recording, setRecording] = useState<Blob | null>(null)
-  const [upload, setUpload] = useState<{ phase: "idle" | "uploading" | "done" | "error"; percent: number; message?: string }>({ phase: "idle", percent: 0 })
-  const unsaved = Boolean(recording) && upload.phase !== "done"
+  // The classroom is always dark, menus and messages outside its own box included.
   useEffect(() => {
-    if (!unsaved) return
+    const { classList, style } = document.documentElement
+    classList.add("dark")
+    style.colorScheme = "dark"
+    return () => themeService.applyToDocument()
+  }, [])
+  // The end of a class recording is still being sent when the class closes.
+  const [saving, setSaving] = useState<"idle" | "sending" | "done">("idle")
+  useEffect(() => {
+    if (saving !== "sending") return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
-  }, [unsaved])
+  }, [saving])
 
-  const saveRecording = useCallback(
-    async (pass: RoomPass, endFirst: boolean) => {
-      if (!recording) return
-      setUpload({ phase: "uploading", percent: 0 })
-      try {
-        if (endFirst) await api.post(`/sessions/${pass.session.id}/live-room/moderate`, { action: "end" })
-        await uploadClassRecording(pass.session.id, pass.session.title, recording, (percent) => setUpload({ phase: "uploading", percent }))
-        setUpload({ phase: "done", percent: 100 })
-      } catch (e) {
-        setUpload({ phase: "error", percent: 0, message: e instanceof Error ? e.message : "The recording couldn't be saved." })
-      }
-    },
-    [recording],
-  )
-
-  const fetchPass = useCallback(async () => {
-    setStage({ kind: "loading" })
+  const fetchPass = useCallback(async (quiet = false) => {
+    if (!quiet) setStage({ kind: "loading" })
     try {
-      const pass = await api.post<RoomPass>(`/sessions/${encodeURIComponent(sessionId)}/live-room`, {})
-      setStage({ kind: "lobby", pass })
+      const pass = await api.post<RoomPass | { waiting: true; session: ClassInfo }>(`/sessions/${encodeURIComponent(sessionId)}/live-room`, {})
+      setStage("waiting" in pass ? { kind: "waiting", session: pass.session } : { kind: "lobby", pass })
     } catch (e) {
+      // A dropped connection while waiting isn't an answer; ask again.
+      if (quiet && !(e instanceof ApiError && e.status)) return setStage((s) => ({ ...s }))
       setStage({ kind: "error", message: e instanceof Error ? e.message : "Couldn't open this class." })
     }
   }, [sessionId])
@@ -72,8 +68,15 @@ export default function QuantumLiveRoom() {
     void fetchPass()
   }, [fetchPass, sessionId])
 
+  // In the waiting room: keep asking, which also keeps your name on the host's list.
+  useEffect(() => {
+    if (stage.kind !== "waiting") return
+    const timer = window.setTimeout(() => void fetchPass(true), 4000)
+    return () => window.clearTimeout(timer)
+  }, [stage, fetchPass])
+
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate(ROLE_HOME[role]))
-  const title = stage.kind === "lobby" || stage.kind === "live" || stage.kind === "left" ? stage.pass.session.title : "QuantumLive"
+  const title = stage.kind === "waiting" ? stage.session.title : stage.kind === "lobby" || stage.kind === "live" || stage.kind === "left" ? stage.pass.session.title : "QuantumLive"
   useEffect(() => {
     document.title = `${title} · QuantumLive`
   }, [title])
@@ -85,9 +88,10 @@ export default function QuantumLiveRoom() {
           <Classroom
             pass={stage.pass}
             choices={stage.choices}
-            onRecording={(file) => {
-              setRecording(file)
-              setUpload({ phase: "idle", percent: 0 })
+            capture={stage.capture}
+            onSaving={(saved) => {
+              setSaving("sending")
+              void saved.then(() => setSaving("done"))
             }}
             onLeft={(reason) =>
               setStage({
@@ -139,15 +143,16 @@ export default function QuantumLiveRoom() {
           }
         />
       )}
-      {stage.kind === "left" && recording && stage.pass.role === "host" && (
-        <RecordingPanel
-          file={recording}
-          ended={/ended/.test(stage.reason)}
-          upload={upload}
-          onSave={(endFirst) => void saveRecording(stage.pass, endFirst)}
-          onDiscard={() => window.confirm("Discard this recording? It can't be recovered.") && setRecording(null)}
-          title={stage.pass.session.title}
-        />
+      {stage.kind === "waiting" && (
+        <FullScreenMessage icon={<UserRoundCheck className="h-6 w-6" />} title="The host will let you in soon" body={`${stage.session.title} · Keep this page open.`} />
+      )}
+      {stage.kind === "left" && saving !== "idle" && (
+        <p role="status" className="mx-auto mt-6 flex max-w-md items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-5 py-4 text-sm text-white">
+          {saving === "sending" ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[var(--lk-accent-bg)]" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />}
+          {saving === "sending"
+            ? "Sending the end of the recording. Keep this tab open for a moment."
+            : /ended/.test(stage.reason) ? "The recording is saved. Once it's processed, it goes to an administrator for approval." : "The recording so far is saved. It goes to an administrator for approval after the class ends."}
+        </p>
       )}
       {stage.kind === "left" && (
         <FullScreenMessage
@@ -177,7 +182,12 @@ export default function QuantumLiveRoom() {
               micLabel="Microphone"
               camLabel="Camera"
               persistUserChoices
-              onSubmit={(choices) => setStage({ kind: "live", pass: stage.pass, choices })}
+              onSubmit={async (choices) => {
+                // Capturing the tab is only allowed straight from this click, so it comes before anything else.
+                const capture = stage.pass.record && canRecord() ? await captureTab().catch(() => null) : null
+                setSaving("idle")
+                setStage({ kind: "live", pass: stage.pass, choices, capture })
+              }}
               onError={() => {}}
             />
           </div>
@@ -192,81 +202,15 @@ export default function QuantumLiveRoom() {
             </p>
             <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-white/55 lg:mx-0">
               {stage.pass.role === "host"
-                ? "Check your camera and microphone, then start teaching. Learners can join once you're in."
+                ? stage.pass.record && canRecord()
+                  ? "Check your camera and microphone, then start teaching. The class is recorded automatically: when your browser asks, choose Allow and keep tab audio on."
+                  : "Check your camera and microphone, then start teaching. Learners can join once you're in."
                 : "Check your camera and microphone. You can turn them on or off any time during class."}
             </p>
           </div>
         </main>
       )}
     </div>
-  )
-}
-
-/** After class: save the host's recording to Recordings (ending the class first if it is still live), or keep a copy. */
-function RecordingPanel({ file, ended, upload, onSave, onDiscard, title }: {
-  file: Blob
-  ended: boolean
-  upload: { phase: "idle" | "uploading" | "done" | "error"; percent: number; message?: string }
-  onSave: (endFirst: boolean) => void
-  onDiscard: () => void
-  title: string
-}) {
-  // A class the host ended saves on its own; one they only left asks first, because saving ends it for everyone.
-  const started = useRef(false)
-  useEffect(() => {
-    if (ended && upload.phase === "idle" && !started.current) {
-      started.current = true
-      onSave(false)
-    }
-  }, [ended, upload.phase, onSave])
-  const size = file.size >= 1e9 ? `${(file.size / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(file.size / 1e6))} MB`
-  const download = () => {
-    const url = URL.createObjectURL(file)
-    const a = Object.assign(document.createElement("a"), { href: url, download: `${title.replace(/[^\w\- ]+/g, "").trim() || "class"}-recording.webm` })
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  }
-  return (
-    <section className="mx-auto mt-6 w-full max-w-md rounded-2xl border border-white/10 bg-white/5 p-5 text-white" aria-live="polite">
-      <p className="flex items-center gap-2 text-sm font-semibold">
-        {upload.phase === "done" ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" /> : <UploadCloud className="h-4 w-4 text-[var(--lk-accent-bg)]" aria-hidden="true" />}
-        {upload.phase === "done" ? "Recording saved to Recordings" : "Class recording"} <span className="font-normal text-white/50">· {size}</span>
-      </p>
-      {upload.phase === "done" ? (
-        <p className="mt-1.5 text-caption text-white/65">It's processing now. Review it, add chapters and publish it from the batch's Recordings.</p>
-      ) : upload.phase === "uploading" ? (
-        <div className="mt-3">
-          <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full rounded-full bg-[var(--lk-accent-bg)] transition-[width]" style={{ width: `${upload.percent}%` }} />
-          </div>
-          <p className="mt-1.5 text-caption text-white/65">Uploading {upload.percent}%… keep this tab open.</p>
-        </div>
-      ) : (
-        <>
-          <p className="mt-1.5 text-caption text-white/65">
-            {upload.phase === "error" ? upload.message : ended ? "Saving…" : "The class is still live. Saving the recording ends the class for everyone and adds it to Recordings."}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {!ended && (
-              <Button size="sm" leftIcon={<UploadCloud aria-hidden="true" />} onClick={() => onSave(true)}>
-                End class and save
-              </Button>
-            )}
-            {upload.phase === "error" && ended && (
-              <Button size="sm" leftIcon={<RotateCcw aria-hidden="true" />} onClick={() => onSave(false)}>
-                Try again
-              </Button>
-            )}
-            <Button size="sm" variant="secondary" leftIcon={<Download aria-hidden="true" />} onClick={download}>
-              Download a copy
-            </Button>
-            <Button size="sm" variant="ghost" className="text-white/70 hover:bg-white/10 hover:text-white" onClick={onDiscard}>
-              Discard
-            </Button>
-          </div>
-        </>
-      )}
-    </section>
   )
 }
 

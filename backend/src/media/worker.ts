@@ -5,6 +5,7 @@ import { createDb, createPool } from "../db/client.js"
 import { createStorage } from "../bootstrap.js"
 import { media_assets } from "../db/schema.js"
 import { claimJob, failJob, finishJob, renewLease, reportProgress } from "./jobs.js"
+import { assembleClassRecording } from "./assemble.js"
 import { processMedia } from "./processor.js"
 import { attachAssetToLesson } from "./attach.js"
 import { initSentry, Sentry } from "../sentry.js"
@@ -45,6 +46,7 @@ try {
       // The latest percentage is saved at most every two seconds.
       let latest = 0, saved = 0
       const progressTimer = setInterval(() => { if (Math.round(latest) !== saved) { saved = Math.round(latest); reportProgress(db, job, saved).catch(() => {}) } }, 2000)
+      await assembleClassRecording(db, storage, config, asset, controller.signal)
       const result = await processMedia(storage, config, asset.id, asset.source_key, job.lease_token!, controller.signal, p => { latest = p })
         .finally(() => clearInterval(progressTimer))
       if (await finishJob(db, job, result) && asset.target_lesson_id) {

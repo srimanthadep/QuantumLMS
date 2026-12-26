@@ -539,11 +539,55 @@ export interface Rows {
     content_key: string | null
     content: Json
   }
+  live_admissions: {
+    session_id: string
+    user_id: string
+    state: string
+    asked_at: string
+  }
+  live_messages: {
+    id: string
+    session_id: string
+    user_id: string
+    to_user_id: string | null
+    kind: string
+    body: string
+    file: Json | null
+    code: Json | null
+    created_at: string
+  }
+  live_poll_votes: {
+    poll_id: string
+    user_id: string
+    choice: number
+  }
+  live_polls: {
+    id: string
+    session_id: string
+    user_id: string
+    question: string
+    options: Json
+    closed_at: string | null
+    created_at: string
+  }
   live_presence: {
     session_id: string
     user_id: string
     joined_at: string
     left_at: string | null
+  }
+  live_recording_segments: {
+    id: string
+    session_id: string
+    user_id: string
+    position: number
+    folder: string
+    parts: number
+    bytes: number
+    started_at: string
+    last_seen_at: string
+    ended_at: string | null
+    asset_id: string | null
   }
   live_sessions: {
     schedule_rule_id: string | null
@@ -561,6 +605,17 @@ export interface Rows {
     status: string
     actual_start: string | null
     actual_end: string | null
+    waiting_room: boolean
+    board: string
+    created_at: string
+  }
+  live_strokes: {
+    id: string
+    session_id: string
+    user_id: string
+    color: string
+    width: number
+    points: Json
     created_at: string
   }
   media_assets: {
@@ -884,7 +939,7 @@ export interface Rows {
   recordings: {
     id: string
     session_id: string | null
-    batch_id: string
+    batch_id: string | null
     asset_id: string
     title: string
     summary: string
@@ -1104,6 +1159,7 @@ export interface Rows {
     updated_at: string
     last_seen_at: string | null
     sessions_revoked_at: string | null
+    can_share_files: boolean
   }
 }
 

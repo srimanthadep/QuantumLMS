@@ -11,7 +11,9 @@ import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { PageHeader } from "@/components/ui/page-header"
 import { SkeletonCard } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { SegmentedControl } from "@/components/ui/tabs"
+import { useToast } from "@/components/ui/toast"
 import ResetPasswordDialog from "./shared/ResetPasswordDialog"
 import type { useAdminStore, AdminTeacher } from "@/data/adminStore"
 
@@ -43,6 +45,8 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
   const [disabling, setDisabling] = useState<AdminTeacher | null>(null)
   const [resetting, setResetting] = useState<AdminTeacher | null>(null)
   const [saving, setSaving] = useState(false)
+  const [sharing, setSharing] = useState<string | null>(null)
+  const toast = useToast()
   const [operationError, setOperationError] = useState("")
 
   const q = search.trim().toLowerCase()
@@ -65,6 +69,17 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
       setOperationError(error instanceof Error ? error.message : fallback)
     } finally {
       setSaving(false)
+    }
+  }
+  const allowDocuments = async (t: AdminTeacher, on: boolean) => {
+    setSharing(t.id)
+    try {
+      await updateTeacher(t.id, { canShareFiles: on })
+      toast.success(on ? `${t.name} can share documents in class` : `${t.name} can no longer share documents in class`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not change this permission")
+    } finally {
+      setSharing(null)
     }
   }
   const saveEdit = (e: FormEvent) => {
@@ -195,6 +210,21 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
                       </ul>
                     ) : (
                       <p className="text-caption text-muted-foreground">No courses assigned</p>
+                    )}
+
+                    {t.role !== "Evaluator" && (
+                      <div className="mt-auto flex items-center justify-between gap-3 text-sm text-foreground">
+                        <span>
+                          Share documents in class
+                          <span className="block text-caption text-muted-foreground">Upload files to the live class chat</span>
+                        </span>
+                        <Switch
+                          aria-label={`Let ${t.name} share documents in class`}
+                          checked={Boolean(t.canShareFiles)}
+                          disabled={sharing === t.id}
+                          onCheckedChange={(on) => void allowDocuments(t, on)}
+                        />
+                      </div>
                     )}
 
                     <div className="mt-auto flex justify-end gap-1 border-t border-border pt-3">

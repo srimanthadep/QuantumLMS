@@ -155,7 +155,7 @@ export default function BatchRecordingsPanel({ batchId, focusSessionId, onFocusH
           label="Classes without one"
           value={endedWithout.length}
           tone={endedWithout.length ? "danger" : "neutral"}
-          hint={stats.failed ? `${stats.failed} failed processing` : endedWithout.length ? "Ended but not uploaded" : "All caught up"}
+          hint={stats.failed ? `${stats.failed} failed processing` : endedWithout.length ? "Ended without a recording" : "All caught up"}
           onClick={endedWithout.length ? () => setUpload({ sessionId: endedWithout[0].id }) : undefined}
         />
       </div>
@@ -185,7 +185,7 @@ export default function BatchRecordingsPanel({ batchId, focusSessionId, onFocusH
         <EmptyBlock
           icon={Clapperboard}
           title={rows.length ? "Nothing in this view" : "No recordings yet"}
-          description={rows.length ? "Choose another filter." : "Upload a video for this batch, or add the recording of an ended class."}
+          description={rows.length ? "Choose another filter." : "Classes are recorded on their own and appear here after they end. You can also upload a video for this batch."}
         >
           {!rows.length && (
             <Button size="sm" leftIcon={<Upload aria-hidden="true" />} onClick={() => setUpload({ sessionId: endedWithout[0]?.id ?? sessions[0]?.id ?? "", kind: sessions.length ? "class" : "video" })}>

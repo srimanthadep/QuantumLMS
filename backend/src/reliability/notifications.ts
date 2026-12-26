@@ -26,8 +26,8 @@ async function allowed(tx:Tx,ctx:AppContext,row:typeof notification_outbox.$infe
   }
   if(g.recording) {
     if(!ctx.config.REPLAY_ENABLED)return false
-    const replay=await tx.execute(sql`select 1 from lms.recordings r join lms.cohort_batches b on b.id=r.batch_id join lms.media_assets a on a.id=r.asset_id
-      where r.id=${g.recording} and r.version=${Number(g.version)} and r.status='Published' and a.state='ready' and (b.replay_enabled or r.session_id is null) and r.release_at<=now() and r.expires_at>now()`)
+    const replay=await tx.execute(sql`select 1 from lms.recordings r left join lms.cohort_batches b on b.id=r.batch_id join lms.media_assets a on a.id=r.asset_id
+      where r.id=${g.recording} and r.version=${Number(g.version)} and r.status='Published' and a.state='ready' and (coalesce(b.replay_enabled,true) or r.session_id is null) and r.release_at<=now() and r.expires_at>now()`)
     if(!replay.rows.length)return false
   }
   if(g.assessment) {

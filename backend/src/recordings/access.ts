@@ -11,7 +11,7 @@ export async function recordingFor(db: Tx, actor: AuthUser, id: string, author =
   if (!recording) throw notFound("Recording not found")
   // A recording with a session is a class replay. One without is a video the teacher uploaded straight to the batch.
   if (recording.session_id) return { recording, ...(await sessionFor(db, actor, recording.session_id, author)) }
-  return { recording, session: null, ...(await batchFor(db, actor, recording.batch_id, author)) }
+  return { recording, session: null, ...(await batchFor(db, actor, recording.batch_id!, author)) }
 }
 export function assertReplayWindow(ctx: AppContext, recording: typeof recordings.$inferSelect, batch: typeof cohort_batches.$inferSelect, now = new Date()) {
   // The replay switch only governs class replays; batch videos are uploaded content and stay available.

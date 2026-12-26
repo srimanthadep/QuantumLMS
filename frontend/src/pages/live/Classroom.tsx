@@ -10,29 +10,36 @@ import {
   ParticipantTile,
   RoomAudioRenderer,
   StartAudio,
+  useConnectionState,
   useLocalParticipant,
-  useChat,
   useLocalParticipantPermissions,
   useParticipants,
   usePinnedTracks,
   useRoomContext,
+  useSpeakingParticipants,
   useTrackToggle,
   useTracks,
   type LocalUserChoices,
 } from "@livekit/components-react"
-import { DisconnectReason, RoomEvent, Track, VideoPresets, type Participant, type Room, type ScreenShareCaptureOptions } from "livekit-client"
-import { Circle, Hand, Lock, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Power, Square, UserMinus, Users, Video, VideoOff, X, type LucideIcon } from "lucide-react"
+import { ConnectionState, DisconnectReason, RoomEvent, Track, VideoPresets, type Participant, type ScreenShareCaptureOptions } from "livekit-client"
+import { BarChart3, Check, Circle, Code2, Hand, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, Power, UserMinus, Users, Video, VideoOff, X, type LucideIcon } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn, formatTime } from "@/lib/utils"
 import { useToast } from "@/components/ui/toast"
-import { CustomSelect } from "@/components/ui/select"
 import type { RoomPass } from "./QuantumLiveRoom"
-import { startClassRecording, type ClassRecorder } from "./recorder"
+import { Button } from "@/components/ui/button"
+import ClassChat from "./ClassChat"
+import ClassMenu, { type ClassView } from "./ClassMenu"
+import CodeSandbox, { type CodeDraft } from "./CodeSandbox"
+import Polls from "./Polls"
+import ReactionsButton, { ReactionStream, useReactions } from "./Reactions"
+import Whiteboard from "./Whiteboard"
+import { canRecord, captureTab, startClassRecording, type ClassRecorder } from "./recorder"
+import type { ClassMessage } from "./classState"
+import { useClassroom } from "./useClassroom"
 
 /** LiveKit's protocol number for screen sharing in a participant's publish permissions. */
 const SCREEN_SHARE_SOURCE = 3
-/** Private messages: LiveKit routes these only to the named recipient. */
-const DM_TOPIC = "qlive-dm"
 
 function roleOf(p: Participant) {
   try {
@@ -42,7 +49,17 @@ function roleOf(p: Participant) {
   }
 }
 
-export default function Classroom({ pass, choices, onLeft, onRecording }: { pass: RoomPass; choices: LocalUserChoices; onLeft: (reason?: DisconnectReason) => void; onRecording: (file: Blob) => void }) {
+interface ClassroomProps {
+  pass: RoomPass
+  choices: LocalUserChoices
+  onLeft: (reason?: DisconnectReason) => void
+  /** This tab, captured as the host walked in; the class records itself from it. */
+  capture: MediaStream | null
+  /** The last of a recording is still on its way when the class closes. */
+  onSaving: (saved: Promise<void>) => void
+}
+
+export default function Classroom({ pass, choices, onLeft, capture, onSaving }: ClassroomProps) {
   const options = useMemo(
     () => ({
       adaptiveStream: true,
@@ -66,7 +83,7 @@ export default function Classroom({ pass, choices, onLeft, onRecording }: { pass
       className="flex h-full flex-col"
     >
       <LayoutContextProvider>
-        <Stage pass={pass} onRecording={onRecording} />
+        <Stage pass={pass} capture={capture} onSaving={onSaving} />
       </LayoutContextProvider>
       <RoomAudioRenderer />
       <ConnectionStateToast />
@@ -74,9 +91,11 @@ export default function Classroom({ pass, choices, onLeft, onRecording }: { pass
   )
 }
 
-type Panel = "chat" | "people" | null
+type Panel = "chat" | "people" | "polls" | "code" | null
+const PANEL_TITLES = { chat: "Class chat", people: "People", polls: "Polls", code: "Code" } as const
+const NEW_CODE: CodeDraft = { title: "", source: "" }
 
-function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob) => void }) {
+function Stage({ pass, capture, onSaving }: Pick<ClassroomProps, "pass" | "capture" | "onSaving">) {
   const room = useRoomContext()
   const toast = useToast()
   const host = pass.role === "host"
@@ -84,14 +103,37 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
   const permissions = useLocalParticipantPermissions()
   const participants = useParticipants()
   const [panel, setPanel] = useState<Panel>(null)
-  const chat = useClassChat(room)
+  const [view, setView] = useState<ClassView>("grid")
+  const { reactions, react } = useReactions()
+  const me = localParticipant.identity
+  const stageBox = useRef<HTMLElement>(null)
+  const classroom = useClassroom(room, pass.session.id, (e) => {
+    if (e.type !== "poll" || host || e.poll.closed || classroom.polls.some((p) => p.id === e.poll.id)) return
+    toast.show(`New poll: ${e.poll.question}`)
+    setPanel((p) => p ?? "polls")
+  })
   // Unread messages while the chat panel is closed. The history lives here, so closing the panel keeps it.
-  const incoming = chat.messages.filter((m) => !m.mine).length
-  const [readCount, setReadCount] = useState(0)
+  const incoming = classroom.messages.filter((m) => m.from.id !== me).length
+  const [readCount, setReadCount] = useState<number | null>(null)
   useEffect(() => {
     if (panel === "chat") setReadCount(incoming)
   }, [panel, incoming])
-  const unread = panel === "chat" ? 0 : incoming - readCount
+  const unread = panel === "chat" ? 0 : incoming - (readCount ?? 0)
+  const unanswered = !host && classroom.polls.some((p) => !p.closed && p.mine === null)
+
+  // Your own code stays put while you look at someone else's.
+  const [myCode, setMyCode] = useState(NEW_CODE)
+  const [opened, setOpened] = useState<CodeDraft | null>(null)
+  const openCode = async (m: ClassMessage) => {
+    try {
+      const { code } = await api.get<{ code: { source: string; output: string } }>(`/sessions/${pass.session.id}/live-room/messages/${m.id}`, { bypassCache: true })
+      setOpened({ id: m.id, title: m.body, source: code.source, output: code.output, from: m.from.id === me ? "you" : m.from.name })
+      setPanel("code")
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't open this code.")
+    }
+  }
+  const recipients = participants.filter((p) => !p.isLocal && (host || roleOf(p) === "host"))
   const canShare = host || Boolean(permissions?.canPublishSources?.includes(SCREEN_SHARE_SOURCE))
 
   const tracks = useTracks(
@@ -106,7 +148,15 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
   // A tile's expand button pins it; otherwise a shared screen takes the stage.
   const same = (a: { participant: Participant; source: Track.Source }, b: { participant: Participant; source: Track.Source }) => a.participant.identity === b.participant.identity && a.source === b.source
   const pinned = usePinnedTracks().find((p) => tracks.some((t) => same(t, p)))
-  const focus = pinned ?? screen
+  // Speaker view follows whoever spoke last; until someone does, it shows the host.
+  const speaking = useSpeakingParticipants().find((p) => !p.isLocal)
+  const [lastSpeaker, setLastSpeaker] = useState("")
+  useEffect(() => {
+    if (speaking) setLastSpeaker(speaking.identity)
+  }, [speaking])
+  const speaker = view === "speaker" ? (cameras.find((t) => t.participant.identity === lastSpeaker) ?? cameras.find((t) => roleOf(t.participant) === "host")) : undefined
+  const board = classroom.board !== "off" && !pinned
+  const focus = board ? undefined : (pinned ?? screen ?? speaker)
   const others = focus ? tracks.filter((t) => !same(t, focus) && (t.source === Track.Source.Camera || t.publication)) : cameras
 
   // Hosts hear about raised hands.
@@ -114,55 +164,79 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
   const seen = useRef(new Set<string>())
   useEffect(() => {
     if (!host) return
-    for (const p of raised) if (!seen.current.has(p.identity)) toast.show(`${p.name || "A learner"} raised their hand`)
+    for (const p of raised) if (!p.isLocal && !seen.current.has(p.identity)) toast.show(`${p.name || "A learner"} raised their hand`)
     seen.current = new Set(raised.map((p) => p.identity))
   }, [host, raised, toast])
 
-  // Recording (host only). Everyone sees the REC badge while it runs.
+  // Recording starts by itself with the capture made as the host walked in. Everyone sees the REC badge while it runs.
   const recorder = useRef<ClassRecorder | null>(null)
-  const [recordingSince, setRecordingSince] = useState<number | null>(null)
   const recordingNow = participants.some((p) => p.attributes?.recording === "1")
-  // Leaving (or being disconnected) while recording still keeps the file.
-  const keep = useRef(onRecording)
-  keep.current = onRecording
-  useEffect(
-    () => () => {
+  const [recording, setRecording] = useState(false)
+  const gone = useRef(false)
+  const record = async (display: MediaStream) => {
+    try {
+      if (!display.getAudioTracks().length) toast.show("Tab sound wasn't shared, so only your own voice will be in the recording.", { tone: "warning", duration: 8000 })
+      recorder.current = await startClassRecording(room, pass.session.id, display, stageBox.current, () => {
+        recorder.current = null
+        setRecording(false)
+        void localParticipant.setAttributes({ recording: "" }).catch(() => {})
+      })
+      if (gone.current) return saving.current(recorder.current.stop())
+      setRecording(true)
+      void localParticipant.setAttributes({ recording: "1" }).catch(() => {})
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't start recording.")
+    }
+  }
+  const started = useRef(false)
+  const connected = useConnectionState() === ConnectionState.Connected
+  useEffect(() => {
+    if (!capture || !connected || started.current) return
+    started.current = true
+    void record(capture)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capture, connected])
+  // Leaving, or being disconnected, finishes the recording. Its last piece goes out after this screen has closed.
+  const saving = useRef(onSaving)
+  saving.current = onSaving
+  useEffect(() => {
+    gone.current = false
+    return () => {
+      gone.current = true
       const r = recorder.current
       recorder.current = null
-      if (r) void r.stop().then((file) => file.size && keep.current(file))
-    },
-    [],
-  )
-  // The recording lives in memory: closing or reloading the tab mid-recording would lose it.
+      if (r) saving.current(r.stop())
+    }
+  }, [])
+  // Closing the tab stops the recording there and then.
   useEffect(() => {
-    if (recordingSince === null) return
+    if (!recording) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
-  }, [recordingSince])
-  const stopRecording = async () => {
-    const r = recorder.current
-    if (!r) return
-    recorder.current = null
-    setRecordingSince(null)
-    void localParticipant.setAttributes({ recording: "" }).catch(() => {})
-    const file = await r.stop()
-    if (file.size) {
-      onRecording(file)
-      toast.success("Recording saved. It uploads to Recordings when the class ends.")
-    }
-  }
-  const startRecording = async () => {
-    try {
-      const r = await startClassRecording(room)
-      recorder.current = r
-      r.onEnded(() => void stopRecording())
-      setRecordingSince(Date.now())
-      void localParticipant.setAttributes({ recording: "1" }).catch(() => {})
-    } catch (e) {
-      if ((e as Error)?.name !== "NotAllowedError") toast.error(e instanceof Error ? e.message : "Couldn't start recording.")
-    }
-  }
+  }, [recording])
+  // Give the recording a moment to start, and a co-host's badge a moment to arrive, before saying anything.
+  const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => setSettled(true), 6000)
+    return () => window.clearTimeout(t)
+  }, [])
+
+  // Hosts see who is waiting outside.
+  const [outside, setOutside] = useState<Waiting[]>([])
+  const known = useRef(new Set<string>())
+  useEffect(() => {
+    if (!host || !classroom.waiting_room) return setOutside([])
+    const check = () => void api.get<{ waiting: Waiting[] }>(`/sessions/${pass.session.id}/live-room/waiting`, { bypassCache: true }).then((r) => {
+      for (const w of r.waiting) if (!known.current.has(w.id)) toast.show(`${w.name} is waiting to join`)
+      known.current = new Set(r.waiting.map((w) => w.id))
+      setOutside(r.waiting)
+    }).catch(() => {})
+    check()
+    const timer = window.setInterval(check, 5000)
+    return () => window.clearInterval(timer)
+  }, [host, classroom.waiting_room, pass.session.id, toast])
+  const letIn = (admit: boolean, user?: string) => void api.post<{ waiting: Waiting[] }>(`/sessions/${pass.session.id}/live-room/waiting`, { admit, user_id: user }).then((r) => setOutside(r.waiting)).catch((e) => toast.error(e instanceof Error ? e.message : "That didn't work. Try again."))
 
   const myHand = Boolean(localParticipant.attributes?.hand)
   // Through the API: learners can't change their own attributes (or name) in the room.
@@ -174,7 +248,6 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
 
   const endForAll = async () => {
     if (!window.confirm("End the class for everyone? Everyone will be disconnected.")) return
-    await stopRecording()
     try {
       await api.post(`/sessions/${pass.session.id}/live-room/moderate`, { action: "end" })
     } catch (e) {
@@ -183,13 +256,18 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
   }
 
   const now = useNow()
-  const recording = recordingSince !== null
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 gap-3 px-2 pt-2 sm:px-4 sm:pt-4">
-        <main className="qlive-stage relative min-w-0 flex-1">
-          {focus ? (
+        <main ref={stageBox} className="qlive-stage relative min-w-0 flex-1">
+          {board ? (
+            <div className="flex h-full flex-col gap-3">
+              <Whiteboard sessionId={pass.session.id} classroom={classroom} me={me} host={host} />
+              {/* A row of faces under the board; a shared screen waits there too. */}
+              <div className="qlive-strip">{[...(screen ? [screen] : []), ...cameras].slice(0, 12).map((t) => <ParticipantTile key={`${t.participant.identity}:${t.source}`} trackRef={t} />)}</div>
+            </div>
+          ) : focus ? (
             <FocusLayoutContainer className="h-full">
               <CarouselLayout tracks={others}>
                 <ParticipantTile />
@@ -219,22 +297,44 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
               </span>
             )}
           </div>
+          <ReactionStream reactions={reactions} />
           <StartAudio label="Click to hear the class" className="qlive-start-audio" />
         </main>
 
         {panel && (
-          <aside className="qlive-panel absolute inset-2 z-20 flex flex-col sm:static sm:inset-auto sm:w-[360px] sm:shrink-0" aria-label={panel === "chat" ? "Class chat" : "People in class"}>
+          <aside className={cn("qlive-panel absolute inset-2 z-20 flex flex-col sm:static sm:inset-auto sm:shrink-0", panel === "code" ? "sm:w-[min(520px,48vw)]" : "sm:w-[360px]")} aria-label={PANEL_TITLES[panel]}>
             <div className="flex items-center justify-between px-5 pb-2 pt-4">
-              <p className="text-[15px] font-medium text-white">{panel === "chat" ? "In-call messages" : "People"}</p>
+              <p className="text-[15px] font-medium text-white">{PANEL_TITLES[panel]}</p>
               <button type="button" aria-label="Close panel" onClick={() => setPanel(null)} className="qlive-icon-btn h-9 w-9 rounded-full">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {panel === "people" && <p className="px-5 pb-2 text-[11px] font-medium uppercase tracking-wider text-white/45">In class · {participants.length}</p>}
-            {panel === "chat" ? <ClassChat chat={chat} participants={participants} host={host} /> : <People participants={participants} pass={pass} />}
+            {panel === "chat" && <ClassChat sessionId={pass.session.id} classroom={classroom} recipients={recipients} me={me} host={host} onWriteCode={() => { setOpened(null); setPanel("code") }} onOpenCode={(m) => void openCode(m)} />}
+            {panel === "polls" && <Polls sessionId={pass.session.id} classroom={classroom} host={host} />}
+            {panel === "code" && <CodeSandbox key={opened?.id ?? "mine"} sessionId={pass.session.id} classroom={classroom} draft={opened ?? myCode} onChange={opened ? setOpened : setMyCode} onBack={opened ? () => setOpened(null) : undefined} recipients={recipients} />}
+            {panel === "people" && (
+              <>
+                {outside.length > 0 && <WaitingList people={outside} onAnswer={letIn} />}
+                <p className="px-5 pb-2 text-[11px] font-medium uppercase tracking-wider text-white/45">In class · {participants.length}</p>
+                <People participants={participants} pass={pass} />
+              </>
+            )}
           </aside>
         )}
       </div>
+
+      {host && settled && !recordingNow && !recording && (
+        <div role="status" className="mx-2 mt-2 flex flex-wrap items-center justify-center gap-3 rounded-xl bg-amber-400/15 px-4 py-2 text-sm text-amber-100 sm:mx-4">
+          {canRecord() ? (
+            <>
+              This class isn't being recorded.
+              <Button size="sm" onClick={() => void captureTab().then(record, () => {})}>Allow recording</Button>
+            </>
+          ) : (
+            "This browser can't record the class. Use Chrome or Edge on a computer."
+          )}
+        </div>
+      )}
 
       <footer className="flex flex-wrap items-center justify-center gap-2 px-3 py-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5 md:py-4">
         <div className="hidden min-w-0 items-center gap-3 text-[15px] text-white md:flex">
@@ -248,6 +348,7 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
           <MediaToggle source={Track.Source.Camera} on={Video} off={VideoOff} label={(on) => (on ? "Turn off camera" : "Turn on camera")} />
           {canShare && (
             <MediaToggle
+              className="qlive-wide"
               source={Track.Source.ScreenShare}
               on={MonitorUp}
               off={MonitorUp}
@@ -256,49 +357,37 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
             />
           )}
           {!canShare && (
-            <button type="button" onClick={askToPresent} className="qlive-btn" aria-label="Ask to share your screen" title="Ask to share your screen">
+            <button type="button" onClick={askToPresent} className="qlive-btn qlive-wide" aria-label="Ask to share your screen" title="Ask to share your screen">
               <MonitorUp className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
-          {host && pass.session.recordable && (
-            <button
-              type="button"
-              aria-pressed={recording}
-              onClick={() => void (recording ? stopRecording() : startRecording())}
-              className={cn("qlive-btn", recording && "qlive-btn-rec w-auto px-4")}
-              aria-label={recording ? "Stop recording" : "Record this class"}
-              title={recording ? "Stop recording" : "Record this class (choose this tab, with tab audio)"}
-            >
-              {recording ? (
-                <>
-                  <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                  <RecordingClock since={recordingSince} />
-                </>
-              ) : (
-                <Circle className="h-5 w-5 fill-red-500 text-red-500" aria-hidden="true" />
-              )}
-            </button>
-          )}
-          {!host && (
-            <button type="button" aria-pressed={myHand} onClick={toggleHand} className="qlive-btn" aria-label={myHand ? "Lower hand" : "Raise hand"} title={myHand ? "Lower hand" : "Raise hand"}>
-              <Hand className="h-5 w-5" aria-hidden="true" />
-            </button>
-          )}
+          <ReactionsButton onReact={react} />
+          <button type="button" aria-pressed={myHand} onClick={toggleHand} className="qlive-btn" aria-label={myHand ? "Lower hand" : "Raise hand"} title={myHand ? "Lower hand" : "Raise hand"}>
+            <Hand className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <ClassMenu pass={pass} classroom={classroom} view={view} onView={setView} />
           <LeaveButton host={host} onLeave={() => void room.disconnect()} onEndForAll={() => void endForAll()} />
         </div>
 
         <div className="flex items-center justify-end gap-1 md:col-start-3">
+          <button type="button" aria-pressed={panel === "code"} onClick={() => setPanel(panel === "code" ? null : "code")} className="qlive-side-btn" aria-label="Code" title="Write, run and share code">
+            <Code2 className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <button type="button" aria-pressed={panel === "polls"} onClick={() => setPanel(panel === "polls" ? null : "polls")} className="qlive-side-btn" aria-label={unanswered ? "Polls, one to answer" : "Polls"} title="Polls">
+            <BarChart3 className="h-5 w-5" aria-hidden="true" />
+            {unanswered && panel !== "polls" && <span className="qlive-dot bg-[var(--lk-accent-bg)]" aria-hidden="true" />}
+          </button>
           <button
             type="button"
             aria-pressed={panel === "people"}
             onClick={() => setPanel(panel === "people" ? null : "people")}
             className="qlive-side-btn"
-            aria-label={`People (${participants.length})`}
+            aria-label={`People (${participants.length})${outside.length ? `, ${outside.length} waiting` : ""}`}
             title="People"
           >
             <Users className="h-5 w-5" aria-hidden="true" />
             <span className="qlive-count">{participants.length}</span>
-            {host && raised.length > 0 && <span className="qlive-dot bg-amber-400" aria-hidden="true" />}
+            {host && raised.length + outside.length > 0 && <span className="qlive-dot bg-amber-400" aria-hidden="true" />}
           </button>
           <button
             type="button"
@@ -318,17 +407,18 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
 }
 
 /** Mic, camera or screen share. Lucide icons instead of LiveKit's, whose artwork sits off centre in a round button. */
-function MediaToggle({ source, on, off, label, captureOptions }: {
+function MediaToggle({ source, on, off, label, captureOptions, className }: {
   source: Track.Source.Microphone | Track.Source.Camera | Track.Source.ScreenShare
   on: LucideIcon
   off: LucideIcon
   label: (enabled: boolean) => string
   captureOptions?: ScreenShareCaptureOptions
+  className?: string
 }) {
   const { buttonProps, enabled } = useTrackToggle({ source, captureOptions } as Parameters<typeof useTrackToggle>[0])
   const Icon = enabled ? on : off
   return (
-    <button {...buttonProps} className={cn(buttonProps.className, "qlive-btn")} aria-label={label(enabled)} title={label(enabled)}>
+    <button {...buttonProps} className={cn(buttonProps.className, "qlive-btn", className)} aria-label={label(enabled)} title={label(enabled)}>
       <Icon aria-hidden="true" />
     </button>
   )
@@ -407,10 +497,26 @@ function elapsedLabel(now: number, startsAt: string, timezone: string) {
   return `${h ? `${h}:` : ""}${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`
 }
 
-function RecordingClock({ since }: { since: number }) {
-  const now = useNow()
-  const s = Math.max(0, Math.floor((now - since) / 1000))
-  return <span className="tabular-nums">{`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`}</span>
+interface Waiting { id: string; name: string }
+
+function WaitingList({ people, onAnswer }: { people: Waiting[]; onAnswer: (admit: boolean, user?: string) => void }) {
+  return (
+    <section className="mx-4 mb-4 rounded-xl bg-white/5 p-3" aria-label="Waiting to join">
+      <div className="mb-1 flex items-center justify-between">
+        <p className="text-[11px] font-medium uppercase tracking-wider text-white/45">Waiting · {people.length}</p>
+        {people.length > 1 && <Button size="sm" variant="ghost" className="text-white hover:bg-white/10" onClick={() => onAnswer(true)}>Let everyone in</Button>}
+      </div>
+      <ul>
+        {people.map((w) => (
+          <li key={w.id} className="flex items-center gap-1 py-1 text-sm text-white">
+            <span className="min-w-0 flex-1 truncate">{w.name}</span>
+            <button type="button" className="qlive-icon-btn text-emerald-300" aria-label={`Let ${w.name} in`} title="Let in" onClick={() => onAnswer(true, w.id)}><Check className="h-4 w-4" /></button>
+            <button type="button" className="qlive-icon-btn hover:text-red-300" aria-label={`Turn ${w.name} away`} title="Turn away" onClick={() => onAnswer(false, w.id)}><X className="h-4 w-4" /></button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }
 
 function People({ participants, pass }: { participants: Participant[]; pass: RoomPass }) {
@@ -496,115 +602,5 @@ function People({ participants, pass }: { participants: Participant[]; pass: Roo
         )
       })}
     </ul>
-  )
-}
-
-interface ClassMessage {
-  id: string
-  at: number
-  text: string
-  from?: Participant
-  mine: boolean
-  /** Set for a private message: the other person. */
-  privateWith?: string
-}
-
-/** Messages to everyone (LiveKit chat) and private ones, kept for as long as you are in the class. */
-function useClassChat(room: Room) {
-  const everyone = useChat()
-  const [direct, setDirect] = useState<ClassMessage[]>([])
-  useEffect(() => {
-    room.registerTextStreamHandler(DM_TOPIC, async (reader, info) => {
-      const text = await reader.readAll()
-      const from = room.getParticipantByIdentity(info.identity)
-      setDirect((list) => [...list, { id: reader.info.id, at: reader.info.timestamp, text, from, mine: false, privateWith: from?.name || "someone" }])
-    })
-    return () => room.unregisterTextStreamHandler(DM_TOPIC)
-  }, [room])
-  const messages = useMemo(
-    () =>
-      [
-        ...everyone.chatMessages.map((m): ClassMessage => ({ id: m.id, at: m.timestamp, text: m.message, from: m.from, mine: Boolean(m.from?.isLocal) })),
-        ...direct,
-      ].sort((a, b) => a.at - b.at),
-    [everyone.chatMessages, direct],
-  )
-  const send = async (text: string, to?: Participant) => {
-    if (!to) return void (await everyone.send(text))
-    const info = await room.localParticipant.sendText(text, { topic: DM_TOPIC, destinationIdentities: [to.identity] })
-    setDirect((list) => [...list, { id: info.id, at: Date.now(), text, from: room.localParticipant, mine: true, privateWith: to.name || "them" }])
-  }
-  return { messages, send }
-}
-
-/** In-call messages. Learners can message everyone or a host privately; hosts can message anyone privately. */
-function ClassChat({ chat, participants, host }: { chat: ReturnType<typeof useClassChat>; participants: Participant[]; host: boolean }) {
-  const toast = useToast()
-  const [draft, setDraft] = useState("")
-  const [to, setTo] = useState("")
-  const [sending, setSending] = useState(false)
-  const list = useRef<HTMLUListElement>(null)
-  const recipients = participants.filter((p) => !p.isLocal && (host || roleOf(p) === "host"))
-  const recipient = recipients.find((p) => p.identity === to)
-  useEffect(() => {
-    list.current?.scrollTo({ top: list.current.scrollHeight })
-  }, [chat.messages.length])
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const text = draft.trim()
-    if (!text || sending) return
-    setSending(true)
-    try {
-      await chat.send(text, recipient)
-      setDraft("")
-    } catch {
-      toast.error("Couldn't send your message. Try again.")
-    } finally {
-      setSending(false)
-    }
-  }
-  return (
-    <div className="lk-chat">
-      <ul ref={list} className="lk-chat-messages" aria-live="polite">
-        {chat.messages.length === 0 && <li className="py-6 text-center text-sm text-white/45">No messages yet</li>}
-        {chat.messages.map((m) => (
-          <li key={m.id} className="lk-chat-entry" data-lk-message-origin={m.mine ? "local" : "remote"}>
-            <span className="lk-meta-data">
-              <strong className="lk-participant-name">{m.mine ? "You" : m.from?.name || "Someone"}</strong>
-              {m.privateWith && (
-                <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] text-amber-200">
-                  <Lock className="h-3 w-3" aria-hidden="true" /> {m.mine ? `Private to ${m.privateWith}` : "Private to you"}
-                </span>
-              )}
-              <span className="lk-timestamp">{formatTime(m.at)}</span>
-            </span>
-            <span className="lk-message-body">{m.text}</span>
-          </li>
-        ))}
-      </ul>
-      <form className="lk-chat-form flex-col items-stretch" onSubmit={(e) => void submit(e)}>
-        {/* Only offered when there is someone to message privately; "Everyone" alone is no choice. */}
-        {recipients.length > 0 && (
-          <div className="dark flex items-center gap-2 text-[12px] text-white/60">
-            To
-            <CustomSelect
-              value={recipient ? to : ""}
-              onValueChange={setTo}
-              aria-label="Send to"
-              options={[{ value: "", label: "Everyone" }, ...recipients.map((p) => ({ value: p.identity, label: `${p.name || "Guest"} (private)` }))]}
-              className="min-w-0 flex-1"
-              triggerClassName="h-8 border-white/10 bg-white/5 text-[13px] shadow-none"
-              contentClassName="dark"
-            />
-          </div>
-        )}
-        <div className="flex items-center gap-2">
-          <input className="lk-form-control lk-chat-form-input min-w-0 flex-1" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} placeholder={recipient ? `Message ${recipient.name || "them"} privately` : "Send a message to everyone"} aria-label="Message" />
-          <button type="submit" className="lk-button lk-chat-form-button" disabled={!draft.trim() || sending}>
-            Send
-          </button>
-        </div>
-      </form>
-    </div>
   )
 }

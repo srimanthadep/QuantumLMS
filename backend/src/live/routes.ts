@@ -10,7 +10,8 @@ import { assertBatchAuthor, listSessions, sessionFor } from "./access.js"
 import { occurrences, timezoneSchema } from "./calendar.js"
 import { saveRule } from "./schedules.js"
 import { addInvitees, changeSession, createMeeting, createSession, joinSession, listInvitees } from "./sessions.js"
-import { closeRoom, quantumLiveRoutes, quantumLiveWebhook } from "./quantumlive.js"
+import { quantumLiveRoutes, quantumLiveWebhook } from "./quantumlive.js"
+import { closeRoom } from "./room.js"
 
 export const sessionInput = z.object({ id: z.string().uuid().optional(), batch_id: z.string().min(1), title: z.string().trim().min(3).max(200), teacher_id: z.string().uuid().nullable().optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), local_start: z.string().regex(/^\d{2}:\d{2}$/), timezone: timezoneSchema, duration_minutes: z.number().int().min(1).max(720) })

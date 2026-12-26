@@ -1,23 +1,25 @@
 import { RoomEvent, Track, type LocalTrackPublication, type Room } from "livekit-client"
-import { api } from "@/lib/api"
+import { api, ApiError } from "@/lib/api"
 
 /**
  * Records a QuantumLive class in the host's browser: the classroom tab (everyone's video, the shared screen, everyone's
- * voices) plus the host's own microphone, which a tab capture can't hear. The file goes into the normal replay pipeline.
- * shortcut: the recording is held in memory (about 0.9 GB an hour at 2 Mbps) and depends on the host's tab staying open;
- * for long or unattended classes, move to LiveKit Egress (server-side recording) on the media server.
+ * voices) plus the host's own microphone, which a tab capture can't hear. Pieces go to the server every few seconds while the
+ * class runs; when it ends the server turns them into a recording and asks an administrator to approve it.
+ * shortcut: it depends on the host's tab staying open; for unattended classes, move to LiveKit Egress on the media server.
  */
 export interface ClassRecorder {
-  stop: () => Promise<Blob>
-  /** Called when the host stops sharing the tab from the browser's own bar. */
-  onEnded: (cb: () => void) => void
+  /** Stops and finishes sending. Resolves once every piece is on the server. */
+  stop: () => Promise<void>
 }
 
+const PIECE_MS = 10_000
 const MIME = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((m) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)) ?? "video/webm"
 
-export async function startClassRecording(room: Room): Promise<ClassRecorder> {
-  if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === "undefined") throw new Error("This browser can't record. Use Chrome or Edge on a computer.")
-  const display = await navigator.mediaDevices.getDisplayMedia({
+export const canRecord = () => typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("video/webm")
+
+/** Asks to capture this tab. Browsers only allow it straight from a click. */
+export function captureTab(): Promise<MediaStream> {
+  return navigator.mediaDevices.getDisplayMedia({
     video: { frameRate: 30, displaySurface: "browser" },
     audio: true,
     // Chrome: offer "this tab" first and keep the capture on it.
@@ -26,6 +28,25 @@ export async function startClassRecording(room: Room): Promise<ClassRecorder> {
     surfaceSwitching: "exclude",
     systemAudio: "exclude",
   } as DisplayMediaStreamOptions)
+}
+
+/** Keeps the recording to the stage, so chat, private messages and the people list are never in it. */
+async function cropTo(track: MediaStreamTrack, stage: HTMLElement) {
+  const { CropTarget } = window as unknown as { CropTarget?: { fromElement(e: HTMLElement): Promise<unknown> } }
+  const crop = (track as unknown as { cropTo?: (t: unknown) => Promise<void> }).cropTo
+  if (CropTarget && crop) await crop.call(track, await CropTarget.fromElement(stage)).catch(() => {})
+}
+
+export async function startClassRecording(room: Room, sessionId: string, display: MediaStream, stage: HTMLElement | null, onEnded: () => void): Promise<ClassRecorder> {
+  const video = display.getVideoTracks()[0]
+  let id: string
+  try {
+    id = (await api.post<{ id: string }>(`/sessions/${sessionId}/live-room/recording`, {})).id
+  } catch (e) {
+    display.getTracks().forEach((t) => t.stop())
+    throw e
+  }
+  if (stage) await cropTo(video, stage)
 
   // One audio track: the tab's sound (everyone else) mixed with the host's microphone, which can be turned on later.
   const audio = new AudioContext()
@@ -38,56 +59,64 @@ export async function startClassRecording(room: Room): Promise<ClassRecorder> {
     connected.add(track.id)
     audio.createMediaStreamSource(new MediaStream([track])).connect(mix)
   }
-  addMic(room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack)
+  const micOf = () => addMic(room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack)
+  micOf()
   const onPublished = (pub: LocalTrackPublication) => pub.source === Track.Source.Microphone && addMic(pub.track?.mediaStreamTrack)
   room.on(RoomEvent.LocalTrackPublished, onPublished)
+  // Turning the microphone back on, or choosing another one, can bring a new track.
+  room.on(RoomEvent.TrackUnmuted, micOf)
+  room.on(RoomEvent.ActiveDeviceChanged, micOf)
 
-  const stream = new MediaStream([...display.getVideoTracks(), ...mix.stream.getAudioTracks()])
-  const recorder = new MediaRecorder(stream, { mimeType: MIME, videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 128_000 })
-  const chunks: Blob[] = []
-  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-  recorder.start(5000)
-
-  let ended: (() => void) | undefined
-  display.getVideoTracks()[0]?.addEventListener("ended", () => ended?.())
-
-  return {
-    onEnded: (cb) => {
-      ended = cb
-    },
-    stop: () =>
-      new Promise<Blob>((resolve) => {
-        const finish = () => {
-          room.off(RoomEvent.LocalTrackPublished, onPublished)
-          display.getTracks().forEach((t) => t.stop())
-          void audio.close()
-          resolve(new Blob(chunks, { type: "video/webm" }))
+  // Pieces leave one at a time, in order; a failed one is sent again until it gets through.
+  const waiting: Blob[] = []
+  let position = 0, sending: Promise<void> | null = null, refused = false
+  const send = async () => {
+    while (waiting.length && !refused) {
+      const piece = waiting[0]
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const target = await api.post<{ url: string; method: string; headers: Record<string, string> }>(`/sessions/${sessionId}/live-room/recording/${id}/parts`, { position, bytes: piece.size })
+          const saved = await fetch(target.url, { method: target.method, headers: target.headers, body: piece })
+          if (!saved.ok) throw new Error(`Upload failed (${saved.status})`)
+          break
+        } catch (e) {
+          // The server no longer wants this recording (already handed over, or removed from the class).
+          if (e instanceof ApiError && [403, 404, 409].includes(e.status ?? 0)) {
+            refused = true
+            return
+          }
+          await new Promise((r) => setTimeout(r, Math.min(15_000, 1000 * 2 ** attempt)))
         }
-        if (recorder.state === "inactive") return finish()
-        recorder.onstop = finish
-        recorder.stop()
-      }),
+      }
+      waiting.shift()
+      position++
+    }
   }
-}
+  const flush = () => (sending ??= send().finally(() => { sending = null }))
 
-/** Uploads a finished recording as the class's replay draft: upload, queue processing, attach to the class. */
-export async function uploadClassRecording(sessionId: string, title: string, file: Blob, onProgress: (percent: number) => void) {
-  const filename = `${title.replace(/[^\w\- ]+/g, "").trim().slice(0, 80) || "class"}-recording.webm`
-  const target = await api.post<{ asset_id: string; upload: { url: string; method: string; headers: Record<string, string> } }>("/recordings/uploads", {
-    session_id: sessionId,
-    filename,
-    content_type: "video/webm",
-    bytes: file.size,
-  })
-  await new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open(target.upload.method, target.upload.url)
-    Object.entries(target.upload.headers).forEach(([k, v]) => xhr.setRequestHeader(k, v))
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100))
-    xhr.onerror = () => reject(new Error("The upload failed. Check your connection and try again."))
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`The upload was rejected (${xhr.status}).`)))
-    xhr.send(file)
-  })
-  await api.post(`/recordings/assets/${target.asset_id}/finalize`, {})
-  await api.post("/recordings/attach", { session_id: sessionId, asset_id: target.asset_id })
+  const recorder = new MediaRecorder(new MediaStream([video, ...mix.stream.getAudioTracks()]), { mimeType: MIME, videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 128_000 })
+  recorder.ondataavailable = (e) => {
+    if (!e.data.size) return
+    waiting.push(e.data)
+    void flush()
+  }
+  const finished = new Promise<void>((resolve) => { recorder.onstop = () => resolve() })
+  recorder.start(PIECE_MS)
+
+  let stopping: Promise<void> | null = null
+  const stop = () => (stopping ??= (async () => {
+    if (recorder.state !== "inactive") recorder.stop()
+    await finished
+    room.off(RoomEvent.LocalTrackPublished, onPublished)
+    room.off(RoomEvent.TrackUnmuted, micOf)
+    room.off(RoomEvent.ActiveDeviceChanged, micOf)
+    display.getTracks().forEach((t) => t.stop())
+    void audio.close()
+    while (waiting.length && !refused) await flush()
+    // Not telling the server is harmless: it notices the silence a few minutes later.
+    if (!refused) await api.post(`/sessions/${sessionId}/live-room/recording/${id}/stop`, {}).catch(() => {})
+  })())
+  // The browser's own "Stop sharing" bar.
+  video.addEventListener("ended", () => { if (!stopping) onEnded(); void stop() })
+  return { stop }
 }

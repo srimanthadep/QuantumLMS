@@ -168,8 +168,15 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
       : Promise.resolve({ transcript: [] as MediaResult["transcript"], model: undefined })
     // A source that is already web-ready H.264 at 720p or less is copied as the 720p version instead of re-encoded
     // (well under a second instead of minutes). Its audio is copied too when it is already AAC.
-    const video = probe.streams.find((s: { codec_type: string }) => s.codec_type === "video") as { codec_name?: string; pix_fmt?: string; height?: number }
+    const video = probe.streams.find((s: { codec_type: string }) => s.codec_type === "video") as { codec_name?: string; pix_fmt?: string; width?: number; height?: number }
     const audioCodec = (probe.streams.find((s: { codec_type: string }) => s.codec_type === "audio") as { codec_name?: string } | undefined)?.codec_name
+    // A browser recording changes size when its window does, but a video file keeps one: every frame is fitted into the first one's shape.
+    const [w, h] = [Number(video.width), Number(video.height)], even = (n: number) => 2 * Math.round(n / 2)
+    const scaleTo = (height: number) => {
+      if (format !== "matroska" || !(w > 0) || !(h > 0)) return `scale=-2:'min(${height},ih)':flags=bilinear`
+      const H = even(Math.min(height, h)), W = even(w * H / h)
+      return `scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=bilinear,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1`
+    }
     const copyTop = video.codec_name === "h264" && video.pix_fmt === "yuv420p" && Number(video.height) > 0 && Number(video.height) <= 720
     const encoding = (async () => {
       const variants: MediaResult["variants"] = []
@@ -179,7 +186,7 @@ export async function processMedia(storage: Storage, config: Config, assetId: st
         // Otherwise "veryfast" on every core: about 4x quicker than "fast" on two threads, for slightly larger files.
         // Faster x264 presets barely help here (decode and scaling dominate) and make files 2-4x bigger. Bilinear scaling is
         // cheaper than the default bicubic and looks the same at these sizes.
-        const videoArgs = copy ? ["-c:v", "copy"] : ["-vf", `scale=-2:'min(${height},ih)':flags=bilinear`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "24"]
+        const videoArgs = copy ? ["-c:v", "copy"] : ["-vf", scaleTo(height), "-c:v", "libx264", "-preset", "veryfast", "-crf", "24"]
         // AAC sound is copied into every version: re-encoding it took as long as half the video encode.
         const audioArgs = audioCodec === "aac" ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "96k"]
         await runProcess(config.MEDIA_FFMPEG, ["-nostdin", "-y", "-v", "error", "-protocol_whitelist", "file,pipe", "-f", format, "-i", input,

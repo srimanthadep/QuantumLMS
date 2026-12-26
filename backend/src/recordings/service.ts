@@ -4,13 +4,14 @@ import { eq, sql } from "drizzle-orm"
 import type { AppContext } from "../context.js"
 import type { AuthUser } from "../auth/users.js"
 import type { Tx } from "../db/client.js"
-import { audit_events, cohort_batches, live_sessions, media_assets, media_variants, recordings, recording_chapters, recording_revisions } from "../db/schema.js"
+import { audit_events, cohort_batches, live_recording_segments, live_sessions, media_assets, media_variants, recordings, recording_chapters, recording_revisions, users } from "../db/schema.js"
 import { closeRecordingRequests, openRecordingRequest } from "../approvals/requests.js"
 import { badRequest, conflict, notFound } from "../errors.js"
 import { lockBatch } from "../learning/admission.js"
 import { lockCourse } from "../learning/content.js"
-import { assertBatchAuthor, sessionFor } from "../live/access.js"
+import { assertBatchAuthor, lockScope, MEETING_NAME, sessionFor } from "../live/access.js"
 import { notifyBatch } from "../live/schedules.js"
+import { notifyInvited } from "../reliability/notifications.js"
 import { assertReplayWindow, recordingFor } from "./access.js"
 
 export type Chapter = { title: string; start_seconds: number; end_seconds: number }
@@ -22,7 +23,7 @@ export function validateChapters(chapters: Chapter[], duration: number) {
     previousEnd = c.end_seconds
   }
 }
-function expiry(end: Date, months: number) { const result = new Date(end); const day = result.getUTCDate(); result.setUTCDate(1); result.setUTCMonth(result.getUTCMonth()+months); const last = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth()+1, 0)).getUTCDate(); result.setUTCDate(Math.min(day,last)); return result }
+export function expiry(end: Date, months: number) { const result = new Date(end); const day = result.getUTCDate(); result.setUTCDate(1); result.setUTCMonth(result.getUTCMonth()+months); const last = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth()+1, 0)).getUTCDate(); result.setUTCDate(Math.min(day,last)); return result }
 async function hasLessonReference(tx: Tx, asset: typeof media_assets.$inferSelect) {
   const rows = await tx.execute(sql`select 1 from lms.lessons l where l.media_asset_id=${asset.id}
     or l.video_url in (${asset.source_key},${`/api/files/${asset.source_key}`},${`/api/files/videos/${asset.source_key}`})
@@ -44,17 +45,26 @@ export async function initializeChapters(tx: Tx, id: string) {
 export async function initializeAssetRecordings(tx: Tx, asset: string) {
   const rows = await tx.select({ id: recordings.id }).from(recordings).where(eq(recordings.asset_id,asset))
   for (const r of rows) await initializeChapters(tx,r.id)
+  await requestClassRecordingApproval(tx,asset)
+}
+/** A class recorded automatically goes to the administrators as soon as its video is ready; nobody has to press anything. */
+async function requestClassRecordingApproval(tx: Tx, asset: string) {
+  const [taken] = await tx.select({ by: users }).from(live_recording_segments).innerJoin(users,eq(users.id,live_recording_segments.user_id)).where(eq(live_recording_segments.asset_id,asset)).orderBy(live_recording_segments.position).limit(1)
+  const [r] = taken ? await tx.select().from(recordings).where(eq(recordings.asset_id,asset)) : []
+  if (!r || r.status !== "Draft") return
+  const [batch] = r.batch_id ? await tx.select().from(cohort_batches).where(eq(cohort_batches.id,r.batch_id)) : []
+  await openRecordingRequest(tx,taken.by,r,batch ?? { id: "", name: MEETING_NAME },"Recorded automatically in class.")
 }
 export async function attachRecording(ctx: AppContext, actor: AuthUser, sessionId: string, assetId: string) {
   const context = await sessionFor(ctx.db, actor, sessionId, true)
   return ctx.db.transaction(async tx => {
     if (context.batch.course_id) await lockCourse(tx,context.batch.course_id)
-    const batch = await lockBatch(tx,context.batch.id)
+    const batch = await lockScope(tx,context.batch)
     const { session } = await sessionFor(tx,actor,sessionId,true)
     if (session.status !== "Ended" || !session.actual_end) throw conflict("End the session before attaching its recording")
     if (!batch.ends_at) throw badRequest("Set the batch end before attaching a replay")
     const [asset] = await tx.select().from(media_assets).where(eq(media_assets.id,assetId)).for("update")
-    if (!asset || !ownsAsset(asset,batch) || (asset.session_id && asset.session_id !== sessionId)) throw badRequest("Choose an asset for this session and batch")
+    if (!asset || !(asset.session_id === sessionId || ownsAsset(asset,batch)) || (asset.session_id && asset.session_id !== sessionId)) throw badRequest("Choose an asset for this session and batch")
     if (!asset.session_id && asset.batch_id !== batch.id && !isAdmin(actor)) throw badRequest("Use a recording upload scoped to this batch")
     if (await hasLessonReference(tx,asset)) throw conflict("This asset is used by a course lesson. Upload a separate recording file.")
     const [existing] = await tx.select().from(recordings).where(eq(recordings.session_id,sessionId)).for("update")
@@ -62,7 +72,7 @@ export async function attachRecording(ctx: AppContext, actor: AuthUser, sessionI
     const release = new Date(session.actual_end.getTime()+batch.replay_delay_hours*3600000), expires = expiry(batch.ends_at,batch.access_expiry_months)
     if (expires<=release) throw badRequest("The batch replay expiry must be after the recording release time")
     await tx.update(media_assets).set({ session_id: sessionId }).where(eq(media_assets.id,asset.id))
-    const [r] = await tx.insert(recordings).values({ id: randomUUID(), session_id: sessionId, batch_id: batch.id, asset_id: asset.id, title: session.title, release_at: release, expires_at: expires }).returning()
+    const [r] = await tx.insert(recordings).values({ id: randomUUID(), session_id: sessionId, batch_id: batch.id || null, asset_id: asset.id, title: session.title, release_at: release, expires_at: expires }).returning()
     await initializeChapters(tx,r.id)
     await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: "recording.attached", target: r.id, outcome: "draft" })
     return r
@@ -101,7 +111,7 @@ async function revision(tx: Tx, r: typeof recordings.$inferSelect, actor: AuthUs
 export async function editRecording(ctx: AppContext, actor: AuthUser, id: string, input: { expected_version: number; title: string; summary: string; release_at: string; expires_at: string; chapters: Chapter[] }) {
   const hint = await recordingFor(ctx.db,actor,id,true)
   return ctx.db.transaction(async tx => {
-    const batch = await lockBatch(tx,hint.batch.id); const session = hint.session ? (await sessionFor(tx,actor,hint.session.id,true)).session : null
+    const batch = await lockScope(tx,hint.batch); const session = hint.session ? (await sessionFor(tx,actor,hint.session.id,true)).session : null
     const [r] = await tx.select().from(recordings).where(eq(recordings.id,id)).for("update")
     if (r.version !== input.expected_version) throw conflict("Recording changed. Refresh before saving")
     const [asset] = await tx.select().from(media_assets).where(eq(media_assets.id,r.asset_id))
@@ -124,9 +134,9 @@ export async function replaceRecording(ctx: AppContext, actor: AuthUser, id: str
   return ctx.db.transaction(async tx => {
     const sessionId = hint.session?.id ?? null
     if (hint.batch.course_id) await lockCourse(tx,hint.batch.course_id)
-    await lockBatch(tx,hint.batch.id); if (sessionId) await sessionFor(tx,actor,sessionId,true)
+    await lockScope(tx,hint.batch); if (sessionId) await sessionFor(tx,actor,sessionId,true)
     const [asset] = await tx.select().from(media_assets).where(eq(media_assets.id,assetId)).for("update")
-    if (!asset || !ownsAsset(asset,hint.batch) || (asset.session_id && asset.session_id !== sessionId) || asset.state !== "ready") throw badRequest("Choose a ready video for this batch")
+    if (!asset || !((sessionId && asset.session_id === sessionId) || ownsAsset(asset,hint.batch)) || (asset.session_id && asset.session_id !== sessionId) || asset.state !== "ready") throw badRequest("Choose a ready video for this batch")
     if (!asset.session_id && asset.batch_id !== hint.batch.id && !isAdmin(actor)) throw badRequest("Use an upload scoped to this batch")
     if (await hasLessonReference(tx,asset)) throw conflict("A lesson asset cannot become a recording")
     const [r] = await tx.select().from(recordings).where(eq(recordings.id,id)).for("update")
@@ -155,7 +165,9 @@ export async function applyPublication(tx: Tx, actor: AuthUser, r: typeof record
   await revision(tx,r,actor)
   const [saved] = await tx.update(recordings).set({ status: publish ? "Published" : "Draft", published_at: publish ? new Date() : null, published_by: publish ? actor.id : null, version: r.version+1, updated_at: new Date() }).where(eq(recordings.id,r.id)).returning()
   await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: publish ? "recording.published" : "recording.unpublished", target: r.id, outcome: "success" })
-  if (publish) await notifyBatch(tx,batch.id,r.session_id ? "Replay published" : "New batch video",r.session_id ? `${r.title} is ready to replay.` : `${r.title} was added to your batch.`,{key:`replay:${r.id}:${saved.version}`,availableAt:r.release_at,link:"courses",guard:{recording:r.id,version:saved.version}})
+  const key = `replay:${r.id}:${saved.version}`
+  if (publish && r.session_id && !r.batch_id) await notifyInvited(tx,r.session_id,"Replay published",`${r.title} is ready to replay.`,key)
+  else if (publish) await notifyBatch(tx,batch.id,r.session_id ? "Replay published" : "New batch video",r.session_id ? `${r.title} is ready to replay.` : `${r.title} was added to your batch.`,{key,availableAt:r.release_at,link:"courses",guard:{recording:r.id,version:saved.version}})
   return saved
 }
 /**
@@ -165,7 +177,7 @@ export async function applyPublication(tx: Tx, actor: AuthUser, r: typeof record
 export async function publishRecording(ctx: AppContext, actor: AuthUser, id: string, expectedVersion: number, publish: boolean, note = "") {
   const hint = await recordingFor(ctx.db,actor,id,true)
   return ctx.db.transaction(async tx => {
-    const batch = await lockBatch(tx,hint.batch.id); const session = hint.session ? (await sessionFor(tx,actor,hint.session.id,true)).session : null
+    const batch = await lockScope(tx,hint.batch); const session = hint.session ? (await sessionFor(tx,actor,hint.session.id,true)).session : null
     const [r] = await tx.select().from(recordings).where(eq(recordings.id,id)).for("update")
     if (r.version !== expectedVersion) throw conflict("Recording changed. Refresh before publishing")
     if (r.status === (publish ? "Published" : "Draft")) return { recording: r, approval: null }

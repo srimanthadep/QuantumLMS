@@ -1,13 +1,16 @@
 import type { FastifyInstance } from "fastify"
-import { AccessToken, RoomServiceClient, TrackSource, WebhookReceiver } from "livekit-server-sdk"
+import { AccessToken, TrackSource, TrackType, WebhookReceiver } from "livekit-server-sdk"
 import { and, eq, isNull } from "drizzle-orm"
 import { z } from "zod"
 import type { AppContext } from "../context.js"
 import type { AuthUser } from "../auth/users.js"
-import { audit_events, live_presence, live_sessions } from "../db/schema.js"
-import { AppError, badRequest, conflict, unauthorized } from "../errors.js"
+import { audit_events, live_admissions, live_presence, live_sessions } from "../db/schema.js"
+import { badRequest, conflict, unauthorized } from "../errors.js"
 import { me, parse } from "../http.js"
 import { sessionFor } from "./access.js"
+import { classroomRoutes, mustWait } from "./classroom.js"
+import { classRecordingRoutes, shouldRecord } from "./recording.js"
+import { closeRoom, livekit, notConfigured, roomName } from "./room.js"
 import { changeSession, joinSession } from "./sessions.js"
 
 /**
@@ -17,23 +20,6 @@ import { changeSession, joinSession } from "./sessions.js"
  * host rights; host actions that touch other people (mute, remove, end) go through the API too.
  */
 
-export const roomName = (sessionId: string) => `qlive-${sessionId}`
-
-const notConfigured = () => new AppError(503, "quantumlive_unavailable", "QuantumLive isn't set up on this server yet. Ask an administrator to configure the live server.")
-
-function livekit(ctx: AppContext) {
-  const { LIVEKIT_URL: url, LIVEKIT_API_KEY: key, LIVEKIT_API_SECRET: secret } = ctx.config
-  if (!url || !key || !secret) throw notConfigured()
-  return { url, key, secret, rooms: new RoomServiceClient(url.replace(/^ws/, "http"), key, secret) }
-}
-
-/** Disconnects everyone from a QuantumLive class. Ending or cancelling a class from anywhere must close its room, or people stay in a class nobody can rejoin. */
-export async function closeRoom(ctx: AppContext, sessionId: string) {
-  const { LIVEKIT_URL: url, LIVEKIT_API_KEY: key, LIVEKIT_API_SECRET: secret } = ctx.config
-  if (!url || !key || !secret) return
-  try { await livekit(ctx).rooms.deleteRoom(roomName(sessionId)) } catch { /* nobody was in the room */ }
-}
-
 /** Learners publish camera and microphone; screen sharing is the host's unless the host lets someone present. */
 export const LEARNER_SOURCES = [TrackSource.CAMERA, TrackSource.MICROPHONE]
 const HOST_SOURCES = [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
@@ -42,9 +28,12 @@ export async function roomPass(ctx: AppContext, u: AuthUser, sessionId: string) 
   const lk = livekit(ctx)
   const host = u.role !== "Student"
   const { session, batch } = await sessionFor(ctx.db, u, sessionId, host)
+  if (["Ended", "Cancelled"].includes(session.status)) throw conflict("This class has ended or was cancelled")
+  const about = { id: session.id, title: session.title, starts_at: session.starts_at, ends_at: session.ends_at, timezone: session.timezone, batch_name: batch.name }
+  // Waiting isn't attending, so nothing is recorded until the host lets them in.
+  if (!host && await mustWait(ctx, u, session)) return { waiting: true as const, session: { ...about, status: session.status } }
   // Learners go through the normal join: lifecycle and join-window checks, and the attendance record.
   if (!host) await joinSession(ctx, u, sessionId)
-  if (["Ended", "Cancelled"].includes(session.status)) throw conflict("This class has ended or was cancelled")
   // The host walking in starts the class; if the clock doesn't allow it yet, it stays scheduled.
   let status = session.status
   if (host && status === "Scheduled") {
@@ -70,7 +59,9 @@ export async function roomPass(ctx: AppContext, u: AuthUser, sessionId: string) 
     token: await token.toJwt(),
     room: roomName(session.id),
     role: host ? ("host" as const) : ("learner" as const),
-    session: { id: session.id, title: session.title, status, starts_at: session.starts_at, ends_at: session.ends_at, timezone: session.timezone, batch_name: batch.name, /** Recordings belong to a batch. */ recordable: Boolean(session.batch_id) },
+    /** This browser should record the class from the moment they walk in. */
+    record: await shouldRecord(ctx, u, session),
+    session: { ...about, status },
   }
 }
 
@@ -79,6 +70,7 @@ const moderation = z.discriminatedUnion("action", [
   z.object({ action: z.literal("remove"), identity: z.string().min(1).max(100) }),
   z.object({ action: z.literal("present"), identity: z.string().min(1).max(100), allow: z.boolean() }),
   z.object({ action: z.literal("lower_hand"), identity: z.string().min(1).max(100) }),
+  z.object({ action: z.literal("mute_all") }),
   z.object({ action: z.literal("end") }),
 ])
 
@@ -125,6 +117,9 @@ export async function quantumLiveRoutes(scope: FastifyInstance, ctx: AppContext)
 
   scope.post<{ Params: { id: string } }>("/sessions/:id/live-room", async (req) => roomPass(ctx, me(req), req.params.id))
 
+  await classroomRoutes(scope, ctx)
+  await classRecordingRoutes(scope, ctx)
+
   // Raising or lowering your own hand (learners can't set their own attributes).
   scope.post<{ Params: { id: string } }>("/sessions/:id/live-room/hand", async (req) => {
     const u = me(req)
@@ -146,7 +141,15 @@ export async function quantumLiveRoutes(scope: FastifyInstance, ctx: AppContext)
     const room = roomName(session.id)
     const quiet = async (work: Promise<unknown>) => { try { await work } catch { throw badRequest("That person has already left the class.") } }
     if (input.action === "mute") await quiet(lk.rooms.mutePublishedTrack(room, input.identity, input.trackSid, true))
-    else if (input.action === "remove") await quiet(lk.rooms.removeParticipant(room, input.identity))
+    else if (input.action === "remove") {
+      // With the waiting room on, someone removed has to ask to come back in.
+      if (UUID.test(input.identity)) await ctx.db.update(live_admissions).set({ state: "waiting", asked_at: new Date(0) }).where(and(eq(live_admissions.session_id, session.id), eq(live_admissions.user_id, input.identity)))
+      await quiet(lk.rooms.removeParticipant(room, input.identity))
+    } else if (input.action === "mute_all") {
+      const people = await lk.rooms.listParticipants(room).catch(() => [])
+      const mics = people.filter((p) => p.identity !== u.id && !p.permission?.canUpdateMetadata).flatMap((p) => p.tracks.filter((t) => t.type === TrackType.AUDIO && t.source === TrackSource.MICROPHONE && !t.muted).map((t) => [p.identity, t.sid] as const))
+      await Promise.allSettled(mics.map(([who, sid]) => lk.rooms.mutePublishedTrack(room, who, sid, true)))
+    }
     else if (input.action === "lower_hand") await quiet(lk.rooms.updateParticipant(room, input.identity, { attributes: { hand: "" } }))
     else if (input.action === "present") {
       await quiet(lk.rooms.updateParticipant(room, input.identity, { permission: {

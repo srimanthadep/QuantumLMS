@@ -36,6 +36,8 @@ export const users = lms.table("users", {
   updated_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
   last_seen_at: timestamp({ withTimezone: true, mode: "date" }),
   sessions_revoked_at: timestamp({ withTimezone: true, mode: "date" }),
+  /** A teacher may share documents in class chat. Granted by an administrator; administrators always may. */
+  can_share_files: boolean().default(false).notNull(),
 }, (table) => [
   unique("users_auth_subject_key").on(table.auth_subject),
   unique("users_username_key").on(table.username),
@@ -1298,7 +1300,7 @@ export const media_assets = lms.table("media_assets", {
   poster_key: text(),
   error: text(),
   created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
-}, t => [check("media_asset_state", sql`${t.state} in ('uploading','queued','processing','failed','ready')`), check("media_asset_scope", sql`${t.course_id} is not null or ${t.batch_id} is not null`)]);
+}, t => [check("media_asset_state", sql`${t.state} in ('uploading','queued','processing','failed','ready')`), check("media_asset_scope", sql`${t.course_id} is not null or ${t.batch_id} is not null or ${t.session_id} is not null`)]);
 export const media_variants = lms.table("media_variants", {
   asset_id: text().notNull().references(() => media_assets.id, { onDelete: "cascade" }),
   quality: text().notNull(), key: text().notNull().unique(),
@@ -1346,8 +1348,12 @@ export const live_sessions = lms.table("live_sessions", {
   teacher_id: uuid().references(() => users.id), occurrence_key: text().notNull().unique(), title: text().notNull(),
   starts_at: timestamp({ withTimezone: true }).notNull(), ends_at: timestamp({ withTimezone: true }).notNull(),
   status: text().notNull().default("Scheduled"), actual_start: timestamp({ withTimezone: true }), actual_end: timestamp({ withTimezone: true }),
+  /** Learners wait until a host lets them in. */
+  waiting_room: boolean().notNull().default(false),
+  /** The whiteboard: closed, open with only hosts drawing, or open for everyone to draw. */
+  board: text().notNull().default("off"),
   created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
-}, t => [index("sessions_batch_start_idx").on(t.batch_id, t.starts_at), check("session_dates", sql`${t.ends_at} > ${t.starts_at}`),
+}, t => [check("session_board", sql`${t.board} in ('off','hosts','everyone')`), index("sessions_batch_start_idx").on(t.batch_id, t.starts_at), check("session_dates", sql`${t.ends_at} > ${t.starts_at}`),
   check("session_status", sql`${t.status} in ('Scheduled','Live','Ended','Cancelled')`)]);
 export const session_invites = lms.table("session_invites", {
   session_id: text().notNull().references(() => live_sessions.id, { onDelete: "cascade" }), user_id: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -1431,16 +1437,69 @@ export const live_presence = lms.table("live_presence", {
   left_at: timestamp({ withTimezone: true }),
 }, t => [primaryKey({ columns: [t.session_id, t.user_id, t.joined_at] }), index("live_presence_session_idx").on(t.session_id)]);
 
+/** Class chat. A message with to_user_id is private to the two people. */
+export const live_messages = lms.table("live_messages", {
+  id: uuid().defaultRandom().primaryKey(),
+  session_id: text().notNull().references(() => live_sessions.id, { onDelete: "cascade" }),
+  user_id: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+  to_user_id: uuid().references(() => users.id, { onDelete: "cascade" }),
+  kind: text().notNull().default("text"),
+  /** The message, the document's name or the code's title. */
+  body: text().notNull(),
+  file: jsonb().$type<{ key: string; size: number }>(),
+  code: jsonb().$type<{ source: string; output: string }>(),
+  created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+}, t => [index("live_messages_session_idx").on(t.session_id, t.created_at), check("live_message_kind", sql`${t.kind} in ('text','file','code')`)]);
+export const live_polls = lms.table("live_polls", {
+  id: uuid().defaultRandom().primaryKey(),
+  session_id: text().notNull().references(() => live_sessions.id, { onDelete: "cascade" }),
+  user_id: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+  question: text().notNull(), options: jsonb().$type<string[]>().notNull(),
+  closed_at: timestamp({ withTimezone: true }), created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+}, t => [index("live_polls_session_idx").on(t.session_id)]);
+export const live_poll_votes = lms.table("live_poll_votes", {
+  poll_id: uuid().notNull().references(() => live_polls.id, { onDelete: "cascade" }),
+  user_id: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+  choice: integer().notNull(),
+}, t => [primaryKey({ columns: [t.poll_id, t.user_id] })]);
+/** Waiting room. asked_at moves while someone keeps waiting, so people who gave up drop off the host's list. */
+export const live_admissions = lms.table("live_admissions", {
+  session_id: text().notNull().references(() => live_sessions.id, { onDelete: "cascade" }),
+  user_id: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+  state: text().notNull().default("waiting"), asked_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.session_id, t.user_id] }), check("live_admission_state", sql`${t.state} in ('waiting','admitted','denied')`)]);
+/** Whiteboard strokes. Points are whole numbers from 0 to 10000 across and down the board. */
+export const live_strokes = lms.table("live_strokes", {
+  id: uuid().primaryKey(),
+  session_id: text().notNull().references(() => live_sessions.id, { onDelete: "cascade" }),
+  user_id: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+  color: text().notNull(), width: integer().notNull(), points: jsonb().$type<number[]>().notNull(),
+  created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+}, t => [index("live_strokes_session_idx").on(t.session_id, t.created_at)]);
+/**
+ * The automatic class recording, uploaded in small pieces while the class runs so a closed browser loses only seconds.
+ * One row per stretch of recording (a teacher who rejoins starts another); its pieces are files under folder. asset_id is
+ * set when the class is over and the pieces are handed to the media worker.
+ */
+export const live_recording_segments = lms.table("live_recording_segments", {
+  id: uuid().primaryKey(),
+  session_id: text().notNull().references(() => live_sessions.id, { onDelete: "cascade" }),
+  user_id: uuid().notNull().references(() => users.id),
+  position: integer().notNull(), folder: text().notNull(),
+  parts: integer().notNull().default(0), bytes: bigint({ mode: "number" }).notNull().default(0),
+  started_at: timestamp({ withTimezone: true }).notNull().defaultNow(), last_seen_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  ended_at: timestamp({ withTimezone: true }), asset_id: text().references(() => media_assets.id, { onDelete: "cascade" }),
+}, t => [unique("live_recording_segment_position").on(t.session_id, t.position), index("live_recording_open_idx").on(t.session_id).where(sql`${t.asset_id} is null`)]);
 
 export const recordings = lms.table("recordings", {
-  /** session_id is null for a batch-only video the teacher uploaded outside a live class. */
-  id: text().primaryKey(), session_id: text().unique().references(() => live_sessions.id), batch_id: text().notNull().references(() => cohort_batches.id),
+  /** session_id is null for a batch-only video uploaded outside a live class; batch_id for a class an administrator set up without a batch. */
+  id: text().primaryKey(), session_id: text().unique().references(() => live_sessions.id), batch_id: text().references(() => cohort_batches.id),
   asset_id: text().notNull().unique().references(() => media_assets.id), title: text().notNull(), summary: text().notNull().default(""),
   status: text().notNull().default("Draft"), version: integer().notNull().default(1), chapters_initialized: boolean().notNull().default(false),
   release_at: timestamp({ withTimezone: true }).notNull(), expires_at: timestamp({ withTimezone: true }).notNull(),
   published_at: timestamp({ withTimezone: true }), published_by: uuid().references(() => users.id),
   created_at: timestamp({ withTimezone: true }).notNull().defaultNow(), updated_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
-}, t => [check("recording_status", sql`${t.status} in ('Draft','Published','Archived')`), check("recording_window", sql`${t.expires_at}>${t.release_at}`)]);
+}, t => [check("recording_status", sql`${t.status} in ('Draft','Published','Archived')`), check("recording_window", sql`${t.expires_at}>${t.release_at}`), check("recording_scope", sql`${t.session_id} is not null or ${t.batch_id} is not null`)]);
 export const recording_chapters = lms.table("recording_chapters", {
   id: text().primaryKey(), recording_id: text().notNull().references(() => recordings.id), position: integer().notNull(),
   title: text().notNull(), start_seconds: integer().notNull(), end_seconds: integer().notNull(),

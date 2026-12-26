@@ -4,13 +4,19 @@ import { isAdmin } from "../auth/access.js"
 import type { Tx } from "../db/client.js"
 import { batch_registrations, batch_teachers, cohort_batches, live_sessions, session_invites } from "../db/schema.js"
 import { forbidden, notFound } from "../errors.js"
+import { lockBatch } from "../learning/admission.js"
 
 /**
  * A class an administrator set up on the Live classes page has no batch: its people are the session_invites rows. This stands
- * in for the batch, always open, so the join rules are the same code. Recording needs a real batch, so these can't be recorded.
+ * in for the batch, always open, so the join rules are the same code. Its recording can be watched for a year once approved.
  */
 export const MEETING_JOIN_MINUTES = 15
-const MEETING = { id: "", name: "Live class", lifecycle: "Running", join_before_minutes: MEETING_JOIN_MINUTES, join_after_minutes: MEETING_JOIN_MINUTES } as typeof cohort_batches.$inferSelect
+export const MEETING_NAME = "Live class"
+const MEETING = { id: "", name: MEETING_NAME, lifecycle: "Running", join_before_minutes: MEETING_JOIN_MINUTES, join_after_minutes: MEETING_JOIN_MINUTES,
+  replay_enabled: true, replay_delay_hours: 0, access_expiry_months: 12, course_id: null } as unknown as typeof cohort_batches.$inferSelect
+
+/** Locks the class's batch; a class without one has nothing to lock. */
+export const lockScope = async (tx: Tx, batch: typeof cohort_batches.$inferSelect) => batch.id ? lockBatch(tx, batch.id) : batch
 
 // batch_teachers is the only source of truth: a teacher removed from the batch loses its classes, even ones still listing them.
 export async function assertBatchAuthor(db: Tx, user: AuthUser, batch: string) {
@@ -28,7 +34,7 @@ export async function sessionFor(db: Tx, user: AuthUser, id: string, author = fa
       const [invite] = await db.select().from(session_invites).where(and(eq(session_invites.session_id, id), eq(session_invites.user_id, user.id)))
       if (!invite) throw forbidden("You aren't invited to this class")
     }
-    return { session, batch: MEETING }
+    return { session, batch: { ...MEETING, ends_at: session.ends_at } }
   }
   const [batch] = await db.select().from(cohort_batches).where(eq(cohort_batches.id, session.batch_id))
   if (!batch) throw notFound("Batch not found")
@@ -62,7 +68,7 @@ export async function listSessions(db: Tx, user: AuthUser, input: { id?: string;
   // Only staff see the latest reschedule request; learners see the class's real one until it is approved.
   const student = user.role === "Student"
   const result = await db.execute(sql`select s.id,s.batch_id,s.teacher_id,s.occurrence_key,s.title,s.starts_at,s.ends_at,s.status,s.actual_start,s.actual_end,s.timezone,s.local_date,
-    coalesce(b.name,${MEETING.name}) as batch_name,b.course_id,c.title as course_title,c.code as course_code,u.full_name as teacher_name,coalesce(b.join_before_minutes,${MEETING_JOIN_MINUTES}) as join_before_minutes,coalesce(b.join_after_minutes,${MEETING_JOIN_MINUTES}) as join_after_minutes,
+    coalesce(b.name,${MEETING_NAME}) as batch_name,b.course_id,c.title as course_title,c.code as course_code,u.full_name as teacher_name,coalesce(b.join_before_minutes,${MEETING_JOIN_MINUTES}) as join_before_minutes,coalesce(b.join_after_minutes,${MEETING_JOIN_MINUTES}) as join_after_minutes,
     a.joined_at,a.join_clicks${student ? sql`` : sql`,(select count(*)::int from lms.session_invites si where si.session_id=s.id) as invited_count,q.id as reschedule_id,q.state as reschedule_state,q.decision_note as reschedule_note,q.proposed_starts_at,q.proposed_ends_at`}
     from lms.live_sessions s left join lms.cohort_batches b on b.id=s.batch_id left join lms.courses c on c.id=b.course_id left join lms.users u on u.id=s.teacher_id
     left join lms.session_attendance a on a.session_id=s.id and a.student_id=${user.id}::uuid

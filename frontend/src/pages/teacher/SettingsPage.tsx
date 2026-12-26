@@ -43,7 +43,7 @@ const SECTIONS: { id: Section; label: string; icon: LucideIcon; detail: string }
 interface TeacherSettings {
   profile: { name: string; title: string; phone: string; bio: string; subjects: string[]; officeHours: string }
   notifications: { channel: "email" | "app" | "both"; doubts: boolean; submissions: boolean; lateJoins: boolean; recordings: boolean; reminders: boolean; weekly: boolean; quiet: boolean; quietFrom: string; quietTo: string }
-  classroom: { length: string; autoRecord: boolean; autoPublish: boolean; insights: boolean; waitingRoom: boolean; selfUnmute: boolean; lateAfter: string }
+  classroom: { length: string; autoRecord: boolean; autoPublish: boolean; insights: boolean; selfUnmute: boolean; lateAfter: string }
   security: { twoFactor: boolean }
 }
 
@@ -60,7 +60,7 @@ function defaults(name: string, title: string): TeacherSettings {
       officeHours: "Thursdays, 11:30 AM – 12:30 PM",
     },
     notifications: { channel: "both", doubts: true, submissions: true, lateJoins: false, recordings: true, reminders: true, weekly: true, quiet: true, quietFrom: "20:00", quietTo: "07:00" },
-    classroom: { length: "60", autoRecord: true, autoPublish: false, insights: true, waitingRoom: false, selfUnmute: true, lateAfter: "10" },
+    classroom: { length: "60", autoRecord: true, autoPublish: false, insights: true, selfUnmute: true, lateAfter: "10" },
     security: { twoFactor: true },
   }
 }
@@ -330,9 +330,8 @@ export default function SettingsPage() {
               </Field>
             </div>
             <ul className="divide-y divide-border">
-              <li className="py-4 text-sm text-muted-foreground">After class, upload the recording from Live sessions or Recordings, review the transcript and chapters, then publish it to the batch. Classes are not recorded automatically.</li>
+              <li className="py-4 text-sm text-muted-foreground">Classes are recorded automatically and sent to an administrator for approval when they end. The waiting room, whiteboard and polls are in the class itself, under More options.</li>
               <ToggleRow id="c-insights" title="Live engagement insights" detail="Engagement score, pacing hints and attention moments in the classroom" checked={c.insights} onChange={(v) => setC("insights", v)} />
-              <ToggleRow id="c-waiting" title="Waiting room" detail="Learners wait until you let them in" checked={c.waitingRoom} onChange={(v) => setC("waitingRoom", v)} />
               <ToggleRow id="c-unmute" title="Learners can unmute themselves" detail="Otherwise they raise a hand and you call on them" checked={c.selfUnmute} onChange={(v) => setC("selfUnmute", v)} />
             </ul>
           </div>
