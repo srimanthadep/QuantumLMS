@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Camera } from "lucide-react"
 import { useSession } from "@/app/session"
 import { Button, Field, Input } from "@/components/ui"
+import SwingingLanyardBadge from "@/components/ui/SwingingLanyardBadge"
 import { toApiError } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { saveSetup, uploadAvatar } from "./data/actions"
+import { saveSetup, squarePhoto, uploadAvatar } from "./data/actions"
 
 type FieldName = "photo" | "first" | "last" | "phone"
 
@@ -29,6 +30,17 @@ export default function ProfileSetupPage() {
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const name = `${form.first} ${form.last}`.trim()
+
+  // Cropped right away, so the ID card shows exactly what the dashboard will.
+  const pick = async (picked: File) => {
+    try {
+      const file = await squarePhoto(picked)
+      setPhoto({ file, preview: URL.createObjectURL(file) })
+      setErrors((x) => ({ ...x, photo: undefined }))
+    } catch (err) {
+      setErrors((x) => ({ ...x, photo: toApiError(err).message }))
+    }
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -83,11 +95,9 @@ export default function ProfileSetupPage() {
                 aria-invalid={errors.photo ? true : undefined}
                 aria-describedby={errors.photo ? "setup-photo-error" : undefined}
                 onChange={(e) => {
-                  const file = e.target.files?.[0]
+                  const picked = e.target.files?.[0]
                   e.target.value = ""
-                  if (!file) return
-                  setPhoto({ file, preview: URL.createObjectURL(file) })
-                  setErrors((x) => ({ ...x, photo: undefined }))
+                  if (picked) void pick(picked)
                 }}
               />
             </label>
@@ -116,22 +126,20 @@ export default function ProfileSetupPage() {
         </form>
       </main>
 
-      {/* The learner's ID card, filled in as they type. */}
-      <div aria-hidden="true" className="sticky top-0 hidden h-dvh items-center justify-center bg-[radial-gradient(circle,var(--border)_1.5px,transparent_1.6px)] bg-[length:20px_20px] lg:flex">
-        <div className="w-80 overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--elev-lg)]">
-          <div className="flex items-center gap-2.5 px-6 pt-6">
-            <img src="/assets/logo.png" alt="" className="h-6 w-auto" />
-            <p className="text-sm font-semibold text-foreground">Quantum School of AI</p>
-          </div>
-          <div className="mx-6 mt-5 flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-subtle-foreground">
-            {photo ? <img src={photo.preview} alt="" className="size-full object-cover" /> : <Camera className="size-10" />}
-          </div>
-          <div className="px-6 pb-6 pt-5">
-            <p className="min-h-7 truncate text-h3 font-semibold text-foreground">{name || "Your name"}</p>
-            <p className="mt-0.5 truncate text-sm text-muted-foreground">Student</p>
-          </div>
-          <div className="h-2 bg-primary" />
-        </div>
+      {/* The same ID card that hangs on their dashboard, filled in as they type. */}
+      <div aria-hidden="true" className="sticky top-0 hidden h-dvh bg-[radial-gradient(circle,var(--border)_1.5px,transparent_1.6px)] bg-[length:20px_20px] lg:block">
+        <SwingingLanyardBadge
+          size={360}
+          ropeLength={24}
+          anchorY={0}
+          strapSpread={105}
+          strapWidth={32}
+          stretch={350}
+          strapColor="var(--primary)"
+          image={{ src: photo?.preview }}
+          name={name || "Your name"}
+          style={{ width: "100%", height: "100%" }}
+        />
       </div>
     </div>
   )

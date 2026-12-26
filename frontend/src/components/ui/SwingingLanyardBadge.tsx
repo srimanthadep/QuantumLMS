@@ -665,15 +665,17 @@ function __OriginkitBase_SwingingLanyardBadge(props: any) {
                 t.fillStyle = grad
                 t.fillRect(0, th * 0.54, tw, th * 0.46)
 
-                t.font = `700 ${Math.round(10.5 * q)}px system-ui, -apple-system, sans-serif`
+                // The text is sized for the dashboard's card (188, so 103.4 px inside) and grows with bigger ones.
+                const u = (q * iw) / 103.4
+                t.font = `700 ${Math.round(10.5 * u)}px system-ui, -apple-system, sans-serif`
                 t.fillStyle = "#ffffff"
                 t.textAlign = "center"
                 t.textBaseline = "bottom"
-                t.fillText(studentName, tw / 2, th - 6 * q, tw - 10 * q)
+                t.fillText(studentName, tw / 2, th - 6 * u, tw - 10 * u)
 
-                t.font = `700 ${Math.round(6 * q)}px system-ui, -apple-system, sans-serif`
+                t.font = `700 ${Math.round(6 * u)}px system-ui, -apple-system, sans-serif`
                 t.fillStyle = accentColor || "#ea580c"
-                t.fillText("QUANTUM LMS · STUDENT", tw / 2, th - 19 * q, tw - 10 * q)
+                t.fillText("QUANTUM LMS · STUDENT", tw / 2, th - 19 * u, tw - 10 * u)
             }
             tilePat = ctx.createPattern(c, "no-repeat")
             return tilePat

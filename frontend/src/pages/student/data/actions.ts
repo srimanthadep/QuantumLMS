@@ -172,7 +172,7 @@ export async function updateProfile(_uid: string, patch: ProfilePatch): Promise<
 /** Phone cameras take far bigger photos than a profile needs, so the middle square is kept at this size. */
 const PHOTO_PIXELS = 512
 
-async function squarePhoto(file: File): Promise<File> {
+export async function squarePhoto(file: File): Promise<File> {
   const unreadable = () => new ApiError("That photo couldn't be opened. Use a JPG or PNG.")
   const image = await createImageBitmap(file).catch(() => { throw unreadable() })
   const side = Math.min(image.width, image.height), canvas = document.createElement("canvas")
