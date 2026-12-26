@@ -13,12 +13,11 @@ export interface SignInDetails { username: string; password: string }
 /** Everyone gets the school's starting password, or a random one when none is set; Cognito makes them replace it. */
 const startingPassword = (ctx: AppContext) => ctx.config.INITIAL_PASSWORD ?? randomBytes(9).toString("base64url")
 
-/** The part before the first dot (srimanth.adep@… is "srimanth"), then the whole name, then numbered. */
+/** The part before the @ (srimanth.adep@… is "srimanth.adep"), then numbered. */
 export function usernamesFor(email: string): string[] {
   const local = email.split("@")[0].toLowerCase().split("+")[0].replace(/[^a-z0-9._-]/g, "").replace(/^[._-]+|[._-]+$/g, "")
   const full = USERNAME.test(local) ? local : `user${local}`
-  const first = full.split(".")[0]
-  return [...new Set([USERNAME.test(first) ? first : full, full, ...Array.from({ length: 50 }, (_, i) => `${full}${i + 2}`)])]
+  return [full, ...Array.from({ length: 50 }, (_, i) => `${full}${i + 2}`)]
 }
 
 /** Gives a database account its Cognito sign-in. Safe to call again after a failure. */

@@ -1,6 +1,6 @@
 // Creates many accounts at once, each with its sign-in and the INITIAL_PASSWORD people must replace. Reads lines from stdin:
 //   role,username,email,full name[,current email]
-// An empty username means the part of the email before the first dot. With "current email", the existing account of that role and
+// An empty username means the part of the email before the @. With "current email", the existing account of that role and
 // email is given the new email and sign-in, so its batches and classes are kept. Safe to run again: finished lines are skipped.
 //   docker compose exec -T api node dist/auth/create-accounts.js < accounts.csv
 import { and, eq, isNull, sql } from "drizzle-orm"

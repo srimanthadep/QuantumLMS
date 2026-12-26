@@ -53,9 +53,9 @@ after(async () => {
 
 test("an account made by the school signs in, must replace the starting password, and reaches the API with its role", async () => {
   const { user, signIn } = await createAccount(ctx, { name: "Meera Teacher", email: "meera.k@school.test", role: "Teacher" })
-  assert.deepEqual(signIn, { username: "meera", password: START })
+  assert.deepEqual(signIn, { username: "meera.k", password: START })
 
-  const challenge = await web.signIn(" Meera ", START)
+  const challenge = await web.signIn(" Meera.K ", START)
   assert.ok(challenge, "the starting password alone must not sign anyone in")
   assert.equal(await web.accessToken(), null)
 
@@ -69,8 +69,8 @@ test("an account made by the school signs in, must replace the starting password
   await web.changePassword("a-better-password", "another-password")
   await web.signOutHere()
   assert.equal(await web.accessToken(), null)
-  await assert.rejects(web.signIn("meera", "a-better-password"))
-  assert.equal(await web.signIn("meera", "another-password"), null)
+  await assert.rejects(web.signIn("meera.k", "a-better-password"))
+  assert.equal(await web.signIn("meera.k", "another-password"), null)
 
   // A token about to expire is renewed without signing in again.
   const saved = JSON.parse((g.localStorage as Storage).getItem("lms_auth")!)
@@ -78,15 +78,15 @@ test("an account made by the school signs in, must replace the starting password
   assert.equal((await me()).status, 200)
 
   // An administrator's reset brings the starting password back, and it has to be replaced again.
-  await resetPassword(ctx, { ...user, username: "meera" })
+  await resetPassword(ctx, { ...user, username: "meera.k" })
   // shortcut: the emulator doesn't compare starting passwords (Cognito does), so a wrong one can't be tested here.
-  assert.ok(await web.signIn("meera", START))
+  assert.ok(await web.signIn("meera.k", START))
 })
 
-test("the same email can hold one account per role, and equal first names get different usernames", async () => {
+test("the same email can hold one account per role, and equal names get different usernames", async () => {
   const make = (email: string, role: "Student" | "Teacher") => createAccount(ctx, { name: "Karthik Test", email, role }).then((r) => r.signIn.username)
-  assert.equal(await make("karthik.a@school.test", "Student"), "karthik")
+  assert.equal(await make("karthik.a@school.test", "Student"), "karthik.a")
   assert.equal(await make("karthik.b@school.test", "Student"), "karthik.b")
-  assert.equal(await make("karthik.a@school.test", "Teacher"), "karthik.a")
+  assert.equal(await make("karthik.a@school.test", "Teacher"), "karthik.a2")
   await assert.rejects(make("karthik.a@school.test", "Student"), /already has a student account/)
 })

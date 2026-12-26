@@ -141,24 +141,24 @@ test("all six roles resolve from the verified Cognito group", async () => {
 })
 
 describe("accounts made by administrators", () => {
-  test("usernames are the part before the first dot, then the whole name, then numbered", () => {
-    assert.deepEqual(usernamesFor("Karthik.Bodapati@school.test").slice(0, 3), ["karthik", "karthik.bodapati", "karthik.bodapati2"])
+  test("usernames are the part before the @, then numbered", () => {
+    assert.deepEqual(usernamesFor("Karthik.Bodapati@school.test").slice(0, 2), ["karthik.bodapati", "karthik.bodapati2"])
     assert.deepEqual(usernamesFor("keerthi@school.test").slice(0, 2), ["keerthi", "keerthi2"])
-    assert.equal(usernamesFor("a.b+tag@school.test")[0], "a.b", "one letter is too short")
+    assert.equal(usernamesFor("a.b+tag@school.test")[0], "a.b")
   })
 
   test("a teacher and learners get a username and starting password; one email can hold one account per role", async () => {
     const admin = await h.user({ groups: ["admins"] }), id = randomUUID().slice(0, 8), email = `t${id}.first@test.quantumlms.dev`
     const teacher = await admin.call("POST", "/api/admin/teachers", { name: "Asha First", email })
-    assert.equal(teacher.status, 200, JSON.stringify(teacher.body)); assert.equal(teacher.body.sign_in.username, `t${id}`); assert.ok(teacher.body.sign_in.password.length >= 6)
+    assert.equal(teacher.status, 200, JSON.stringify(teacher.body)); assert.equal(teacher.body.sign_in.username, `t${id}.first`); assert.ok(teacher.body.sign_in.password.length >= 6)
     assert.equal((await admin.call("POST", "/api/admin/teachers", { name: "Asha First", email })).status, 409)
     const learner = await admin.call("POST", "/api/admin/students/enrol", { name: "Asha First", email })
-    assert.equal(learner.status, 200, JSON.stringify(learner.body)); assert.equal(learner.body.sign_in.username, `t${id}.first`)
+    assert.equal(learner.status, 200, JSON.stringify(learner.body)); assert.equal(learner.body.sign_in.username, `t${id}.first2`)
     assert.equal((await admin.call("POST", "/api/admin/students/enrol", { name: "Asha First", email })).body.sign_in, null, "already has a sign-in")
     const rows = await h.ctx.db.select().from(users).where(eq(users.email, email))
     assert.deepEqual(rows.map((r) => r.role).sort(), ["Student", "Teacher"])
     const reset = await admin.call("POST", `/api/admin/accounts/${teacher.body.teacher.id}/reset-password`)
-    assert.equal(reset.body.sign_in.username, `t${id}`)
+    assert.equal(reset.body.sign_in.username, `t${id}.first`)
   })
 
   test("a failed sign-in is finished by adding the same learner again", async () => {
