@@ -176,7 +176,7 @@ const TEXT_TOKENS = ["--foreground", "--muted-foreground", "--subtle-foreground"
 const islandText = TEXT_TOKENS.map((k) => [k, darkTokens[k]])
 const pageLightText = TEXT_TOKENS.map((k) => [k, lightTokens[k]])
 // Accent-specific dark primary-text values, so islands follow the chosen accent.
-const accentIslandRules = ["blue", "emerald", "amber"].map((a) => {
+const accentIslandRules = ["blue", "orange", "emerald", "amber"].map((a) => {
   const v = block(`.dark[data-accent="${a}"]`)["--primary-text"]
   return `:where([data-accent="${a}"]) :where(${islandSel}) { --primary-text: ${v}; }`
 })
@@ -249,7 +249,7 @@ lines.push(decl(pageLightText))
 // Re-resolve against the surface's (light) --success.
 lines.push(decl(LIME_SOLID))
 lines.push("}")
-lines.push(...["blue", "emerald", "amber"].map((a) => `:where(:root:not(.dark)[data-accent="${a}"]) :where(${islandSel}) :where(${surfaceSel}) { --primary-text: ${block(`[data-accent="${a}"]`)["--primary-text"]}; }`))
+lines.push(...["blue", "orange", "emerald", "amber"].map((a) => `:where(:root:not(.dark)[data-accent="${a}"]) :where(${islandSel}) :where(${surfaceSel}) { --primary-text: ${block(`[data-accent="${a}"]`)["--primary-text"]}; }`))
 lines.push(`.dark :where(${islandSel}) :where(${surfaceSel}) {`)
 lines.push(decl(useDark))
 lines.push("}")

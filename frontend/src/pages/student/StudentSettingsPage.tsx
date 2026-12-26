@@ -32,6 +32,7 @@ import SecuritySettings from "@/components/shared/SecuritySettings"
 import type { StudentNavPage } from "./studentTypes"
 import { useStudentData } from "./data/StudentDataProvider"
 import { uploadAvatar } from "./data/actions"
+import PhotoPositionDialog from "./PhotoPositionDialog"
 
 type SettingsTab = "profile" | "appearance" | "notifications" | "security"
 
@@ -129,6 +130,7 @@ function Profile({ onToast }: { onToast: (m: string) => void }) {
   const [form, setForm] = useState(initial)
   const [error, setError] = useState<{ field: "name" | "phone"; message: string } | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [picked, setPicked] = useState<File | null>(null)
   const { saving, saved: justSaved, run } = useSaveState()
   const fileRef = useRef<HTMLInputElement>(null)
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
@@ -195,9 +197,10 @@ function Profile({ onToast }: { onToast: (m: string) => void }) {
               onChange={(e) => {
                 const f = e.target.files?.[0]
                 e.target.value = ""
-                if (f) void changePhoto(f)
+                if (f) setPicked(f)
               }}
             />
+            <PhotoPositionDialog file={picked} onClose={() => setPicked(null)} onDone={(photo) => void changePhoto(photo)} onError={onToast} />
           </div>
           <div className="min-w-0">
             <p className="text-lg font-semibold text-foreground">{form.name || user.name}</p>
@@ -208,7 +211,7 @@ function Profile({ onToast }: { onToast: (m: string) => void }) {
               </Badge>
               <Badge tone="primary">{profile.batch}</Badge>
             </div>
-            <p className="mt-2 text-caption text-muted-foreground">{uploading ? "Uploading photo…" : "JPG or PNG. We keep the middle square."}</p>
+            <p className="mt-2 text-caption text-muted-foreground">{uploading ? "Uploading photo…" : "JPG or PNG. You can move and zoom it before it's saved."}</p>
           </div>
         </CardContent>
       </Card>

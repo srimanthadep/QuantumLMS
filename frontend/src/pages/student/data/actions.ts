@@ -169,28 +169,9 @@ export async function updateProfile(_uid: string, patch: ProfilePatch): Promise<
   return api.patch<Profile>("/student/profile", patch, "Your profile couldn't be saved.")
 }
 
-/** Phone cameras take far bigger photos than a profile needs, so the middle square is kept at this size. */
-const PHOTO_PIXELS = 512
-
-export async function squarePhoto(file: File): Promise<File> {
-  const unreadable = () => new ApiError("That photo couldn't be opened. Use a JPG or PNG.")
-  const image = await createImageBitmap(file).catch(() => { throw unreadable() })
-  const side = Math.min(image.width, image.height), canvas = document.createElement("canvas")
-  canvas.width = canvas.height = PHOTO_PIXELS
-  const ctx = canvas.getContext("2d")!
-  // JPEG has no transparency.
-  ctx.fillStyle = "white"
-  ctx.fillRect(0, 0, PHOTO_PIXELS, PHOTO_PIXELS)
-  ctx.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, PHOTO_PIXELS, PHOTO_PIXELS)
-  image.close()
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.88))
-  if (!blob) throw unreadable()
-  return new File([blob], "photo.jpg", { type: "image/jpeg" })
-}
-
-/** Uploads a profile photo and returns the URL to store as avatar_url. */
+/** Uploads a photo from PhotoPositionDialog and returns the URL to store as avatar_url. */
 export async function uploadAvatar(file: File): Promise<string> {
-  return `/api/files/${await upload("avatars", "profile", await squarePhoto(file))}`
+  return `/api/files/${await upload("avatars", "profile", file)}`
 }
 
 /** The details every learner gives on their first visit. */

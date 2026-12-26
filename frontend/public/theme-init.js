@@ -2,8 +2,8 @@
 // A file, not an inline script, because the Content-Security-Policy forbids inline scripts.
 ;(function () {
   var root = document.documentElement
-  var mode = "dark"
-  var accent = "violet"
+  var mode = "light"
+  var accent = "orange"
   try {
     var m = localStorage.getItem("app_theme_mode")
     if (m === "light" || m === "dark" || m === "system") mode = m

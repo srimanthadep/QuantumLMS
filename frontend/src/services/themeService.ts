@@ -25,6 +25,9 @@ export const THEME_ACCENTS: ThemeAccent[] = [
 ]
 
 export const THEME_CHANGE_EVENT = "quantum-theme-change"
+/** For anyone who hasn't picked their own. public/theme-init.js and index.html repeat these. */
+const DEFAULT_MODE: ThemeMode = "light"
+const DEFAULT_ACCENT: ThemeAccentId = "orange"
 const MODE_STORAGE_KEY = "app_theme_mode"
 const ACCENT_STORAGE_KEY = "app_theme_accent"
 
@@ -58,14 +61,14 @@ function systemPrefersDark(): boolean {
 class ThemeService {
   getMode(): ThemeMode {
     const saved = read(MODE_STORAGE_KEY)
-    return saved === "light" || saved === "dark" || saved === "system" ? saved : "dark"
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : DEFAULT_MODE
   }
 
   getAccent(): ThemeAccentId {
     const saved = read(ACCENT_STORAGE_KEY)
     const found = THEME_ACCENTS.find((a) => a.id === saved)
-    if (!found && saved !== null) write(ACCENT_STORAGE_KEY, "violet") // migrate legacy ids (apex-rose, cobalt, ...)
-    return found ? found.id : "violet"
+    if (!found && saved !== null) write(ACCENT_STORAGE_KEY, DEFAULT_ACCENT) // migrate legacy ids (apex-rose, cobalt, ...)
+    return found ? found.id : DEFAULT_ACCENT
   }
 
   /** Kept for older callers. */
@@ -100,7 +103,7 @@ class ThemeService {
 
   setAccent(accent: ThemeAccentId | string): void {
     const found = THEME_ACCENTS.find((a) => a.id === accent)
-    write(ACCENT_STORAGE_KEY, found ? found.id : "violet")
+    write(ACCENT_STORAGE_KEY, found ? found.id : DEFAULT_ACCENT)
     this.applyToDocument()
   }
 

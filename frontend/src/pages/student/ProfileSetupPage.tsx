@@ -5,7 +5,8 @@ import { Button, Field, Input } from "@/components/ui"
 import SwingingLanyardBadge from "@/components/ui/SwingingLanyardBadge"
 import { toApiError } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { saveSetup, squarePhoto, uploadAvatar } from "./data/actions"
+import { saveSetup, uploadAvatar } from "./data/actions"
+import PhotoPositionDialog from "./PhotoPositionDialog"
 
 type FieldName = "photo" | "first" | "last" | "phone"
 
@@ -16,7 +17,8 @@ export default function ProfileSetupPage() {
     const [first = "", ...rest] = user.name.trim().split(/\s+/)
     return { first, last: rest.join(" "), phone: "" }
   })
-  const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null)
+  const [photo, setPhoto] = useState<{ file: File; preview: string; original: File } | null>(null)
+  const [positioning, setPositioning] = useState<File | null>(null)
   const [errors, setErrors] = useState<Partial<Record<FieldName | "form", string>>>({})
   const [busy, setBusy] = useState(false)
   // Kept so that a corrected phone number doesn't send the photo again.
@@ -30,17 +32,6 @@ export default function ProfileSetupPage() {
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const name = `${form.first} ${form.last}`.trim()
-
-  // Cropped right away, so the ID card shows exactly what the dashboard will.
-  const pick = async (picked: File) => {
-    try {
-      const file = await squarePhoto(picked)
-      setPhoto({ file, preview: URL.createObjectURL(file) })
-      setErrors((x) => ({ ...x, photo: undefined }))
-    } catch (err) {
-      setErrors((x) => ({ ...x, photo: toApiError(err).message }))
-    }
-  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -97,10 +88,11 @@ export default function ProfileSetupPage() {
                 onChange={(e) => {
                   const picked = e.target.files?.[0]
                   e.target.value = ""
-                  if (picked) void pick(picked)
+                  if (picked) setPositioning(picked)
                 }}
               />
             </label>
+            {photo && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setPositioning(photo.original)}>Adjust position</Button>}
             {errors.photo && <p id="setup-photo-error" role="alert" className="mt-2 text-caption font-medium text-danger">{errors.photo}</p>}
           </div>
 
@@ -125,6 +117,15 @@ export default function ProfileSetupPage() {
           </p>
         </form>
       </main>
+      <PhotoPositionDialog
+        file={positioning}
+        onClose={() => setPositioning(null)}
+        onDone={(file) => {
+          if (positioning) setPhoto({ file, preview: URL.createObjectURL(file), original: positioning })
+          setErrors((x) => ({ ...x, photo: undefined }))
+        }}
+        onError={(message) => setErrors((x) => ({ ...x, photo: message }))}
+      />
 
       {/* The same ID card that hangs on their dashboard, filled in as they type. */}
       <div aria-hidden="true" className="sticky top-0 hidden h-dvh bg-[radial-gradient(circle,var(--border)_1.5px,transparent_1.6px)] bg-[length:20px_20px] lg:block">

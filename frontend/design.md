@@ -1,6 +1,6 @@
 # Quantum School of AI: design system
 
-Quantum School of AI is an LMS that sells and delivers AI courses. The interface should feel like a quiet, precise "AI lab", in the spirit of Linear, Vercel and Raycast. It is dark-first and has a fully supported light mode.
+Quantum School of AI is an LMS that sells and delivers AI courses. The interface should feel like a quiet, precise "AI lab", in the spirit of Linear, Vercel and Raycast. People start on the light theme with the orange accent; dark mode is fully supported.
 
 ## Source of truth
 
@@ -26,9 +26,9 @@ If this document and the code disagree, the code wins. Fix this document in the 
 
 ## Theming
 
-- **Mode** is `dark` (default), `light` or `system`, stored in `localStorage.app_theme_mode`. Dark mode is the `.dark` class on `<html>`. Tailwind's `dark:` variant follows it via `@custom-variant dark (&:where(.dark, .dark *))`.
-- **Accent** is `violet` (default), `blue`, `emerald` or `amber`, stored in `localStorage.app_theme_accent` and applied as `data-accent` on `<html>`. Unknown legacy accent ids are migrated to `violet`.
-- **No flash of the wrong theme.** An inline script in `index.html` applies the class, the accent and `<meta name="theme-color">` (`#09090b` dark, `#fafafa` light) before first paint.
+- **Mode** is `light` (default), `dark` or `system`, stored in `localStorage.app_theme_mode`. Dark mode is the `.dark` class on `<html>`. Tailwind's `dark:` variant follows it via `@custom-variant dark (&:where(.dark, .dark *))`.
+- **Accent** is `orange` (default), `violet`, `blue`, `emerald` or `amber`, stored in `localStorage.app_theme_accent` and applied as `data-accent` on `<html>`. Unknown legacy accent ids are migrated to `orange`.
+- **No flash of the wrong theme.** `public/theme-init.js` repeats the defaults and applies the class, the accent and `<meta name="theme-color">` (`#09090b` dark, `#fafafa` light) before first paint.
 - **Changing the theme** goes through `useTheme()` or `themeService`. Both update `<html>` and dispatch the `quantum-theme-change` window event. The UI for it is `ThemeAccentPicker` in the top bar and `ThemeControls` on settings pages.
 - **The per-user background hex picker is retired.** Portals still receive a transparent `hexColor` through `LEGACY_BG` until their phase removes the prop.
 
@@ -71,12 +71,15 @@ Only `primary`, `primary-hover`, `primary-text` and `ring` change per accent. `p
 
 | Accent | Solid (`primary`) | Light `primary-text` | Dark `primary-text` | Dark `primary-hover` |
 | --- | --- | --- | --- | --- |
-| `violet` (default) | `#6D4AFF` | `#5B3DF5` | `#A397FF` | `#7557FF` |
+| `orange` (default) | `#FF6900` | `#BD4700` | `#FF9B6B` | `#FF7F2A` |
+| `violet` | `#6D4AFF` | `#5B3DF5` | `#A397FF` | `#7557FF` |
 | `blue` | `#2563EB` | `#1D4ED8` | `#60A5FA` | `#2C6EEF` |
 | `emerald` | `#047857` | `#047857` | `#34D399` | `#06855F` |
 | `amber` | `#B45309` | `#9A4508` | `#FBBF24` | `#BB5908` |
 
 Dark hovers are the lightest shade of each accent that keeps white button text at 4.5:1 or better. A brighter hover would fail, so hover feedback in dark mode stays subtle on purpose.
+
+**Known exception:** white on the orange solid is 2.9:1, below AA. It is the brand orange the school chose, so use it for short, medium-weight button labels only, and `primary-text` for orange words on a page.
 
 ### Contrast
 
@@ -110,7 +113,7 @@ These planned values were changed to pass AA:
 - `border-strong`: light `#D4D4D8` → `#8E8E96`, dark `#34343A` → `#63636B`.
 - Light `danger`: `#DC2626` → `#C81E1E`.
 - Light `warning`: `#B45309` → `#A14A07`.
-- Light amber `primary-text`: `#9A4508`.
+- Light amber `primary-text`: `#9A4508`. Light orange `primary-text`: `#D45000` → `#BD4700` (4.70 on surface-2).
 - Dark `primary-hover`: violet `#7C5CFF` → `#7557FF`, blue `#3B82F6` → `#2C6EEF`, emerald `#059669` → `#06855F`, amber `#D97706` → `#BB5908`. The old values put white text at 3.2–4.4:1.
 
 **Rendered pages are checked too.** `audit.mjs` loads every portal page at desktop and mobile in both themes and measures the contrast of each visible text element against its real background. It also flags horizontal overflow on phones and light panels left inside dark mode. At the end of Phase 1 it checked 14,946 text elements on 140 pages and found 0 below AA, 0 overflowing pages and 0 light panels. Two limits apply: it skips text over images or gradients, and it only sees what renders without interaction (no hover states, open menus or dialogs).
@@ -246,6 +249,7 @@ Import paths:
 | `Avatar` | Image with an initials fallback (also used when the image fails to load) and an optional status dot. | **Do** always pass the person's name. |
 | `Progress` (ui), `ProgressRing` (charts) | The bar fills with `scaleX`. The ring sweeps in and its number counts up. | **Do** show the percentage as text next to it when the value matters. |
 | `Skeleton`, `SkeletonText` | A shimmer band moved with `transform` (1.6 s loop). | **Do** match the final layout's shape. **Don't** show skeletons for data that is already in memory. |
+| `PhotoPositionDialog` (`pages/student`) | Drag, arrow keys and a zoom slider to position a profile photo; returns a 512 px square. The shaded sides are what the ID card leaves out. | **Do** open it for every photo a person uploads of themselves. |
 | `EmptyState` | Icon tile, title, description and action. Sizes `md` (default) and `sm`. | **Do** always offer a next action. |
 | `DataTable` | Typed columns, sortable headers (`aria-sort`), sticky header, row hover, keyboard row activation, and a `mobileCard` render below `md`. | **Do** provide `mobileCard` for tables with more than 4 columns. |
 | `PageHeader` | Breadcrumb, eyebrow, title, description, actions. | **Do** use exactly one per page. **Don't** repeat the page title elsewhere in the content. |
