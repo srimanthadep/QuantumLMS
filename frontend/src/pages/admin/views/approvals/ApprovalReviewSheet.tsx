@@ -13,12 +13,12 @@ import { cn, formatDateTime } from "@/lib/utils"
 import { InlineAlert } from "../batches/parts"
 import type { RecordingDetail } from "../batches/recordings/types"
 import { useAdminBase } from "../shared/useAdminBase"
-import { type ApprovalItem, minutes, recordingTitle, shortDate, STATE_META, teacherName, timeAgo } from "./approvalTypes"
+import { type ApprovalItem, classTime, isReschedule, minutes, requestTitle, shortDate, STATE_META, teacherName, timeAgo } from "./approvalTypes"
 
 interface ApprovalReviewSheetProps {
   item: ApprovalItem | null
   onOpenChange: (open: boolean) => void
-  /** Approve the request; resolves when the server has published the replay. */
+  /** Approve the request; resolves when the server has published the replay or moved the class. */
   onApprove: (item: ApprovalItem) => Promise<void>
   /** Open the decline dialog for this request. */
   onDecline: (item: ApprovalItem) => void
@@ -27,7 +27,7 @@ interface ApprovalReviewSheetProps {
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec) % 60).padStart(2, "0")}`
 
-/** Watch the recording a teacher wants to publish, check chapters and access dates, then approve or decline. */
+/** Watch the recording a teacher wants to publish, or compare a class's current and requested time, then approve or decline. */
 export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onDecline, busy }: ApprovalReviewSheetProps) {
   const navigate = useNavigate()
   const base = useAdminBase()
@@ -52,6 +52,8 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
   const pending = item?.state === "Pending"
   const stale = !!detail && !!item && pending && detail.recording.version !== item.target_version
   const ready = detail?.asset.state === "ready"
+  const move = !!item && isReschedule(item)
+  const movable = move && item.session_status === "Scheduled" && Date.parse(item.session_starts_at ?? "") > Date.now() && Date.parse(item.proposed_starts_at ?? "") > Date.now()
   const meta = item ? STATE_META[item.state] : null
 
   return (
@@ -61,7 +63,7 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
           <div className="flex min-h-full flex-col">
             <div className="border-b border-border px-6 pb-4 pt-6 pr-12">
               <div className="flex flex-wrap items-center gap-2">
-                <SheetTitle className="min-w-0 truncate">{recordingTitle(item)}</SheetTitle>
+                <SheetTitle className="min-w-0 truncate">{requestTitle(item)}</SheetTitle>
                 {meta && (
                   <Badge tone={meta.tone} dot>
                     {meta.label}
@@ -69,14 +71,15 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
                 )}
               </div>
               <SheetDescription className="mt-1">
-                {[item.batch_name ?? "Batch removed", item.course_title, item.session_starts_at && `Class on ${shortDate(item.session_starts_at)}`].filter(Boolean).join(" · ")}
+                {[item.batch_name ?? "Batch removed", item.course_title, !move && item.session_starts_at && `Class on ${shortDate(item.session_starts_at)}`].filter(Boolean).join(" · ")}
               </SheetDescription>
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col gap-5 px-6 py-5">
               {error && <InlineAlert tone="danger">{error}</InlineAlert>}
               {stale && <InlineAlert tone="warning">The teacher edited this recording after asking. Decline this request; they can submit the new version.</InlineAlert>}
-              {pending && item.replay_enabled === false && (
+              {pending && move && !movable && <InlineAlert tone="warning">This class or the requested time has already passed, or the class was cancelled, so it can't be moved. Decline this request.</InlineAlert>}
+              {pending && !move && item.replay_enabled === false && (
                 <InlineAlert tone="info">Replays are turned off for this batch. Approving publishes the recording, but learners only see it once replays are turned on in the batch settings.</InlineAlert>
               )}
 
@@ -85,7 +88,7 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
                   <Avatar name={teacherName(item)} src={item.requested_by_avatar} size="md" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm text-foreground">
-                      <span className="font-semibold">{teacherName(item)}</span> <span className="text-muted-foreground">asked to publish version {item.target_version}</span>
+                      <span className="font-semibold">{teacherName(item)}</span> <span className="text-muted-foreground">{move ? "asked to move this class" : `asked to publish version ${item.target_version}`}</span>
                     </p>
                     <p className="mt-0.5 text-caption text-muted-foreground">
                       <time dateTime={item.created_at} title={formatDateTime(item.created_at)}>
@@ -114,7 +117,15 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
                 )}
               </div>
 
-              {!detail ? (
+              {move ? (
+                <>
+                  <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Fact icon={Clock3} label={item.state === "Approved" ? "Class time now" : "Current time"} value={classTime(item.session_starts_at, item.session_ends_at, item.session_timezone)} />
+                    <Fact icon={CalendarClock} label="Requested time" value={classTime(item.proposed_starts_at, item.proposed_ends_at, item.session_timezone)} />
+                  </dl>
+                  {pending && <p className="text-caption text-muted-foreground">Approving moves the class and tells its learners. Until then it stays at its current time.</p>}
+                </>
+              ) : !detail ? (
                 !error && (
                   <div className="space-y-3" role="status" aria-label="Loading recording">
                     <Skeleton className="aspect-video w-full" />
@@ -205,7 +216,7 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
                   disabled={busy}
                   leftIcon={<Layers aria-hidden="true" />}
                   rightIcon={<ArrowUpRight aria-hidden="true" />}
-                  onClick={() => navigate(`${base}/batches/${item.batch_id}?tab=recordings`)}
+                  onClick={() => navigate(`${base}/batches/${item.batch_id}?tab=${move ? "sessions" : "recordings"}`)}
                 >
                   Open in batch
                 </Button>
@@ -217,8 +228,8 @@ export default function ApprovalReviewSheet({ item, onOpenChange, onApprove, onD
                   <Button type="button" variant="outline" disabled={busy} leftIcon={<X aria-hidden="true" />} onClick={() => onDecline(item)}>
                     Decline
                   </Button>
-                  <Button type="button" disabled={busy || !ready || stale} loading={busy} leftIcon={<Check aria-hidden="true" />} onClick={() => void onApprove(item)}>
-                    Approve and publish
+                  <Button type="button" disabled={busy || (move ? !movable : !ready || stale)} loading={busy} leftIcon={<Check aria-hidden="true" />} onClick={() => void onApprove(item)}>
+                    {move ? "Approve new time" : "Approve and publish"}
                   </Button>
                 </div>
               )}

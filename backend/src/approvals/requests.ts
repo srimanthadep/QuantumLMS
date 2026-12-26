@@ -1,10 +1,12 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 import type { AuthUser } from "../auth/users.js"
 import type { Tx } from "../db/client.js"
-import { approval_requests, audit_events, cohort_batches, recordings, users } from "../db/schema.js"
+import { approval_requests, audit_events, cohort_batches, live_sessions, recordings, users } from "../db/schema.js"
+import { fmtLocal } from "../lib/time.js"
 import { notify } from "../modules/student/notify.js"
 
 export const RECORDING_PUBLISH = "recording.publish"
+export const SESSION_RESCHEDULE = "session.reschedule"
 export type ApprovalRequest = typeof approval_requests.$inferSelect
 
 const MAX_NOTE = 1000
@@ -13,6 +15,15 @@ const clean = (note: string | undefined) => (note ?? "").trim().slice(0, MAX_NOT
 /** The open request for a target, locked. Callers already hold the target's lock, so this never races a second insert. */
 async function openFor(tx: Tx, kind: string, targetId: string) {
   return tx.select().from(approval_requests).where(and(eq(approval_requests.kind, kind), eq(approval_requests.target_id, targetId), eq(approval_requests.state, "Pending"))).for("update")
+}
+
+/** Saves the request, records it and tells every active administrator. */
+async function createRequest(tx: Tx, actor: AuthUser, values: Omit<typeof approval_requests.$inferInsert, "requested_by">, text: { outcome: string; title: string; message: string }) {
+  const [created] = await tx.insert(approval_requests).values({ ...values, requested_by: actor.id }).returning()
+  await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: "approval.requested", target: created.id, outcome: text.outcome })
+  const admins = await tx.select({ id: users.id }).from(users).where(and(inArray(users.role, ["Admin", "Super Admin"]), isNull(users.disabled_at)))
+  for (const admin of admins) await notify(tx, admin.id, "system", text.title, text.message, "approvals", undefined, { key: `approval:${created.id}` })
+  return created
 }
 
 /**
@@ -26,13 +37,39 @@ export async function openRecordingRequest(tx: Tx, actor: AuthUser, r: typeof re
   for (const old of open) {
     await tx.update(approval_requests).set({ state: "Superseded", decided_by: actor.id, decided_at: new Date(), decision_note: "A newer version was submitted.", updated_at: new Date() }).where(eq(approval_requests.id, old.id))
   }
-  const [created] = await tx.insert(approval_requests).values({ kind: RECORDING_PUBLISH, target_id: r.id, target_version: r.version, batch_id: batch.id, requested_by: actor.id, note: clean(note) }).returning()
-  await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: "approval.requested", target: created.id, outcome: `recording ${r.id} v${r.version}` })
-  const admins = await tx.select({ id: users.id }).from(users).where(and(inArray(users.role, ["Admin", "Super Admin"]), isNull(users.disabled_at)))
-  for (const admin of admins) {
-    await notify(tx, admin.id, "system", "Recording waiting for approval", `${actor.full_name || "A teacher"} asked to publish "${r.title}" in ${batch.name}.`, "approvals", undefined, { key: `approval:${created.id}` })
+  return createRequest(tx, actor, { kind: RECORDING_PUBLISH, target_id: r.id, target_version: r.version, batch_id: batch.id, note: clean(note) }, {
+    outcome: `recording ${r.id} v${r.version}`,
+    title: "Recording waiting for approval",
+    message: `${actor.full_name || "A teacher"} asked to publish "${r.title}" in ${batch.name}.`,
+  })
+}
+
+type Session = typeof live_sessions.$inferSelect
+
+/** A teacher asks to move a class. Asking again for the same time returns the open request; another time replaces it. */
+export async function openRescheduleRequest(tx: Tx, actor: AuthUser, session: Session, batch: typeof cohort_batches.$inferSelect, starts: Date, ends: Date, note: string): Promise<ApprovalRequest> {
+  const [open] = await openFor(tx, SESSION_RESCHEDULE, session.id)
+  if (open && open.proposed_starts_at?.getTime() === starts.getTime() && open.proposed_ends_at?.getTime() === ends.getTime()) return open
+  await closeRescheduleRequests(tx, actor, session, "A different time was requested.")
+  return createRequest(tx, actor, { kind: SESSION_RESCHEDULE, target_id: session.id, target_version: 1, batch_id: batch.id, note: clean(note), proposed_starts_at: starts, proposed_ends_at: ends }, {
+    outcome: `session ${session.id} to ${starts.toISOString()}`,
+    title: "Class reschedule waiting for approval",
+    message: `${actor.full_name || "A teacher"} asked to move "${session.title}" in ${batch.name} from ${fmtLocal(session.starts_at, session.timezone)} to ${fmtLocal(starts, session.timezone)}.`,
+  })
+}
+
+/** Closes the open request once the class changes: "Approved" when it moved to exactly the requested time, otherwise superseded. */
+export async function closeRescheduleRequests(tx: Tx, actor: AuthUser, session: Session, note: string, moved?: { starts: Date; ends: Date }) {
+  for (const req of await openFor(tx, SESSION_RESCHEDULE, session.id)) {
+    const approved = moved?.starts.getTime() === req.proposed_starts_at?.getTime() && moved?.ends.getTime() === req.proposed_ends_at?.getTime()
+    await tx.update(approval_requests).set({ state: approved ? "Approved" : "Superseded", decided_by: actor.id, decided_at: new Date(), decision_note: clean(note), updated_at: new Date() }).where(eq(approval_requests.id, req.id))
+    await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: approved ? "approval.approved" : "approval.superseded", target: req.id, outcome: clean(note) || `session ${session.id}` })
+    if (!req.requested_by || req.requested_by === actor.id) continue
+    const [title, message] = approved
+      ? ["Reschedule approved", `"${session.title}" now starts ${fmtLocal(moved!.starts, session.timezone)}.${clean(note) ? ` Note: ${clean(note)}` : ""}`]
+      : ["Reschedule request closed", `Your request to move "${session.title}" was closed because the class changed.`]
+    await notify(tx, req.requested_by, "system", title, message, "live-class", undefined, { key: `approval-decision:${req.id}` })
   }
-  return created
 }
 
 /**

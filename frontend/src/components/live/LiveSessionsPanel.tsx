@@ -1,4 +1,5 @@
 import RecordingLibrary from "./RecordingLibrary"
+import RescheduleStatus from "./RescheduleStatus"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { CalendarDays, ExternalLink, RefreshCw, Video } from "lucide-react"
@@ -12,6 +13,8 @@ export interface DatedSession {
   id: string; batch_id: string; batch_name: string; course_id: string; course_title: string; teacher_name: string; title: string
   starts_at: string; ends_at: string; timezone: string; status: "Scheduled" | "Live" | "Ended" | "Cancelled"; provider: string
   actual_start: string | null; actual_end: string | null; join_before_minutes: number; join_after_minutes: number; joined_at: string | null; join_clicks: number | null
+  /** The latest reschedule request; sent to teachers and administrators only. */
+  reschedule_id?: string | null; reschedule_state?: string | null; reschedule_note?: string | null; proposed_starts_at?: string | null; proposed_ends_at?: string | null
 }
 export default function LiveSessionsPanel({ role, batchId, sessionId, attendanceOnly = false }: { role: "Student" | "Teacher" | "Admin"; batchId?: string; sessionId?: string; attendanceOnly?: boolean }) {
   const author = role !== "Student"
@@ -65,6 +68,7 @@ export default function LiveSessionsPanel({ role, batchId, sessionId, attendance
       const eligible = ["Scheduled", "Live"].includes(s.status), joinOpen = eligible && clock >= open && clock <= close
       const remaining = Math.max(0, Math.ceil((open - clock) / 60000))
       return <article key={s.id} className="rounded-2xl border border-border bg-surface p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.status === "Live" ? "bg-success-soft text-success" : s.status === "Cancelled" ? "bg-danger-soft text-danger" : "bg-surface-2 text-muted-foreground"}`}>{s.status}</span><span className="text-xs text-muted-foreground">{PROVIDER_LABEL[s.provider] ?? "Provider unavailable"}</span></div><h3 className="font-semibold">{s.title}</h3><p className="mt-1 text-sm text-muted-foreground">{s.batch_name} · {s.teacher_name ?? "Teacher pending"}</p><p className="mt-3 text-sm">{formatDate(s.starts_at, s.timezone)}, {formatTimeRange(s.starts_at, s.ends_at, s.timezone)}</p>
+        {role !== "Student" && <RescheduleStatus session={s} role={role} busy={Boolean(busy)} onWithdraw={id => void run(s.id, async () => { await api.post(`/approvals/${id}/withdraw`, {}); setMessage("Request withdrawn. The class keeps its current time.") })} />}
         {!author && !attendanceOnly && <p className="mt-3 text-xs text-muted-foreground">{!eligible ? "This class has ended or was cancelled." : clock > close ? "The join window has closed." : clock < open ? `Joining opens in ${remaining >= 1440 ? `${Math.floor(remaining / 1440)} days` : remaining >= 60 ? `${Math.floor(remaining / 60)}h ${remaining % 60}m` : `${remaining} minutes`}.` : `Joining is open until ${formatDateTime(new Date(close).toISOString(), s.timezone)}.`}</p>}
         {s.joined_at && <p className="mt-2 text-xs text-muted-foreground">First join click: {formatDateTime(s.joined_at, s.timezone)} · {s.join_clicks} click(s)</p>}
       </div><div className="flex max-w-md flex-wrap justify-end gap-2">
@@ -84,15 +88,16 @@ export default function LiveSessionsPanel({ role, batchId, sessionId, attendance
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {operation === "attendance" ? <div className="space-y-3"><p className="text-sm text-muted-foreground">These records count link clicks, not verified presence in the external meeting.</p>{records.length ? records.map(r => <div key={r.student_id} className="border-b border-border py-2 text-sm"><p className="font-medium">{r.name}</p><p className="text-muted-foreground">{formatDateTime(r.joined_at, selected?.timezone)} · {r.join_clicks} click(s)</p></div>) : <p className="text-sm">No join clicks recorded.</p>}</div> : <div className="space-y-4">
         {operation === "settings" ? <><ProviderFields value={links} onChange={setLinks} /><Button type="button" variant="outline" disabled={Boolean(busy)} onClick={() => void run(selected!.id, async () => { await api.post("/live/validate-link", links); setMessage("Link format is valid.") })}>Test link format</Button>{message && <p role="status" className="text-sm">{message}</p>}</> : <>
-          {operation === "reschedule" && <><p className="text-xs text-muted-foreground">Times are in {zoneLabel(selected?.timezone)}. The batch dates still apply.</p><ScheduleField label="New start"><DateTimePicker value={newStart} onChange={setNewStart} placeholder="Select new start" /></ScheduleField><ScheduleField label="New end"><DateTimePicker value={newEnd} min={newStart || undefined} onChange={setNewEnd} placeholder="Select new end" /></ScheduleField></>}
+          {operation === "reschedule" && <><p className="text-xs text-muted-foreground">Times are in {zoneLabel(selected?.timezone)}. The batch dates still apply.{role === "Teacher" && ` ${"An administrator approves the new time first. Until then the class keeps its current time."}`}</p><ScheduleField label="New start"><DateTimePicker value={newStart} onChange={setNewStart} placeholder="Select new start" /></ScheduleField><ScheduleField label="New end"><DateTimePicker value={newEnd} min={newStart || undefined} onChange={setNewEnd} placeholder="Select new end" /></ScheduleField></>}
           {operation === "override" && <ScheduleField label="Status"><CustomSelect value={override} onChange={setOverride} options={["Scheduled", "Live", "Ended", "Cancelled"]} /></ScheduleField>}
           <ScheduleField label="Reason"><Input value={reason} onChange={e => setReason(e.target.value)} /></ScheduleField>
         </>}
         <Button type="button" disabled={Boolean(busy) || (operation !== "settings" && !reason.trim())} onClick={() => void run(selected!.id, async () => {
+          let sent = false
           if (operation === "settings") await api.patch(`/sessions/${selected!.id}/settings`, links)
-          else await api.post(`/sessions/${selected!.id}/action`, { action: operation, reason, status: override, ...(operation === "reschedule" ? { starts_at: fromZoneInput(newStart, selected!.timezone), ends_at: fromZoneInput(newEnd, selected!.timezone) } : {}) })
-          setSelected(null); setMessage("Class updated.")
-        })}>{busy ? "Saving…" : "Save change"}</Button>
+          else sent = Boolean((await api.post<{ approval: unknown }>(`/sessions/${selected!.id}/action`, { action: operation, reason, status: override, ...(operation === "reschedule" ? { starts_at: fromZoneInput(newStart, selected!.timezone), ends_at: fromZoneInput(newEnd, selected!.timezone) } : {}) })).approval)
+          setSelected(null); setMessage(sent ? "Sent for approval. The class keeps its current time until an administrator approves the new one." : "Class updated.")
+        })}>{busy ? "Saving…" : operation === "reschedule" && role === "Teacher" ? "Send for approval" : "Save change"}</Button>
       </div>}
     </DialogContent></Dialog>
   </section>

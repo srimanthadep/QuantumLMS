@@ -1,16 +1,18 @@
 import type { BadgeTone } from "@/components/ui/badge"
-import { formatDate } from "@/lib/utils"
+import { formatDate, formatTimeRange } from "@/lib/utils"
 
 export type ApprovalState = "Pending" | "Approved" | "Rejected" | "Withdrawn" | "Superseded"
 
-/** One row of GET /admin/approvals: the request plus the recording, class, batch and teacher it is about. */
+/** One row of GET /admin/approvals: the request plus the recording or class, batch and teacher it is about. */
 export interface ApprovalItem {
   id: string
-  kind: string
+  kind: "recording.publish" | "session.reschedule"
   state: ApprovalState
   note: string
   decision_note: string
-  recording_id: string
+  recording_id: string | null
+  proposed_starts_at: string | null
+  proposed_ends_at: string | null
   target_version: number
   created_at: string
   decided_at: string | null
@@ -28,6 +30,8 @@ export interface ApprovalItem {
   session_id: string | null
   session_title: string | null
   session_starts_at: string | null
+  session_ends_at: string | null
+  session_status: string | null
   session_timezone: string | null
   batch_id: string | null
   batch_name: string | null
@@ -53,7 +57,10 @@ export const STATE_META: Record<ApprovalState, { label: string; tone: BadgeTone 
 }
 
 export const teacherName = (a: ApprovalItem) => a.requested_by_name || a.requested_by_email || "A teacher"
-export const recordingTitle = (a: ApprovalItem) => a.recording_title || "Removed recording"
+export const isReschedule = (a: ApprovalItem) => a.kind === "session.reschedule"
+export const requestTitle = (a: ApprovalItem) => (isReschedule(a) ? a.session_title || "Removed class" : a.recording_title || "Removed recording")
+/** "Thu, 26 Nov, 3:00 PM – 4:30 PM IST" in the class's own time zone. */
+export const classTime = (from: string | null, to: string | null, tz: string | null) => (from && to ? `${formatDate(from, tz, { weekday: "short", day: "numeric", month: "short" })}, ${formatTimeRange(from, to, tz)}` : "—")
 
 export function minutes(seconds: number | null | undefined) {
   if (!seconds) return null

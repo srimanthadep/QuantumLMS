@@ -81,6 +81,10 @@ function useTeacherNotifications(): NotificationSource {
     const out: (ShellNotification & { to: string })[] = []
     const live = sessions.find((s) => s.status === "Live Now")
     if (live) out.push({ id: `live-${live.id}`, title: "Your class is live", message: live.title, timestamp: "Now", read: false, kind: "class", to: `/teacher/live-class/studio/${live.id}` })
+    for (const s of sessions) {
+      if (s.status !== "Scheduled" || Date.parse(s.endsAt ?? "") < Date.now() || !s.reschedule || !["Approved", "Rejected"].includes(s.reschedule.state)) continue
+      out.push({ id: `move-${s.reschedule.id}`, title: s.reschedule.state === "Approved" ? "New class time approved" : "New class time declined", message: [s.title, s.reschedule.note].filter(Boolean).join(": "), timestamp: "", read: false, kind: "class", to: "/teacher/live-class" })
+    }
     for (const d of doubts.filter((x) => x.status === "Pending" && x.priority === "High")) {
       out.push({ id: `doubt-${d.id}`, title: `${d.studentName} needs help`, message: d.questionTitle, timestamp: d.submittedAt, read: false, kind: "doubt", to: `/teacher/doubts?doubt=${d.id}` })
     }

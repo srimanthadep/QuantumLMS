@@ -3,11 +3,11 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import Field from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
-import { type ApprovalItem, recordingTitle, teacherName } from "./approvalTypes"
+import { type ApprovalItem, isReschedule, requestTitle, teacherName } from "./approvalTypes"
 
 const MAX = 1000
 
-/** Decline a publish request with an optional note that is sent to the teacher. */
+/** Decline a request with an optional note that is sent to the teacher. */
 export default function DeclineDialog({ item, onClose, onConfirm }: { item: ApprovalItem | null; onClose: () => void; onConfirm: (item: ApprovalItem, note: string) => Promise<boolean> }) {
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
@@ -34,7 +34,7 @@ export default function DeclineDialog({ item, onClose, onConfirm }: { item: Appr
             <DialogHeader>
               <DialogTitle>Decline this request?</DialogTitle>
               <DialogDescription>
-                “{recordingTitle(item)}” stays a draft. {teacherName(item)} is notified and can edit it and ask again.
+                “{requestTitle(item)}” {isReschedule(item) ? "keeps its current time" : "stays a draft"}. {teacherName(item)} is notified and can {isReschedule(item) ? "ask for another time" : "edit it and ask again"}.
               </DialogDescription>
             </DialogHeader>
             <Field label="Note for the teacher" aside={<span className="text-[11px] text-subtle-foreground">Optional</span>} className="mt-2">
@@ -44,7 +44,7 @@ export default function DeclineDialog({ item, onClose, onConfirm }: { item: Appr
                 maxLength={MAX}
                 value={note}
                 disabled={busy}
-                placeholder="For example: chapter 3 cuts off mid-sentence, please fix the end time."
+                placeholder={isReschedule(item) ? "For example: the batch has an exam that evening, please pick another day." : "For example: chapter 3 cuts off mid-sentence, please fix the end time."}
                 onChange={(e) => setNote(e.target.value)}
               />
             </Field>

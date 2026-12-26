@@ -30,10 +30,11 @@ import { CustomSelect } from "@/components/ui/select"
 import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
+import RescheduleStatus from "@/components/live/RescheduleStatus"
 import { PROVIDER_LABEL, type Links } from "@/components/live/SessionScheduleForm"
 import { useNavigate } from "react-router-dom"
 import { api } from "@/lib/api"
-import { cn, dayInZone as dayKey, formatDate, formatDateTime, formatTime, toZoneInput, zoneLabel } from "@/lib/utils"
+import { cn, dayInZone as dayKey, formatDate, formatDateTime, formatTime, fromZoneInput, toZoneInput, zoneLabel } from "@/lib/utils"
 import { EmptyBlock, InlineAlert, MiniStat, TabHeader } from "../parts"
 import MeetingLinkFields from "./MeetingLinkFields"
 import ScheduleSheet from "./ScheduleSheet"
@@ -234,16 +235,19 @@ export default function BatchSessionsPanel({
     run(
       selected.id,
       async () => {
+        let sent = false
         if (operation === "settings") await api.patch(`/sessions/${selected.id}/settings`, links)
-        else
-          await api.post(`/sessions/${selected.id}/action`, {
+        else {
+          const r = await api.post<{ approval: unknown }>(`/sessions/${selected.id}/action`, {
             action: operation,
             reason,
             status: override,
-            ...(operation === "reschedule" ? { starts_at: new Date(newStart).toISOString(), ends_at: new Date(newEnd).toISOString() } : {}),
+            ...(operation === "reschedule" ? { starts_at: fromZoneInput(newStart, selected.timezone), ends_at: fromZoneInput(newEnd, selected.timezone) } : {}),
           })
+          sent = Boolean(r.approval)
+        }
         setSelected(null)
-        setMessage("Class updated.")
+        setMessage(sent ? "Sent for approval. The class keeps its current time until an administrator approves the new one." : "Class updated.")
       },
       true,
     )
@@ -413,6 +417,12 @@ export default function BatchSessionsPanel({
                                 </>
                               )}
                             </p>
+                            <RescheduleStatus
+                              session={s}
+                              role={role}
+                              busy={Boolean(busy)}
+                              onWithdraw={(id) => void run(s.id, async () => { await api.post(`/approvals/${id}/withdraw`, {}); setMessage("Request withdrawn. The class keeps its current time.") })}
+                            />
                           </div>
                           <Badge tone={STATUS_TONE[s.status]} dot className="shrink-0">
                             {s.status}
@@ -563,7 +573,7 @@ export default function BatchSessionsPanel({
               )}
               {operation === "reschedule" && (
                 <>
-                  <p className="text-caption text-muted-foreground">Times are in {zoneLabel(selected?.timezone)}. The batch dates still apply.</p>
+                  <p className="text-caption text-muted-foreground">Times are in {zoneLabel(selected?.timezone)}. The batch dates still apply.{role === "Teacher" && ` ${"An administrator approves the new time first. Until then the class keeps its current time."}`}</p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="New start">
                       <DateTimePicker value={newStart} onChange={setNewStart} placeholder="Select start date & time" />
@@ -598,7 +608,7 @@ export default function BatchSessionsPanel({
                 disabled={operation !== "settings" && !reason.trim()}
                 onClick={() => void submitDialog()}
               >
-                {operation === "cancel" ? "Cancel class" : operation === "reschedule" ? "Reschedule" : "Save change"}
+                {operation === "cancel" ? "Cancel class" : operation !== "reschedule" ? "Save change" : role === "Teacher" ? "Send for approval" : "Reschedule"}
               </Button>
             )}
           </DialogFooter>

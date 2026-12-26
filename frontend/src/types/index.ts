@@ -325,6 +325,8 @@ export interface LiveSessionItem {
   timezone?: string
   /** The end as an instant, to tell a class still ahead from one that was never closed. */
   endsAt?: string
+  /** The latest request to move this class, with the administrator's note once decided. */
+  reschedule?: { id: string; state: string; note: string }
   durationMinutes: number
   status: "Live Now" | "Upcoming" | "Completed" | "Cancelled" | "Scheduled"
   platform: "Zoom" | "Google Meet" | "QuantumLive"

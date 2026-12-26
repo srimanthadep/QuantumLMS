@@ -96,7 +96,7 @@ export const NAV: Record<UserRole, ShellNavItem[]> = {
   ],
   Admin: [
     item("overview", "Overview", LayoutDashboard),
-    item("approvals", "Approvals", ClipboardCheck, "main", ["teacher approvals", "requests", "recordings", "publish", "review"]),
+    item("approvals", "Approvals", ClipboardCheck, "main", ["teacher approvals", "requests", "recordings", "publish", "reschedule", "review"]),
     item("courses", "Courses", BookOpen),
     item("batches", "Batches", Layers, "main", ["cohorts", "schedules"]),
     item("teachers", "Teachers", GraduationCap, "main", ["instructors", "faculty"]),
@@ -108,7 +108,7 @@ export const NAV: Record<UserRole, ShellNavItem[]> = {
   ],
   "Super Admin": [
     item("overview", "Overview", LayoutDashboard),
-    item("approvals", "Approvals", ClipboardCheck, "main", ["teacher approvals", "requests", "recordings", "publish", "review"]),
+    item("approvals", "Approvals", ClipboardCheck, "main", ["teacher approvals", "requests", "recordings", "publish", "reschedule", "review"]),
     item("courses", "Courses", BookOpen),
     item("batches", "Batches", Layers, "main", ["cohorts", "schedules"]),
     item("teachers", "Teachers", GraduationCap, "main", ["instructors", "faculty"]),

@@ -56,6 +56,8 @@ export interface Rows {
     batch_id: string | null
     requested_by: string | null
     note: string
+    proposed_starts_at: string | null
+    proposed_ends_at: string | null
     state: string
     decided_by: string | null
     decision_note: string

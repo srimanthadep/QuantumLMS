@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { after, before, test } from "node:test"
 import { and, eq } from "drizzle-orm"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
-import { approval_requests, batch_teachers, cohort_batches, courses, live_sessions, media_assets, notification_outbox, processing_jobs, recordings, recording_chapters, recording_revisions } from "../src/db/schema.js"
+import { approval_requests, batch_registrations, batch_teachers, cohort_batches, courses, live_sessions, media_assets, notification_outbox, processing_jobs, recordings, recording_chapters, recording_revisions, schedule_exceptions } from "../src/db/schema.js"
 import { claimJob, finishJob } from "../src/media/jobs.js"
 
 let h: TestHarness, admin: TestUser, teacher: TestUser, otherTeacher: TestUser, student: TestUser, teacherId: string, adminId: string
@@ -21,7 +21,7 @@ before(async () => {
 after(async () => {
   try {
     await h.ctx.db.delete(approval_requests); await h.ctx.db.delete(recording_chapters); await h.ctx.db.delete(recording_revisions); await h.ctx.db.delete(recordings)
-    await h.ctx.db.delete(processing_jobs); await h.ctx.db.delete(media_assets); await h.ctx.db.delete(live_sessions).where(eq(live_sessions.batch_id, batch))
+    await h.ctx.db.delete(processing_jobs); await h.ctx.db.delete(media_assets); await h.ctx.db.delete(schedule_exceptions); await h.ctx.db.delete(live_sessions).where(eq(live_sessions.batch_id, batch))
   } finally { await h.close() }
 })
 
@@ -155,4 +155,56 @@ test("requests are checked like a publish: unprocessed or wrong-version recordin
   assert.equal((await teacher.call("POST", `/api/recordings/${attached.body.recording.id}/publish`, { expected_version: 9, publish: true })).status, 409)
   assert.equal((await h.ctx.db.select().from(approval_requests).where(eq(approval_requests.target_id, attached.body.recording.id))).length, 0)
   assert.equal((await otherTeacher.call("POST", `/api/recordings/${attached.body.recording.id}/publish`, { expected_version: 1, publish: true })).status, 403)
+})
+
+test("a teacher's reschedule waits for an administrator; learners keep the current time until it is approved", async () => {
+  const id = randomUUID(), hour = 3600000, at = (h: number) => new Date(Date.now() + h * hour).toISOString()
+  const original = { starts_at: at(2), ends_at: at(3) }, moved = { starts_at: at(5), ends_at: at(6) }, later = { starts_at: at(8), ends_at: at(9) }
+  await h.ctx.db.insert(live_sessions).values({ id, batch_id: batch, teacher_id: teacherId, occurrence_key: `approval:${id}`, title: "Movable class", starts_at: new Date(original.starts_at), ends_at: new Date(original.ends_at) })
+  const ask = (user: TestUser, times: object) => user.call("POST", `/api/sessions/${id}/action`, { action: "reschedule", reason: "Doctor's visit", ...times })
+  const decide = (request: string, decision: string, body = {}) => admin.call("POST", `/api/admin/approvals/${request}/${decision}`, body)
+  const startsAt = async () => (await h.ctx.db.select().from(live_sessions).where(eq(live_sessions.id, id)))[0].starts_at.toISOString()
+  const stateOf = async (request: string) => (await h.ctx.db.select().from(approval_requests).where(eq(approval_requests.id, request)))[0].state
+  const studentId = (await student.call("GET", "/api/me")).body.id
+  await h.ctx.db.insert(batch_registrations).values({ id: randomUUID(), batch_id: batch, student_id: studentId, state: "confirmed" })
+
+  assert.equal((await ask(otherTeacher, moved)).status, 403)
+  assert.equal((await ask(teacher, original)).status, 400)
+  assert.equal((await ask(teacher, { starts_at: at(100), ends_at: at(101) })).status, 400, "outside the batch dates")
+  const first = await ask(teacher, moved)
+  assert.equal(first.status, 200, JSON.stringify(first.body)); assert.equal(first.body.approval.state, "Pending"); assert.equal(first.body.starts_at, original.starts_at)
+  assert.equal(await startsAt(), original.starts_at)
+  assert.equal((await ask(teacher, moved)).body.approval.id, first.body.approval.id, "asking twice for the same time reuses the request")
+  assert.ok((await outboxFor(adminId)).some((n) => n.title === "Class reschedule waiting for approval" && n.link === "approvals"))
+  assert.equal((await admin.call("GET", "/api/admin/approvals/count")).body.pending, 1)
+  const row = (await admin.call("GET", "/api/admin/approvals")).body.approvals.find((a: { id: string }) => a.id === first.body.approval.id)
+  assert.equal(row.session_title, "Movable class"); assert.equal(row.batch_name, "Approval batch"); assert.equal(row.recording_id, null)
+  assert.equal(new Date(row.proposed_starts_at).toISOString(), moved.starts_at)
+  assert.equal((await teacher.call("GET", `/api/sessions?id=${id}`)).body.sessions[0].reschedule_state, "Pending")
+  const learner = (await student.call("GET", `/api/sessions?id=${id}`)).body.sessions[0]
+  assert.equal(new Date(learner.starts_at).toISOString(), original.starts_at); assert.ok(!("proposed_starts_at" in learner))
+
+  // Declining leaves the class alone and gives the teacher the reason.
+  assert.equal((await decide(first.body.approval.id, "reject", { note: "Exam that day" })).status, 200)
+  assert.equal(await startsAt(), original.starts_at)
+  assert.ok((await outboxFor(teacherId)).some((n) => n.title === "Reschedule declined" && n.message.includes("Exam that day")))
+  assert.equal((await teacher.call("GET", `/api/sessions?id=${id}`)).body.sessions[0].reschedule_note, "Exam that day")
+
+  // A new time replaces the open request; approving the newest moves the class once.
+  const second = await ask(teacher, moved), third = await ask(teacher, later)
+  assert.equal(await stateOf(second.body.approval.id), "Superseded")
+  assert.equal((await decide(second.body.approval.id, "approve")).status, 409)
+  const approved = await decide(third.body.approval.id, "approve", { note: "Fine" })
+  assert.equal(approved.status, 200, JSON.stringify(approved.body)); assert.equal(approved.body.approval.state, "Approved"); assert.equal(approved.body.approval.decision_note, "Fine")
+  assert.equal(await startsAt(), later.starts_at)
+  assert.ok((await outboxFor(teacherId)).some((n) => n.title === "Reschedule approved" && n.message.includes("Fine")))
+  assert.equal((await decide(third.body.approval.id, "approve")).status, 409)
+
+  // An administrator moves it at once, which closes the teacher's open request; so does cancelling.
+  const fourth = await ask(teacher, original)
+  assert.equal((await ask(admin, moved)).body.approval, null)
+  assert.equal(await startsAt(), moved.starts_at); assert.equal(await stateOf(fourth.body.approval.id), "Superseded")
+  const fifth = await ask(teacher, later)
+  assert.equal((await teacher.call("POST", `/api/sessions/${id}/action`, { action: "cancel", reason: "Ill" })).status, 200)
+  assert.equal(await stateOf(fifth.body.approval.id), "Superseded")
 })

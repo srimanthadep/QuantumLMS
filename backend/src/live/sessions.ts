@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { eq, sql } from "drizzle-orm"
 import type { AppContext } from "../context.js"
 import type { AuthUser } from "../auth/users.js"
+import { closeRescheduleRequests, openRescheduleRequest } from "../approvals/requests.js"
 import { isAdmin } from "../auth/access.js"
 import type { Tx } from "../db/client.js"
 import { audit_events, cohort_batches, live_sessions, schedule_exceptions, session_attendance } from "../db/schema.js"
@@ -37,7 +38,7 @@ export async function createSession(ctx: AppContext, actor: AuthUser, input: Ses
   })
 }
 
-async function lockedSession(tx: Tx, actor: AuthUser, id: string) {
+export async function lockedSession(tx: Tx, actor: AuthUser, id: string) {
   const [hint] = await tx.select().from(live_sessions).where(eq(live_sessions.id, id))
   if (!hint) throw notFound("Session not found")
   await lockBatch(tx, hint.batch_id)
@@ -45,59 +46,82 @@ async function lockedSession(tx: Tx, actor: AuthUser, id: string) {
   const [session] = await tx.select().from(live_sessions).where(eq(live_sessions.id, id)).for("update")
   return { session, batch: authorized.batch }
 }
-export async function changeSession(ctx: AppContext, actor: AuthUser, id: string, input: { action: "start" | "end" | "cancel" | "reschedule" | "override"; status?: string; reason?: string; starts_at?: string; ends_at?: string }) {
+export interface SessionChange { action: "start" | "end" | "cancel" | "reschedule" | "override"; status?: string; reason?: string; starts_at?: string; ends_at?: string }
+
+/** The new class time, checked: in the future, inside the batch dates and at most twelve hours long. */
+function newTimes(batch: typeof cohort_batches.$inferSelect, input: SessionChange, now: Date) {
+  const start = new Date(input.starts_at ?? ""), end = new Date(input.ends_at ?? "")
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start<=now || end<=start || end.getTime()-start.getTime()>720*60000 || !batch.starts_at || !batch.ends_at || start<batch.starts_at || end>batch.ends_at) throw badRequest("Choose a future session within the batch bounds, lasting no more than twelve hours")
+  return { start, end }
+}
+function assertMovable(session: typeof live_sessions.$inferSelect, input: SessionChange, now: Date) {
+  if (!input.reason?.trim()) throw badRequest("Explain the schedule change")
+  if (session.status !== "Scheduled" || session.starts_at <= now) throw conflict("Only future scheduled sessions can be cancelled or rescheduled")
+}
+
+/** A teacher's reschedule waits for an administrator and leaves the class as it is; every other change applies at once. */
+export async function changeSession(ctx: AppContext, actor: AuthUser, id: string, input: SessionChange) {
   return ctx.db.transaction(async tx => {
+    if (input.action !== "reschedule" || isAdmin(actor)) return { session: await applySessionChange(tx, actor, id, input), approval: null }
     const { session, batch } = await lockedSession(tx, actor, id)
     const now = new Date()
-    let patch: Partial<typeof live_sessions.$inferInsert> = { updated_at: now }
-    if (input.action === "start") {
-      if (session.status === "Live") return session
-      if (session.status !== "Scheduled") throw conflict("Only a scheduled session can start")
-      if (now.getTime() < session.starts_at.getTime()-batch.join_before_minutes*60000 || now > session.ends_at) throw conflict("This session is outside its start window")
+    assertMovable(session, input, now)
+    const { start, end } = newTimes(batch, input, now)
+    if (start.getTime() === session.starts_at.getTime() && end.getTime() === session.ends_at.getTime()) throw badRequest("Choose a different time from the current one")
+    return { session, approval: await openRescheduleRequest(tx, actor, session, batch, start, end, input.reason!) }
+  })
+}
+
+export async function applySessionChange(tx: Tx, actor: AuthUser, id: string, input: SessionChange, decisionNote = "") {
+  const { session, batch } = await lockedSession(tx, actor, id)
+  const now = new Date()
+  let patch: Partial<typeof live_sessions.$inferInsert> = { updated_at: now }
+  if (input.action === "start") {
+    if (session.status === "Live") return session
+    if (session.status !== "Scheduled") throw conflict("Only a scheduled session can start")
+    if (now.getTime() < session.starts_at.getTime()-batch.join_before_minutes*60000 || now > session.ends_at) throw conflict("This session is outside its start window")
+    liveProvider(session.provider).join(session)
+    liveProvider(session.provider).host(session)
+    if (batch.lifecycle !== "Running") {
+      if (batch.lifecycle !== "Scheduled") throw conflict("Prepare and schedule the batch before starting its first class")
+      await transitionBatch(tx, actor, batch.id, "Running")
+    }
+    patch = { ...patch, status: "Live", actual_start: now }
+  } else if (input.action === "end") {
+    if (session.status === "Ended") return session
+    if (session.status !== "Live") throw conflict("Only a live session can end")
+    patch = { ...patch, status: "Ended", actual_end: now }
+  } else if (input.action === "override") {
+    if (!isAdmin(actor)) throw forbidden("Only an administrator can override session status")
+    if (!input.reason?.trim() || !["Scheduled","Live","Ended","Cancelled"].includes(input.status ?? "")) throw badRequest("Provide the new status and an explanation")
+    patch.status = input.status
+    if (input.status === "Live") {
       liveProvider(session.provider).join(session)
       liveProvider(session.provider).host(session)
       if (batch.lifecycle !== "Running") {
         if (batch.lifecycle !== "Scheduled") throw conflict("Prepare and schedule the batch before starting its first class")
         await transitionBatch(tx, actor, batch.id, "Running")
       }
-      patch = { ...patch, status: "Live", actual_start: now }
-    } else if (input.action === "end") {
-      if (session.status === "Ended") return session
-      if (session.status !== "Live") throw conflict("Only a live session can end")
-      patch = { ...patch, status: "Ended", actual_end: now }
-    } else if (input.action === "override") {
-      if (!isAdmin(actor)) throw forbidden("Only an administrator can override session status")
-      if (!input.reason?.trim() || !["Scheduled","Live","Ended","Cancelled"].includes(input.status ?? "")) throw badRequest("Provide the new status and an explanation")
-      patch.status = input.status
-      if (input.status === "Live") {
-        liveProvider(session.provider).join(session)
-        liveProvider(session.provider).host(session)
-        if (batch.lifecycle !== "Running") {
-          if (batch.lifecycle !== "Scheduled") throw conflict("Prepare and schedule the batch before starting its first class")
-          await transitionBatch(tx, actor, batch.id, "Running")
-        }
-        patch.actual_start = session.actual_start ?? now
-      }
-      if (input.status === "Ended") patch.actual_end = session.actual_end ?? now
-      const exception = { rule_id: session.schedule_rule_id, session_id: session.id, action: "override", reason: input.reason, actor_id: actor.id }
-      await tx.insert(schedule_exceptions).values({ occurrence_key: session.occurrence_key, ...exception }).onConflictDoUpdate({ target: schedule_exceptions.occurrence_key, set: exception })
-    } else {
-      if (!input.reason?.trim()) throw badRequest("Explain the schedule change")
-      if (session.status !== "Scheduled" || session.starts_at <= now) throw conflict("Only future scheduled sessions can be cancelled or rescheduled")
-      if (input.action === "reschedule") {
-        const start = new Date(input.starts_at ?? ""), end = new Date(input.ends_at ?? "")
-        if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start<=now || end<=start || end.getTime()-start.getTime()>720*60000 || !batch.starts_at || !batch.ends_at || start<batch.starts_at || end>batch.ends_at) throw badRequest("Choose a future session within the batch bounds, lasting no more than twelve hours")
-        patch = { ...patch, starts_at: start, ends_at: end }
-      } else patch.status = "Cancelled"
-      const exception = { rule_id: session.schedule_rule_id, session_id: session.id, action: input.action, reason: input.reason, actor_id: actor.id,
-        starts_at: patch.starts_at as Date | undefined, ends_at: patch.ends_at as Date | undefined }
-      await tx.insert(schedule_exceptions).values({ occurrence_key: session.occurrence_key, ...exception }).onConflictDoUpdate({ target: schedule_exceptions.occurrence_key, set: exception })
+      patch.actual_start = session.actual_start ?? now
     }
-    const [updated] = await tx.update(live_sessions).set(patch).where(eq(live_sessions.id, id)).returning()
-    await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: `session.${input.action}`, target: id, outcome: input.reason ? input.reason.slice(0,1000) : "success" })
-    await notifyBatch(tx, batch.id, `Class ${input.action === "start" ? "started" : input.action === "end" ? "ended" : "updated"}`, `${session.title}: ${input.reason ?? updated.status}.`)
-    return updated
-  })
+    if (input.status === "Ended") patch.actual_end = session.actual_end ?? now
+    const exception = { rule_id: session.schedule_rule_id, session_id: session.id, action: "override", reason: input.reason, actor_id: actor.id }
+    await tx.insert(schedule_exceptions).values({ occurrence_key: session.occurrence_key, ...exception }).onConflictDoUpdate({ target: schedule_exceptions.occurrence_key, set: exception })
+  } else {
+    assertMovable(session, input, now)
+    if (input.action === "reschedule") {
+      const { start, end } = newTimes(batch, input, now)
+      patch = { ...patch, starts_at: start, ends_at: end }
+    } else patch.status = "Cancelled"
+    const exception = { rule_id: session.schedule_rule_id, session_id: session.id, action: input.action, reason: input.reason!, actor_id: actor.id,
+      starts_at: patch.starts_at as Date | undefined, ends_at: patch.ends_at as Date | undefined }
+    await tx.insert(schedule_exceptions).values({ occurrence_key: session.occurrence_key, ...exception }).onConflictDoUpdate({ target: schedule_exceptions.occurrence_key, set: exception })
+  }
+  const [updated] = await tx.update(live_sessions).set(patch).where(eq(live_sessions.id, id)).returning()
+  await closeRescheduleRequests(tx, actor, updated, decisionNote, input.action === "reschedule" ? { starts: updated.starts_at, ends: updated.ends_at } : undefined)
+  await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: `session.${input.action}`, target: id, outcome: input.reason ? input.reason.slice(0,1000) : "success" })
+  await notifyBatch(tx, batch.id, `Class ${input.action === "start" ? "started" : input.action === "end" ? "ended" : "updated"}`, `${session.title}: ${input.reason ?? updated.status}.`)
+  return updated
 }
 
 export async function joinSession(ctx: AppContext, actor: AuthUser, id: string, now = new Date()) {

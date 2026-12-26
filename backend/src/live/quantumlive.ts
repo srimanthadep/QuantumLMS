@@ -49,7 +49,7 @@ export async function roomPass(ctx: AppContext, u: AuthUser, sessionId: string) 
   // The host walking in starts the class; if the clock doesn't allow it yet, it stays scheduled.
   let status = session.status
   if (host && status === "Scheduled") {
-    try { status = (await changeSession(ctx, u, session.id, { action: "start" })).status } catch { /* opens before the start window */ }
+    try { status = (await changeSession(ctx, u, session.id, { action: "start" })).session.status } catch { /* opens before the start window */ }
   }
   const closes = session.ends_at.getTime() + batch.join_after_minutes * 60_000 + 30 * 60_000
   const ttl = Math.round(Math.min(8 * 3600, Math.max(3600, (closes - Date.now()) / 1000)))

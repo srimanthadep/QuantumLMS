@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react"
-import { CheckCircle2, ChevronRight, Clock3, Hourglass, MessageSquareQuote, PlayCircle, RefreshCw, Search, Timer, X, XCircle } from "lucide-react"
+import { CalendarClock, CheckCircle2, ChevronRight, Clock3, Hourglass, MessageSquareQuote, PlayCircle, RefreshCw, Search, Timer, X, XCircle } from "lucide-react"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import { StatCard } from "@/components/ui/StatCard"
 import { Avatar } from "@/components/ui/avatar"
@@ -19,8 +19,10 @@ import {
   type ApprovalItem,
   type ApprovalList,
   type ApprovalState,
+  classTime,
+  isReschedule,
   minutes,
-  recordingTitle,
+  requestTitle,
   shortDate,
   STATE_META,
   teacherName,
@@ -47,8 +49,8 @@ function typicalResponse(rows: ApprovalItem[]) {
 }
 
 /**
- * The approval queue. Teachers ask to publish a class recording; an administrator watches it,
- * checks chapters and access dates, then approves (publishes) or declines with an optional note.
+ * The approval queue. Teachers ask to publish a class recording or move a class; an administrator
+ * reviews it, then approves (publishes it or moves the class) or declines with an optional note.
  */
 export default function TeacherApprovalsView({ onToast }: { onToast: (message: string) => void }) {
   const [data, setData] = useState<ApprovalList | null>(null)
@@ -114,6 +116,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
 
   const afterDecision = async () => {
     api.cache.invalidate("/recordings")
+    api.cache.invalidate("/sessions")
     announceApprovalsChanged()
     await load(true)
   }
@@ -122,7 +125,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
     setBusy(true)
     try {
       await api.post(`/admin/approvals/${item.id}/approve`, {})
-      onToast(`Published “${recordingTitle(item)}” for ${item.batch_name ?? "the batch"}`)
+      onToast(isReschedule(item) ? `Moved “${requestTitle(item)}” to ${classTime(item.proposed_starts_at, item.proposed_ends_at, item.session_timezone)}` : `Published “${requestTitle(item)}” for ${item.batch_name ?? "the batch"}`)
       setReviewId(null)
       await afterDecision()
     } catch (e) {
@@ -136,7 +139,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
   const decline = async (item: ApprovalItem, note: string) => {
     try {
       await api.post(`/admin/approvals/${item.id}/reject`, note ? { note } : {})
-      onToast(`Declined “${recordingTitle(item)}”. ${teacherName(item)} has been told.`)
+      onToast(`Declined “${requestTitle(item)}”. ${teacherName(item)} has been told.`)
       setReviewId(null)
       await afterDecision()
       return true
@@ -157,7 +160,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
           className="mb-0"
           eyebrow="Review"
           title="Approvals"
-          description="Teachers ask before a class recording goes live. Watch it, then publish it to the batch or send it back."
+          description="Teachers ask before a class recording goes live or a class moves to another time. Review it, then approve it or send it back."
           actions={
             <Button variant="outline" onClick={() => void load(true)} loading={refreshing} leftIcon={<RefreshCw aria-hidden="true" />}>
               Refresh
@@ -172,7 +175,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
             icon={Hourglass}
             title="Waiting"
             value={counts.Pending}
-            trend={counts.Pending ? "Recordings to review" : "All caught up"}
+            trend={counts.Pending ? "Requests to review" : "All caught up"}
             tone="warning"
             onClick={() => setFilter("Pending")}
           />
@@ -181,7 +184,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
             icon={CheckCircle2}
             title="Approved"
             value={counts.Approved}
-            trend="Published to batches"
+            trend="Published or moved"
             tone="success"
             isActive={filter === "Approved"}
             onClick={() => setFilter((f) => (f === "Approved" ? "Pending" : "Approved"))}
@@ -239,7 +242,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
                 ) : null
               }
               aria-label="Search requests"
-              placeholder="Search recording, teacher or batch"
+              placeholder="Search recording, class, teacher or batch"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               wrapperClassName="lg:max-w-sm lg:flex-1"
@@ -276,7 +279,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
             <EmptyState
               icon={<CheckCircle2 aria-hidden="true" />}
               title="You're all caught up"
-              description="When a teacher asks to publish a class recording, it shows up here. You'll also see a count next to Approvals in the sidebar."
+              description="When a teacher asks to publish a recording or reschedule a class, it shows up here. You'll also see a count next to Approvals in the sidebar."
               action={
                 rows.length ? (
                   <Button variant="outline" onClick={() => setFilter("all")}>
@@ -296,7 +299,7 @@ export default function TeacherApprovalsView({ onToast }: { onToast: (message: s
           <section aria-label={filter === "Pending" ? "Waiting for review, oldest first" : "Requests"} className="space-y-3">
             {filter === "Pending" && (
               <p className="px-1 text-caption text-muted-foreground">
-                Oldest first. <span className="text-subtle-foreground">Approving publishes the exact version the teacher submitted.</span>
+                Oldest first. <span className="text-subtle-foreground">Approving applies exactly what the teacher submitted.</span>
               </p>
             )}
             <ul className="space-y-3">
@@ -326,23 +329,25 @@ function RequestRow({ item, onOpen }: { item: ApprovalItem; onOpen: () => void }
   const pending = item.state === "Pending"
   const meta = STATE_META[item.state]
   const length = minutes(item.duration_seconds)
+  const move = isReschedule(item)
+  const Icon = move ? CalendarClock : PlayCircle
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`${pending ? "Review" : "View"} ${recordingTitle(item)} from ${teacherName(item)}`}
+      aria-label={`${pending ? "Review" : "View"} ${requestTitle(item)} from ${teacherName(item)}`}
       className="group flex w-full flex-col gap-3 rounded-lg border border-border bg-surface p-3 text-left shadow-[var(--elev-xs)] transition-[border-color,box-shadow] hover:border-border-strong/60 hover:shadow-[var(--elev-md)] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30 sm:flex-row sm:items-center sm:gap-4 sm:p-4"
     >
       <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-4">
       <div className="relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-md bg-ink-950 text-white sm:w-32">
         <div className="absolute inset-0 bg-[radial-gradient(120%_90%_at_85%_10%,rgba(139,124,255,0.35),transparent_55%)]" aria-hidden="true" />
-        <PlayCircle className="relative h-6 w-6 opacity-80 transition-transform group-hover:scale-110 sm:h-7 sm:w-7" aria-hidden="true" />
+        <Icon className="relative h-6 w-6 opacity-80 transition-transform group-hover:scale-110 sm:h-7 sm:w-7" aria-hidden="true" />
         {length && <span className="absolute bottom-1.5 right-1.5 hidden rounded bg-ink-950/75 px-1.5 py-0.5 text-[10px] font-medium tabular-nums sm:block">{length}</span>}
       </div>
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="min-w-0 truncate text-sm font-semibold text-foreground">{recordingTitle(item)}</p>
+          <p className="min-w-0 truncate text-sm font-semibold text-foreground">{requestTitle(item)}</p>
           {!pending && (
             <Badge tone={meta.tone} size="sm" dot>
               {meta.label}
@@ -350,10 +355,16 @@ function RequestRow({ item, onOpen }: { item: ApprovalItem; onOpen: () => void }
           )}
         </div>
         <p className="mt-0.5 line-clamp-2 text-caption text-muted-foreground sm:truncate">
-          {[item.batch_name ?? "Batch removed", item.course_title, item.session_starts_at && `Class on ${shortDate(item.session_starts_at)}`, item.chapter_count ? `${item.chapter_count} ${item.chapter_count === 1 ? "chapter" : "chapters"}` : null]
+          {[item.batch_name ?? "Batch removed", item.course_title, !move && item.session_starts_at && `Class on ${shortDate(item.session_starts_at)}`, item.chapter_count ? `${item.chapter_count} ${item.chapter_count === 1 ? "chapter" : "chapters"}` : null]
             .filter(Boolean)
             .join(" · ")}
         </p>
+        {move && (
+          <p className="mt-1 text-caption font-medium text-foreground">
+            {pending && `${classTime(item.session_starts_at, item.session_ends_at, item.session_timezone)} → `}
+            {classTime(item.proposed_starts_at, item.proposed_ends_at, item.session_timezone)}
+          </p>
+        )}
         {pending ? (
           item.note ? (
             <p className="mt-2 flex items-start gap-1.5 text-caption text-foreground">

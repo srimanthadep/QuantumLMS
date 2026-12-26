@@ -1553,6 +1553,7 @@ export const realtime_deliveries = lms.table("realtime_deliveries", {
 /**
  * Teacher actions that wait for an administrator. One open request per target; a decided request is kept as history.
  * recording.publish: target_id is the recording, target_version the reviewed version the teacher asked to publish.
+ * session.reschedule: target_id is the class, proposed_* the new time. Classes have no version, so target_version is 1.
  */
 export const approval_requests = lms.table("approval_requests", {
   id: uuid().primaryKey().defaultRandom(),
@@ -1562,6 +1563,8 @@ export const approval_requests = lms.table("approval_requests", {
   batch_id: text().references(() => cohort_batches.id, { onDelete: "set null" }),
   requested_by: uuid().references(() => users.id, { onDelete: "set null" }),
   note: text().notNull().default(""),
+  proposed_starts_at: timestamp({ withTimezone: true }),
+  proposed_ends_at: timestamp({ withTimezone: true }),
   state: text().notNull().default("Pending"),
   decided_by: uuid().references(() => users.id, { onDelete: "set null" }),
   decision_note: text().notNull().default(""),
@@ -1569,7 +1572,8 @@ export const approval_requests = lms.table("approval_requests", {
   created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
 }, t => [
-  check("approval_kind", sql`${t.kind} in ('recording.publish')`),
+  check("approval_kind", sql`${t.kind} in ('recording.publish','session.reschedule')`),
+  check("approval_proposed_time", sql`${t.kind} <> 'session.reschedule' or (${t.proposed_ends_at} > ${t.proposed_starts_at}) is true`),
   check("approval_state", sql`${t.state} in ('Pending','Approved','Rejected','Withdrawn','Superseded')`),
   check("approval_decision", sql`(${t.state}='Pending') = (${t.decided_at} is null)`),
   uniqueIndex("approval_one_open_per_target").on(t.kind, t.target_id).where(sql`${t.state}='Pending'`),

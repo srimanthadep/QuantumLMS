@@ -210,6 +210,7 @@ export function TeacherDataProvider({ onToast, children }: { onToast: (msg: stri
             endTime: toZoneInput(c.ends_at, c.timezone).slice(11),
             timezone: c.timezone,
             endsAt: c.ends_at,
+            reschedule: c.reschedule_id ? { id: c.reschedule_id, state: c.reschedule_state, note: c.reschedule_note } : undefined,
             durationMinutes: (Date.parse(c.ends_at) - Date.parse(c.starts_at)) / 60000,
             status: c.status === "Live" ? "Live Now" : c.status === "Ended" ? "Completed" : c.status,
             platform: c.provider === "own_stream" ? "QuantumLive" : c.provider === "meet_link" ? "Google Meet" : "Zoom",

@@ -38,9 +38,9 @@ export async function liveModule(app: FastifyInstance, ctx: AppContext) {
     })
     scope.post<{ Params: { id: string } }>("/sessions/:id/action", async req => {
       const input = parse(z.object({ action: z.enum(["start","end","cancel","reschedule","override"]), status: z.enum(["Scheduled","Live","Ended","Cancelled"]).optional(), reason: z.string().trim().max(1000).optional(), starts_at: z.string().datetime({ offset: true }).optional(), ends_at: z.string().datetime({ offset: true }).optional() }), req.body)
-      const session = await changeSession(ctx, me(req), req.params.id, input)
+      const { session, approval } = await changeSession(ctx, me(req), req.params.id, input)
       if (session.provider === "own_stream" && ["Ended", "Cancelled"].includes(session.status)) await closeRoom(ctx, session.id)
-      return { id: session.id, status: session.status, starts_at: session.starts_at, ends_at: session.ends_at, actual_start: session.actual_start, actual_end: session.actual_end }
+      return { id: session.id, status: session.status, starts_at: session.starts_at, ends_at: session.ends_at, actual_start: session.actual_start, actual_end: session.actual_end, approval }
     })
     scope.get<{ Params: { id: string } }>("/sessions/:id/settings", async req => ({ session: (await sessionFor(ctx.db, me(req), req.params.id, true)).session }))
     scope.patch<{ Params: { id: string } }>("/sessions/:id/settings", async req => {
