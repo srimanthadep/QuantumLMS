@@ -1,3 +1,4 @@
+import { createAccount, emailSignIn, ensureSignIn, resetPassword } from "../../auth/accounts.js"
 import { invalidateUserCache } from "../../auth/users.js"
 import { app_state, audit_events } from "../../db/schema.js"
 import { grantAccess } from "../../learning/entitlements.js"
@@ -12,7 +13,7 @@ import {
   enrollments,
   users,
 } from "../../db/schema.js"
-import { AppError, badRequest, notFound } from "../../errors.js"
+import { badRequest, forbidden, notFound } from "../../errors.js"
 import { contains, me, pageQuery, parse } from "../../http.js"
 import { addDays, localDay } from "../../lib/time.js"
 import { addStudentsToBatchTx, findOrCreateStudentInTx } from "./batches.js"
@@ -22,7 +23,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
 
   // 3. List faculty & teachers
   app.get("/teachers", async () => {
-    const teachers = (await db.execute(sql`select u.id, u.full_name as name, u.email, u.avatar_url as avatar, u.role, u.created_at, u.disabled_at, u.provisioning_state,
+    const teachers = (await db.execute(sql`select u.id, u.full_name as name, u.email, u.username, u.avatar_url as avatar, u.role, u.created_at, u.disabled_at, u.provisioning_state,
       array(select c.title from lms.course_teachers ct join lms.courses c on c.id=ct.course_id where ct.teacher_id=u.id) as assigned_courses,
       array(select b.name from lms.batch_teachers bt join lms.cohort_batches b on b.id=bt.batch_id where bt.teacher_id=u.id) as active_batches,
       (select count(*)::int from (select e.student_id from lms.enrollments e join lms.course_teachers ct on ct.course_id=e.course_id where ct.teacher_id=u.id
@@ -32,41 +33,24 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
     return { teachers }
   })
 
-  // Provisioning is recoverable: pending/failed rows can't sign in. An invited instructor is linked by email on their first Clerk sign-in.
+  // Creates the account and its sign-in. If Cognito fails, the person stays saved without one and the same request can be repeated.
   app.post("/teachers", async req => {
-    const b = parse(z.object({ name: z.string().trim().min(2).max(120), email: z.string().email(), role: z.enum(["Teacher", "Lead Instructor", "Teaching Assistant", "Evaluator"]).default("Teacher"), course_ids: z.array(z.string()).max(20).default([]) }), req.body)
-    const email = b.email.toLowerCase(), role = b.role === "Evaluator" ? "Evaluator" : "Teacher"
-    const [existing] = await db.select().from(users).where(sql`lower(${users.email}) = ${email}`)
-    if (existing && !["Teacher", "Evaluator"].includes(existing.role)) throw badRequest("This email already belongs to another account role")
-    if (existing?.provisioning_state === "active" && existing.auth_subject) throw badRequest("This instructor already has an account. Edit their assignments instead.")
-    const pending = await db.transaction(async tx => {
-      const [created] = await tx.insert(users).values({ email, full_name: b.name, role, provisioning_state: "pending" }).onConflictDoNothing().returning()
-      if (created) return created
-      const [current] = await tx.select().from(users).where(sql`lower(${users.email}) = ${email}`).for("update")
-      if (!current || !["Teacher", "Evaluator"].includes(current.role)) throw badRequest("This email belongs to another account role")
-      if (current.provisioning_state === "pending" && Date.now() - current.updated_at.getTime() < 300_000) throw badRequest("An invitation is already being processed. Please wait before retrying.")
-      if (current.provisioning_state === "active" && current.auth_subject) throw badRequest("This instructor already has an account")
-      const [row] = await tx.update(users).set({ provisioning_state: "pending", full_name: b.name, updated_at: new Date() }).where(eq(users.id, current.id)).returning()
-      return row
-    })
-    try {
-      // Clerk emails the invitation; the role rides in it and lands in the account's public metadata.
-      const identity = await ctx.auth.invite(email, b.name, role)
-      const [teacher] = await db.update(users).set({ auth_subject: identity.userId, provisioning_state: "active", role, disabled_at: null, updated_at: new Date() }).where(eq(users.id, pending.id)).returning()
-      if (role === "Teacher" && b.course_ids.length) {
-        await db.transaction(async tx => {
-          for (const courseId of b.course_ids) {
-            const [course] = await tx.select().from(courses).where(eq(courses.id, courseId))
-            if (!course) throw badRequest("Assigned course not found")
-            await tx.insert(course_teachers).values({ course_id: courseId, teacher_id: teacher.id }).onConflictDoNothing()
-          }
-        })
-      }
-      return { teacher: { ...teacher, name: teacher.full_name } }
-    } catch {
-      await db.update(users).set({ provisioning_state: "failed" }).where(eq(users.id, pending.id))
-      throw new AppError(503, "provisioning_failed", "The invitation could not be completed. The account is saved as failed; retry with the same email.")
-    }
+    const b = parse(z.object({ name: z.string().trim().min(2).max(120), email: z.string().email(), role: z.enum(["Teacher", "Lead Instructor", "Teaching Assistant", "Evaluator"]).default("Teacher"), course_ids: z.array(z.string()).max(20).transform((v) => [...new Set(v)]).default([]) }), req.body)
+    const role = b.role === "Evaluator" ? "Evaluator" : "Teacher"
+    const courseIds = role === "Teacher" ? b.course_ids : []
+    if (courseIds.length && (await db.select({ id: courses.id }).from(courses).where(inArray(courses.id, courseIds))).length !== courseIds.length) throw badRequest("Assigned course not found")
+    const { user: teacher, signIn } = await createAccount(ctx, { name: b.name, email: b.email, role })
+    if (courseIds.length) await db.insert(course_teachers).values(courseIds.map((course_id) => ({ course_id, teacher_id: teacher.id }))).onConflictDoNothing()
+    await emailSignIn(ctx, teacher, signIn)
+    return { teacher: { ...teacher, name: teacher.full_name }, sign_in: signIn }
+  })
+  // For someone who forgot their password and can't use the email code. Administrators' own accounts are the super admin's to reset.
+  app.post<{ Params: { id: string } }>("/accounts/:id/reset-password", async req => {
+    const [user] = await db.select().from(users).where(eq(users.id, parse(z.string().uuid(), req.params.id)))
+    if (!user) throw notFound("Account not found")
+    if (["Admin", "Super Admin"].includes(user.role) && me(req).role !== "Super Admin") throw forbidden("Only a super admin can reset an administrator's password")
+    if (user.disabled_at) throw badRequest("This account is disabled")
+    return { sign_in: await resetPassword(ctx, user) }
   })
   app.patch<{ Params: { id: string } }>("/teachers/:id", async req => {
     const b = parse(z.object({ name: z.string().trim().min(2).max(120).optional(), enabled: z.boolean().optional() }), req.body)
@@ -75,8 +59,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
     if (!existing || !["Teacher", "Evaluator"].includes(existing.role)) throw notFound("Teacher not found")
     if (b.enabled !== undefined) {
       if (!b.enabled) await db.update(users).set({ disabled_at: new Date(), sessions_revoked_at: new Date() }).where(eq(users.id, id))
-      // A pending invitation has no Clerk account yet; the disabled row already keeps it out.
-      if (existing.auth_subject) await ctx.auth.setEnabled(existing.auth_subject, b.enabled)
+      if (existing.username) await ctx.auth.setEnabled(existing.username, b.enabled)
     }
     const [teacher] = await db.update(users).set({ ...(b.name ? { full_name: b.name } : {}), ...(b.enabled !== undefined ? { disabled_at: b.enabled ? null : new Date(), sessions_revoked_at: new Date() } : {}), updated_at: new Date() }).where(eq(users.id, id)).returning()
     return { teacher: { ...teacher, name: teacher.full_name } }
@@ -86,7 +69,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
     const [existing] = await db.select().from(users).where(eq(users.id, id))
     if (!existing || !["Teacher", "Evaluator"].includes(existing.role)) throw notFound("Teacher not found")
     await db.update(users).set({ disabled_at: new Date(), sessions_revoked_at: new Date() }).where(eq(users.id, id))
-    if (existing.auth_subject) await ctx.auth.setEnabled(existing.auth_subject, false)
+    if (existing.username) await ctx.auth.setEnabled(existing.username, false)
     return { ok: true, disabled: id }
   })
 
@@ -100,14 +83,14 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
       sort: z.enum(["name-asc", "name-desc", "newest", "oldest"]).default("name-asc"),
     }), req.query)
     const where = [sql`u.role='Student'`]
-    if (p.q) where.push(sql`(u.full_name ilike ${contains(p.q)} or u.email ilike ${contains(p.q)})`)
+    if (p.q) where.push(sql`(u.full_name ilike ${contains(p.q)} or u.email ilike ${contains(p.q)} or u.username ilike ${contains(p.q)})`)
     if (p.status) where.push(p.status === "Active" ? sql`u.disabled_at is null` : sql`u.disabled_at is not null`)
     if (p.enrollment) where.push({ access: hasAccess, "no-access": sql`not ${hasAccess}`, batch: inBatch, "no-batch": sql`not ${inBatch}` }[p.enrollment])
     const filter = sql.join(where, sql` and `)
     const order = { "name-asc": sql`u.full_name asc`, "name-desc": sql`u.full_name desc`, newest: sql`u.created_at desc`, oldest: sql`u.created_at asc` }[p.sort]
     const [page, count] = await Promise.all([
       db.execute(sql`
-        select u.id,u.full_name as name,u.email,u.avatar_url,u.created_at,
+        select u.id,u.full_name as name,u.email,u.username,u.avatar_url,u.created_at,
           case when u.disabled_at is null then 'Active' else 'Paused' end as status,
           (select string_agg(distinct c.title,', ' order by c.title) from lms.entitlement_grants g join lms.courses c on c.id=g.course_id where g.student_id=u.id and g.revoked_at is null and g.starts_at<=now() and (g.expires_at is null or g.expires_at>now())) as course_title,
           (select string_agg(distinct b.name,', ' order by b.name) from lms.batch_registrations r join lms.cohort_batches b on b.id=r.batch_id where r.student_id=u.id and r.state in ('confirmed','paused')) as batch_name,
@@ -152,7 +135,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
       if(!row)throw notFound("Student not found");await tx.insert(audit_events).values({actor_id:me(req).id,actor_role:me(req).role,action:"student.disabled",target:id,outcome:"History retained"});invalidateUserCache(id);return {ok:true,disabled:id}})
   })
 
-  // 5. Add learners (from the directory, or one new one) to a course, a batch, or both. The one "add learners" form uses this.
+  // 5. Add learners (from the directory, or one new one) to a course, a batch, or both. A new one gets a sign-in, and needs neither. The one "add learners" form uses this.
   app.post("/students/enrol", async (req) => {
     const b = parse(
       z.object({
@@ -165,7 +148,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
         batch_id: z.string().trim().min(1).optional(),
         status: z.enum(["Active", "Waitlisted"]).default("Active"),
         auto_waitlist_when_full: z.boolean().default(true),
-      }).refine(v => v.course_id || v.batch_id, "Choose a course or a batch"),
+      }).refine(v => v.course_id || v.batch_id || (v.name && v.email), "Choose a course or a batch"),
       req.body,
     )
 
@@ -184,6 +167,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
       targetBatchName = batchRow.name
     }
 
+    let newcomer: string | undefined
     const result = await db.transaction(async (tx) => {
       let studentIds = [...new Set(b.student_ids ?? (b.student_id ? [b.student_id] : []))]
       if (studentIds.length) {
@@ -196,7 +180,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
           program: b.program,
           batchName: targetBatchName,
         })
-        studentIds = [created.studentId]
+        studentIds = [newcomer = created.studentId]
       } else {
         throw badRequest("Choose learners from the directory, or give both a name and an email.")
       }
@@ -218,7 +202,7 @@ export async function adminOperationsRoutes(app: FastifyInstance, ctx: AppContex
 
     })
 
-    return result
+    return { ...result, sign_in: newcomer ? await ensureSignIn(ctx, newcomer) : null }
   })
 
   // Financial history must never be inferred from an enrollment. Phase 4 supplies persisted provider records.

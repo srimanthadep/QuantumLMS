@@ -9,7 +9,7 @@ import RouteFallback from "./RouteFallback"
 import AuthGate from "./AuthGate"
 import { api } from "@/lib/api"
 
-const ClerkAuthPage = lazy(() => import("@/pages/auth/ClerkAuthPage"))
+const AuthPage = lazy(() => import("@/pages/auth/AuthPage"))
 const StudentPortal = lazy(() => import("@/pages/student/StudentPortal"))
 const TeacherPortal = lazy(() => import("@/pages/teacher/TeacherPortal"))
 const EvaluatorPortal = lazy(() => import("@/pages/evaluator/EvaluatorPortal"))
@@ -56,11 +56,11 @@ function Guard({ role, children }: { role: UserRole; children: ReactNode }) {
   )
 }
 
-/** Clerk's sign-in or sign-up inside the app's layout. */
+/** Sign-in or sign-up. */
 function AuthRoute({ mode }: { mode: "sign-in" | "sign-up" }) {
   return (
     <Suspense fallback={<RouteFallback variant="page" />}>
-      <ClerkAuthPage mode={mode} />
+      <AuthPage mode={mode} />
     </Suspense>
   )
 }
@@ -133,9 +133,8 @@ export default function AppRoutes() {
     <Routes>
       {/* Phase 2 replaces this redirect with the marketing landing page. */}
       <Route path="/" element={<HomeRoute />} />
-      {/* Clerk routes its own steps (verification, second factor …) under these paths. */}
-      <Route path="/auth/*" element={<AuthRoute mode="sign-in" />} />
-      <Route path="/sign-up/*" element={<AuthRoute mode="sign-up" />} />
+      <Route path="/auth" element={<AuthRoute mode="sign-in" />} />
+      <Route path="/sign-up" element={<AuthRoute mode="sign-up" />} />
       <Route path="/login" element={<Navigate to="/auth" replace />} />
       {/* Public: anyone with a shared certificate link can check it. */}
       <Route

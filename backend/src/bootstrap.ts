@@ -1,7 +1,8 @@
 import { createRazorpay } from "./payments/razorpay.js"
 import type { PaymentProvider } from "./payments/provider.js"
-import { createClerkGateway, type AuthGateway } from "./auth/clerk.js"
-import { createClerkVerifier, type VerifyToken } from "./auth/tokens.js"
+import { createRemoteJWKSet } from "jose"
+import { createCognitoGateway, type AuthGateway } from "./auth/cognito.js"
+import { createTokenVerifier, type VerifyToken } from "./auth/tokens.js"
 import { resolveUser, type Onboard } from "./auth/users.js"
 import type { Config } from "./config.js"
 import type { AppContext } from "./context.js"
@@ -42,16 +43,16 @@ export function createStorage(config: Config): { storage: Storage; localStorage?
   }
 }
 
-/** Wires the real dependencies. Tests pass overrides for Clerk, token verification and storage. */
+/** Wires the real dependencies. Tests pass overrides for Cognito, token verification and storage. */
 export function createContext(config: Config, overrides: { payments?: PaymentProvider; auth?: AuthGateway; verifyToken?: VerifyToken; storage?: Storage } = {}): AppContext {
   // A runaway query fails after 30 s instead of holding one of the few pooled connections (migrations use their own pool).
   // Sent at connect, so Supabase's session pooler in development ignores them; a direct Postgres applies them.
   const pool = createPool(config, { statement_timeout: 30_000, idle_in_transaction_session_timeout: 60_000 })
   const db = createDb(pool)
-  // The API can't check anyone's sign-in without Clerk; scripts and the media worker don't build a context.
-  if (!overrides.verifyToken && !config.CLERK_SECRET_KEY) throw new Error("CLERK_SECRET_KEY is required (Clerk Dashboard > API keys)")
-  const auth = overrides.auth ?? createClerkGateway(config.CLERK_SECRET_KEY, config.CLERK_INVITE_REDIRECT_URL)
-  const verifyToken = overrides.verifyToken ?? createClerkVerifier({ secretKey: config.CLERK_SECRET_KEY, jwtKey: config.CLERK_JWT_KEY, authorizedParties: config.clerkAuthorizedParties })
+  // The API can't check anyone's sign-in without the user pool; scripts and the media worker don't build a context.
+  if (!overrides.verifyToken && !(config.COGNITO_USER_POOL_ID && config.COGNITO_CLIENT_ID)) throw new Error("COGNITO_USER_POOL_ID and COGNITO_CLIENT_ID are required (deploy/cognito-setup.sh prints them)")
+  const auth = overrides.auth ?? createCognitoGateway(config)
+  const verifyToken = overrides.verifyToken ?? createTokenVerifier({ issuer: config.cognitoIssuer, clientId: config.COGNITO_CLIENT_ID!, keys: createRemoteJWKSet(new URL(`${config.cognitoIssuer}/.well-known/jwks.json`)) })
   const { storage, localStorage } = overrides.storage ? { storage: overrides.storage, localStorage: undefined } : createStorage(config)
   const demoEmails = config.DEMO_MODE
     ? [config.DEMO_TEACHER_EMAIL, config.DEMO_STUDENT_EMAIL, config.DEMO_EVALUATOR_EMAIL, config.DEMO_SUPPORT_EMAIL, config.DEMO_ADMIN_EMAIL, config.DEMO_SUPER_ADMIN_EMAIL].map((e) => e.toLowerCase())

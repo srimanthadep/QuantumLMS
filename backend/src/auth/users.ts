@@ -1,8 +1,8 @@
-import { eq, sql } from "drizzle-orm"
+import { and, eq, isNull, sql } from "drizzle-orm"
 import type { Db } from "../db/client.js"
 import { users, type Role } from "../db/schema.js"
 import { forbidden, unauthorized } from "../errors.js"
-import type { AuthGateway } from "./clerk.js"
+import type { AuthGateway } from "./cognito.js"
 import type { TokenClaims } from "./tokens.js"
 
 export interface AuthUser {
@@ -53,10 +53,10 @@ function nameFromEmail(email: string): string {
 }
 
 /**
- * The account behind a verified Clerk session token. First sight creates the row from the user's Clerk profile and runs
- * the role's onboarding. A seeded, invited or earlier row with the same verified email is linked instead of duplicated.
- * The role is the one in the user's Clerk public metadata (set only by admins through the API); without it, the role the
- * database already has is kept, and a brand-new account is a Student.
+ * The account behind a verified Cognito token. Accounts made by administrators are found by their Cognito id. Someone who signed
+ * up on their own gets a row on first sight, or the existing learner row with their verified email if it has no sign-in yet.
+ * The role is the one of the user's Cognito group (set only through the API); without one, the role the database already has
+ * is kept, and a brand-new account is a Student.
  */
 export async function resolveUser(
   db: Db,
@@ -82,7 +82,7 @@ export async function resolveUser(
 
   if (existing) {
     if (existing.disabled_at || existing.provisioning_state !== "active") throw forbidden("This account is disabled or provisioning is incomplete.")
-    // "Sign out of all devices" also ends session tokens Clerk issued before it, which stay valid for up to a minute.
+    // "Sign out of all devices" also ends access tokens issued before it, which Cognito keeps valid until they expire.
     if (existing.sessions_revoked_at && claims.issuedAt <= Math.floor(existing.sessions_revoked_at.getTime() / 1000)) {
       throw unauthorized("You were signed out. Sign in again.")
     }
@@ -104,11 +104,7 @@ export async function resolveUser(
     return toAuth(existing)
   }
 
-  let attrs: Awaited<ReturnType<AuthGateway["getProfile"]>>
-  try { attrs = await auth.getProfile(claims.sub) } catch (e) {
-    if ((e as { status?: number }).status === 404) throw unauthorized("Your session expired. Sign in again.")
-    throw e
-  }
+  const attrs = await auth.getProfile(claims)
   const email = attrs.email.trim().toLowerCase()
   if (!email) throw forbidden("Your account has no email address. Contact support.")
   // Linking to an existing row by email is only safe for an address the person proved they own.
@@ -116,22 +112,20 @@ export async function resolveUser(
   const isDemo = opts.demoEmails.includes(email)
 
   return db.transaction(async (tx) => {
-    // An existing row for this email (an invited teacher, an account from before Clerk, or a seeded demo account) is linked, not duplicated.
-    const [byEmail] = await tx.select().from(users).where(sql`lower(${users.email}) = ${email}`).limit(1)
-    if (byEmail) {
-      if (byEmail.disabled_at || byEmail.provisioning_state !== "active") throw forbidden("This account is disabled or provisioning is incomplete.")
-      if (byEmail.auth_subject && byEmail.auth_subject !== claims.sub && !isDemo) {
-        throw forbidden("This email belongs to another account. Contact support.")
-      }
-      const role = claims.role ?? attrs.role ?? (byEmail.role as Role)
-      const [u] = await tx.update(users).set({ auth_subject: claims.sub, role, last_seen_at: new Date(), updated_at: new Date() }).where(eq(users.id, byEmail.id)).returning()
+    const role: Role = claims.role ?? "Student"
+    const [byEmail] = await tx.select().from(users).where(and(sql`lower(${users.email}) = ${email}`, eq(users.role, role))).limit(1)
+    if (byEmail && byEmail.auth_subject !== claims.sub) {
+      if (byEmail.disabled_at) throw forbidden("This account is disabled or provisioning is incomplete.")
+      if (byEmail.auth_subject && !isDemo) throw forbidden("This email already has an account. Sign in with that account's username.")
+      const [u] = await tx.update(users).set({ auth_subject: claims.sub, username: claims.username, provisioning_state: "active", last_seen_at: new Date(), updated_at: new Date() })
+        .where(and(eq(users.id, byEmail.id), isDemo ? undefined : isNull(users.auth_subject))).returning()
+      if (!u) throw forbidden("This email already has an account. Sign in with that account's username.")
       cacheUserRow(claims.sub, u)
       return toAuth(u)
     }
-    const role: Role = claims.role ?? attrs.role ?? "Student"
     const [u] = await tx
       .insert(users)
-      .values({ auth_subject: claims.sub, email, full_name: (attrs.name ?? "").trim().slice(0, 120) || nameFromEmail(email), avatar_url: attrs.picture ?? null, role, is_demo: isDemo, last_seen_at: new Date() })
+      .values({ auth_subject: claims.sub, username: claims.username, email, full_name: (attrs.name ?? "").trim().slice(0, 120) || nameFromEmail(email), role, is_demo: isDemo, last_seen_at: new Date() })
       .onConflictDoNothing({ target: users.auth_subject })
       .returning()
     if (!u) {

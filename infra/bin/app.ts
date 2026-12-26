@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Quantum LMS on AWS: one stack in one region.
 //   <prefix>App   the network, the API on ECS Fargate, the uploads bucket, and the site on CloudFront.
-// Sign-in is Clerk (hosted), so there is no auth stack: the API reads CLERK_SECRET_KEY from Secrets Manager and the site
-// is built with the publishable key. `npm run deploy` builds the site, then deploys the stack. See README.md.
+// Sign-in is a Cognito user pool made by deploy/cognito-setup.sh; its ids are passed in. `npm run deploy` builds the site, then deploys the stack. See README.md.
 import { App, Tags } from "aws-cdk-lib"
 import { AppStack } from "../lib/app-stack.js"
 
@@ -21,14 +20,15 @@ Tags.of(app).add("app", "quantum-lms")
   if (!databaseSecretArn) {
     throw new Error("Set the database secret: -c databaseSecretArn=arn:aws:secretsmanager:... (see infra/README.md, step 2).")
   }
-  const clerkSecretArn = context("clerkSecretArn") ?? process.env.CLERK_SECRET_ARN
-  if (!clerkSecretArn) throw new Error("Set the Clerk secret: -c clerkSecretArn=arn:aws:secretsmanager:... (a secret holding CLERK_SECRET_KEY).")
+  const cognitoUserPoolId = context("cognitoUserPoolId"), cognitoClientId = context("cognitoClientId")
+  if (!cognitoUserPoolId || !cognitoClientId) throw new Error("Set the sign-in pool: -c cognitoUserPoolId=... -c cognitoClientId=... (deploy/cognito-setup.sh prints both).")
   const tasks = Number(context("apiTasks") ?? "1")
   if (!Number.isInteger(tasks) || tasks < 1 || tasks > 2) throw new Error("apiTasks must be a whole number from 1 to 2 (15-connection pooler budget including rollout and worker).")
   new AppStack(app, `${prefix}App`, {
     env,
     description: "Quantum LMS: API on ECS Fargate behind CloudFront, uploads in S3, the web app in S3 + CloudFront",
-    clerkSecretArn,
+    cognitoUserPoolId,
+    cognitoClientId,
     databaseSecretArn,
     replayEnabled: context("replayEnabled") !== "false",
     paymentsSecretArn: context("paymentsSecretArn") ?? process.env.PAYMENTS_SECRET_ARN,

@@ -267,6 +267,13 @@
       "when": 1798259620176,
       "tag": "0037_remove_zoom_and_meet",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798264351556,
+      "tag": "0038_cognito_accounts_and_open_classes",
+      "breakpoints": true
     }
   ]
 }

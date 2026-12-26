@@ -33,7 +33,7 @@ export function timetableWeek(rows: SlotRow[], now = Date.now()): { slots: Timet
     const start = inZone(r.starts_at, r.timezone), end = inZone(r.ends_at, r.timezone)
     const minutes = (d: Date) => d.getHours()*60+d.getMinutes()
     return { id: r.id, day: start.toLocaleDateString("en-GB", { weekday: "long" }) as TimetableSlot["day"], startsMin: minutes(start), endsMin: minutes(end), nextStart: new Date(parseTime(r.starts_at)), nextEnd: new Date(parseTime(r.ends_at)), timezone: r.timezone,
-      courseId: r.course_id, time: formatTimeRange(r.starts_at, r.ends_at, r.timezone), courseCode: r.course_code, courseName: r.title, instructor: r.teacher_name,
+      courseId: r.course_id, time: formatTimeRange(r.starts_at, r.ends_at, r.timezone), courseCode: r.course_code, courseName: r.title, instructor: r.teacher_name ?? "",
       room: r.batch_name, status: r.status === "Live" ? "Live Now" : r.status === "Ended" ? "Completed" : "Upcoming", isOnline: true }
   })
   slots.sort((a,b) => a.nextStart!.getTime()-b.nextStart!.getTime())
@@ -61,7 +61,7 @@ export async function loadAttendance(): Promise<AttendanceData> {
   const { records, leaves } = await api.get<{ records: SlotRow[]; leaves: Tables<"leave_requests">[] }>("/student/attendance", { ttl: 15000 })
   const rows = records.filter(r => r.status === "Ended")
   const by = new Map<string, { code: string; name: string; total: number; clicked: number }>()
-  for (const r of rows) { const entry = by.get(r.batch_id) ?? { code: r.course_code, name: r.batch_name, total: 0, clicked: 0 }; entry.total++; if (r.joined_at) entry.clicked++; by.set(r.batch_id,entry) }
+  for (const r of rows) { const entry = by.get(r.batch_id ?? "") ?? { code: r.course_code, name: r.batch_name, total: 0, clicked: 0 }; entry.total++; if (r.joined_at) entry.clicked++; by.set(r.batch_id ?? "",entry) }
   const subjects: AttendanceSubject[] = [...by].map(([id,s]) => ({ id, code: s.code, name: s.name, totalClasses: s.total, attended: s.clicked, percentage: Math.round(s.clicked/s.total*100), status: "Good Standing" }))
   const attended = rows.filter(r => r.joined_at).length
   return { overallPercentage: rows.length ? Math.round(attended/rows.length*100) : 0, totalClasses: rows.length, attendedClasses: attended, lateClasses: 0, absentClasses: rows.length-attended, excusedClasses: 0, subjects, leaves }

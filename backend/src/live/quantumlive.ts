@@ -70,7 +70,7 @@ export async function roomPass(ctx: AppContext, u: AuthUser, sessionId: string) 
     token: await token.toJwt(),
     room: roomName(session.id),
     role: host ? ("host" as const) : ("learner" as const),
-    session: { id: session.id, title: session.title, status, starts_at: session.starts_at, ends_at: session.ends_at, timezone: session.timezone, batch_name: batch.name },
+    session: { id: session.id, title: session.title, status, starts_at: session.starts_at, ends_at: session.ends_at, timezone: session.timezone, batch_name: batch.name, /** Recordings belong to a batch. */ recordable: Boolean(session.batch_id) },
   }
 }
 

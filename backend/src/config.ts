@@ -32,14 +32,14 @@ const schema = z.object({
   DATABASE_CA_CERT: z.string().optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().positive().default(5),
 
-  /** Clerk (sign-in). The secret key stays on the server; it verifies session tokens and calls Clerk's Backend API. */
-  CLERK_SECRET_KEY: z.string().startsWith("sk_", "CLERK_SECRET_KEY must start with sk_").optional(),
-  /** Optional PEM public key for checking session tokens without a network call. */
-  CLERK_JWT_KEY: z.string().optional(),
-  /** Sites allowed to send session tokens (defaults to CORS_ORIGINS). */
-  CLERK_AUTHORIZED_PARTIES: z.string().optional(),
-  /** Where invited teachers land after accepting their invitation (the frontend sign-up page). */
-  CLERK_INVITE_REDIRECT_URL: z.string().url().optional(),
+  /** Amazon Cognito (sign-in). The user pool, and the app client the website signs in with. On AWS the server's IAM role gives access. */
+  COGNITO_REGION: z.string().default("ap-south-1"),
+  COGNITO_USER_POOL_ID: z.string().min(1).optional(),
+  COGNITO_CLIENT_ID: z.string().min(1).optional(),
+  /** Local emulator (npm run cognito:local). Never set in production. */
+  COGNITO_ENDPOINT: z.string().url().optional(),
+  /** Starting password for new accounts, replaced at the first sign-in. Unset gives everyone their own random one. */
+  INITIAL_PASSWORD: z.string().min(6).optional(),
 
   STORAGE_DRIVER: z.enum(["s3", "local"]).default("local"),
   S3_BUCKET: z.string().optional(),
@@ -111,7 +111,7 @@ const schema = z.object({
 
 export type Config = z.infer<typeof schema> & {
   corsOrigins: string[]
-  clerkAuthorizedParties: string[]
+  cognitoIssuer: string
   databaseCa?: string
 }
 
@@ -126,6 +126,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (Boolean(c.RAZORPAY_KEY_ID) !== Boolean(c.RAZORPAY_KEY_SECRET)) throw new Error("Set both Razorpay test key ID and secret.")
   if (c.NODE_ENV === "production" && c.DEMO_MODE) throw new Error("DEMO_MODE is forbidden in production.")
   if (c.NODE_ENV === "production" && c.DATABASE_SSL !== "verify") throw new Error("Production requires certificate-verifying database TLS.")
+  if (c.NODE_ENV === "production" && c.COGNITO_ENDPOINT) throw new Error("COGNITO_ENDPOINT is for the local emulator and is forbidden in production.")
   if (c.STORAGE_DRIVER === "s3" && !c.S3_BUCKET) throw new Error("Invalid configuration:\n  S3_BUCKET is required with STORAGE_DRIVER=s3")
   if (c.STORAGE_DRIVER === "local" && !c.UPLOAD_SIGNING_SECRET && c.NODE_ENV !== "test") {
     throw new Error("Invalid configuration:\n  UPLOAD_SIGNING_SECRET (16+ characters) is required with STORAGE_DRIVER=local")
@@ -137,7 +138,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     ...c,
     corsOrigins,
-    clerkAuthorizedParties: c.CLERK_AUTHORIZED_PARTIES ? c.CLERK_AUTHORIZED_PARTIES.split(",").map((s) => s.trim()).filter(Boolean) : corsOrigins,
+    cognitoIssuer: `${c.COGNITO_ENDPOINT?.replace(/\/$/, "") ?? `https://cognito-idp.${c.COGNITO_REGION}.amazonaws.com`}/${c.COGNITO_USER_POOL_ID}`,
     databaseCa,
   }
 }

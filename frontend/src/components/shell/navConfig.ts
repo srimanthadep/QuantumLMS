@@ -28,6 +28,7 @@ import {
   Settings,
   ShieldCheck,
   Users,
+  Video,
   UsersRound,
   type LucideIcon,
 } from "lucide-react"
@@ -99,6 +100,7 @@ export const NAV: Record<UserRole, ShellNavItem[]> = {
     item("approvals", "Approvals", ClipboardCheck, "main", ["teacher approvals", "requests", "recordings", "publish", "reschedule", "review"]),
     item("courses", "Courses", BookOpen),
     item("batches", "Batches", Layers, "main", ["cohorts", "schedules"]),
+    item("live", "Live classes", Video, "main", ["meeting", "session", "invite", "instant"]),
     item("teachers", "Teachers", GraduationCap, "main", ["instructors", "faculty"]),
     item("students", "Students", Users, "main", ["enrolments", "learners"]),
     item("alumni", "Placements & Alumni", Briefcase, "main", ["jobs", "applications", "mentor", "placements", "stories", "directory", "graduates", "partners"]),
@@ -111,6 +113,7 @@ export const NAV: Record<UserRole, ShellNavItem[]> = {
     item("approvals", "Approvals", ClipboardCheck, "main", ["teacher approvals", "requests", "recordings", "publish", "reschedule", "review"]),
     item("courses", "Courses", BookOpen),
     item("batches", "Batches", Layers, "main", ["cohorts", "schedules"]),
+    item("live", "Live classes", Video, "main", ["meeting", "session", "invite", "instant"]),
     item("teachers", "Teachers", GraduationCap, "main", ["instructors", "faculty"]),
     item("students", "Students", Users, "main", ["enrolments", "learners"]),
     item("alumni", "Placements & Alumni", Briefcase, "main", ["jobs", "applications", "mentor", "placements", "stories", "directory", "graduates", "partners"]),

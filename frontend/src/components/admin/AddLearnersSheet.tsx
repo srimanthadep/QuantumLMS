@@ -103,7 +103,7 @@ export default function AddLearnersSheet({ open, onOpenChange, store, batch: fix
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (saving || tooMany || !selectionCount) return
-    if (!courseId && !batchId) return setError("Choose a course, a batch, or both.")
+    if (mode === "existing" && !courseId && !batchId) return setError("Choose a course, a batch, or both.")
     if (mode === "new" && name.trim().length < 2) return setError("Enter the learner's full name (at least 2 characters).")
     if (mode === "new" && !/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter a valid email address.")
     setError(null)
@@ -120,7 +120,7 @@ export default function AddLearnersSheet({ open, onOpenChange, store, batch: fix
       const parts = admission ? [`${admission.addedCount} added to the batch`, `${admission.waitlistedCount} waitlisted`] : []
       if (admission?.skippedCount) parts.push(`${admission.skippedCount} already in this batch`)
       if (courseId) parts.push(`${selectionCount} ${selectionCount === 1 ? "learner has" : "learners have"} course access`)
-      onToast?.(parts.join(" · "))
+      onToast?.(parts.join(" · ") || `Account created for ${name.trim()}`)
       await onAdded?.()
       onOpenChange(false)
     } catch (err) {
@@ -131,7 +131,7 @@ export default function AddLearnersSheet({ open, onOpenChange, store, batch: fix
     }
   }
 
-  const ctaLabel = mode === "new" ? "Create and add learner" : selectionCount ? `Add ${selectionCount} ${selectionCount === 1 ? "learner" : "learners"}` : "Add learners"
+  const ctaLabel = mode === "new" ? "Create account" : selectionCount ? `Add ${selectionCount} ${selectionCount === 1 ? "learner" : "learners"}` : "Add learners"
 
   return (
     <Sheet open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
@@ -246,7 +246,7 @@ export default function AddLearnersSheet({ open, onOpenChange, store, batch: fix
                 <Field label="Full name" required>
                   <Input autoComplete="name" maxLength={120} placeholder="e.g. Aarav Kulkarni" value={name} onChange={(e) => setName(e.target.value)} />
                 </Field>
-                <Field label="Email" required hint="The address they will sign in with. An existing account is reused.">
+                <Field label="Email" required hint="Their class emails go here. An existing account is reused.">
                   <Input type="email" autoComplete="email" maxLength={200} placeholder="learner@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
                 </Field>
                 <Field label="Program or track">
@@ -324,7 +324,7 @@ export default function AddLearnersSheet({ open, onOpenChange, store, batch: fix
           <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-6 py-4">
             <p className="text-caption text-muted-foreground" aria-live="polite">
               {selectionCount && !batch ? (
-                courseId ? "Course access starts right away" : "Choose a course, a batch, or both"
+                courseId ? "Course access starts right away" : mode === "new" ? "Course and batch can be added later" : "Choose a course, a batch, or both"
               ) : selectionCount ? (
                 <>
                   <span className="font-semibold text-success">{enrolling}</span> get a seat ·{" "}

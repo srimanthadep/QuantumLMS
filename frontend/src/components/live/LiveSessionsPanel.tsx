@@ -7,7 +7,8 @@ import { api } from "@/lib/api"
 import { formatDateTime, formatTimeRange, formatDate } from "@/lib/utils"
 
 export interface DatedSession {
-  id: string; batch_id: string; batch_name: string; course_id: string; course_title: string; teacher_name: string; title: string
+  /** No batch, course or teacher: a class an administrator set up for invited people. */
+  id: string; batch_id: string | null; batch_name: string; course_id: string | null; course_title: string | null; teacher_name: string | null; invited_count?: number; title: string
   starts_at: string; ends_at: string; timezone: string; status: "Scheduled" | "Live" | "Ended" | "Cancelled"
   actual_start: string | null; actual_end: string | null; join_before_minutes: number; join_after_minutes: number; joined_at: string | null; join_clicks: number | null
   /** The latest reschedule request; sent to teachers and administrators only. */
@@ -48,12 +49,12 @@ export default function LiveSessionsPanel({ sessionId, attendanceOnly = false }:
       const clock = now + offset, open = Date.parse(s.starts_at) - s.join_before_minutes * 60000, close = Date.parse(s.ends_at) + s.join_after_minutes * 60000
       const eligible = ["Scheduled", "Live"].includes(s.status), joinOpen = eligible && clock >= open && clock <= close
       const remaining = Math.max(0, Math.ceil((open - clock) / 60000))
-      return <article key={s.id} className="rounded-2xl border border-border bg-surface p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.status === "Live" ? "bg-success-soft text-success" : s.status === "Cancelled" ? "bg-danger-soft text-danger" : "bg-surface-2 text-muted-foreground"}`}>{s.status}</span></div><h3 className="font-semibold">{s.title}</h3><p className="mt-1 text-sm text-muted-foreground">{s.batch_name} · {s.teacher_name ?? "Teacher pending"}</p><p className="mt-3 text-sm">{formatDate(s.starts_at, s.timezone)}, {formatTimeRange(s.starts_at, s.ends_at, s.timezone)}</p>
+      return <article key={s.id} className="rounded-2xl border border-border bg-surface p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.status === "Live" ? "bg-success-soft text-success" : s.status === "Cancelled" ? "bg-danger-soft text-danger" : "bg-surface-2 text-muted-foreground"}`}>{s.status}</span></div><h3 className="font-semibold">{s.title}</h3><p className="mt-1 text-sm text-muted-foreground">{s.batch_name}{s.batch_id && ` · ${s.teacher_name ?? "Teacher pending"}`}</p><p className="mt-3 text-sm">{formatDate(s.starts_at, s.timezone)}, {formatTimeRange(s.starts_at, s.ends_at, s.timezone)}</p>
         {!attendanceOnly && <p className="mt-3 text-xs text-muted-foreground">{!eligible ? "This class has ended or was cancelled." : clock > close ? "The join window has closed." : clock < open ? `Joining opens in ${remaining >= 1440 ? `${Math.floor(remaining / 1440)} days` : remaining >= 60 ? `${Math.floor(remaining / 60)}h ${remaining % 60}m` : `${remaining} minutes`}.` : `Joining is open until ${formatDateTime(new Date(close).toISOString(), s.timezone)}.`}</p>}
         {s.joined_at && <p className="mt-2 text-xs text-muted-foreground">First joined {formatDateTime(s.joined_at, s.timezone)} · joined {s.join_clicks} {s.join_clicks === 1 ? "time" : "times"}</p>}
       </div><div className="flex max-w-md flex-wrap justify-end gap-2">
         {!attendanceOnly && <Button type="button" size="sm" disabled={Boolean(busy) || !joinOpen} onClick={() => navigate(`/live/${s.id}`)} leftIcon={<Video />}>Join class</Button>}
-        {s.status === "Ended" && <Button type="button" size="sm" variant="outline" onClick={() => setReplaySession(replaySession === s.id ? null : s.id)}>Watch replay</Button>}
+        {s.status === "Ended" && s.batch_id && <Button type="button" size="sm" variant="outline" onClick={() => setReplaySession(replaySession === s.id ? null : s.id)}>Watch replay</Button>}
         <Button type="button" size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => void openRecords(s)}>Join records</Button>
       </div></div>
       {/* Opens under its own class, not at the end of a long list where it looked like nothing happened. */}

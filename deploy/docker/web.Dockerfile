@@ -9,9 +9,10 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-# Public by design (Clerk publishable key), but baked into the bundle, so it is a build argument.
-ARG VITE_CLERK_PUBLISHABLE_KEY
-RUN test -n "$VITE_CLERK_PUBLISHABLE_KEY" || (echo "VITE_CLERK_PUBLISHABLE_KEY is required" && exit 1)
+# Public by design (the Cognito app client has no secret), but baked into the bundle, so they are build arguments.
+ARG VITE_COGNITO_REGION
+ARG VITE_COGNITO_CLIENT_ID
+RUN test -n "$VITE_COGNITO_CLIENT_ID" || (echo "VITE_COGNITO_CLIENT_ID is required" && exit 1)
 # Optional Sentry error reporting (public DSN, also baked into the bundle). Empty leaves Sentry off.
 ARG VITE_SENTRY_DSN
 ARG VITE_SENTRY_ENVIRONMENT=production

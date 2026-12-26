@@ -41,7 +41,7 @@ interface AuthGateProps {
   children: (uid: string) => ReactNode
 }
 
-/** Requires a Clerk session before rendering a portal, then loads the portal's profile. */
+/** Requires a signed-in person before rendering a portal, then loads the portal's profile. */
 export default function AuthGate({ load, errorTitle, children }: AuthGateProps) {
   const session = useSession()
   const navigate = useNavigate()
@@ -62,7 +62,7 @@ export default function AuthGate({ load, errorTitle, children }: AuthGateProps) 
   const check = useCallback(async () => {
     setState({ status: "checking" })
     if (!isAuthConfigured) {
-      setState({ status: "error", message: "Sign-in isn't configured. Set VITE_CLERK_PUBLISHABLE_KEY in frontend/.env.local." })
+      setState({ status: "error", message: "Sign-in isn't configured. Set VITE_COGNITO_CLIENT_ID in frontend/.env.local." })
       return
     }
     try {

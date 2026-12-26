@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import type { AdminCourse } from "@/data/adminStore"
 import { CATEGORIES } from "./courseTheme"
+import TeacherPicker from "../shared/TeacherPicker"
 import CoursePricingField from "./CoursePricingField"
 import { LEVELS, type CourseDetailRecord } from "./courseContent"
 
@@ -25,6 +26,8 @@ export interface CourseSettingsValues {
   /** null means unlimited. */
   capacity: number | null
   status: AdminCourse["status"]
+  /** Sorted ids joined with commas, so an unchanged choice compares equal. */
+  teachers: string
 }
 
 export function settingsFromRecord(c: CourseDetailRecord): CourseSettingsValues {
@@ -38,6 +41,7 @@ export function settingsFromRecord(c: CourseDetailRecord): CourseSettingsValues 
     price: Number(c.price) || 0,
     capacity: c.capacity === null || c.capacity === undefined ? null : Number(c.capacity) || null,
     status: c.status ?? "Draft",
+    teachers: (c.teacher_ids ?? []).join(","),
   }
 }
 
@@ -47,6 +51,8 @@ interface CourseSettingsPanelProps {
   onDirtyChange: (dirty: boolean) => void
   /** Active lead instructors from Teachers. */
   instructors: string[]
+  /** Active teachers; any number can teach the course. */
+  teachers: { id: string; name: string }[]
 }
 
 const STATUS_HELP: Record<AdminCourse["status"], string> = {
@@ -56,7 +62,7 @@ const STATUS_HELP: Record<AdminCourse["status"], string> = {
 }
 
 /** Course details form. Unsaved edits survive tab switches; the save bar sticks to the bottom of the page. */
-export default function CourseSettingsPanel({ record, onSave, onDirtyChange, instructors }: CourseSettingsPanelProps) {
+export default function CourseSettingsPanel({ record, onSave, onDirtyChange, instructors, teachers }: CourseSettingsPanelProps) {
   const initial = useMemo(() => settingsFromRecord(record), [record])
   const [values, setValues] = useState<CourseSettingsValues>(initial)
   const [saving, setSaving] = useState(false)
@@ -161,6 +167,14 @@ export default function CourseSettingsPanel({ record, onSave, onDirtyChange, ins
               <Textarea rows={5} value={values.description} onChange={(e) => set("description", e.target.value)} />
             </Field>
             {aiError && <p role="alert" className="-mt-2 text-caption text-danger">{aiError}</p>}
+          </Card>
+
+          <Card className="space-y-4 p-5">
+            <div>
+              <h3 className="text-[15px] font-semibold text-foreground">Teachers</h3>
+              <p className="text-caption text-muted-foreground">Everyone who can open and teach this course. The lead instructor is always included.</p>
+            </div>
+            <TeacherPicker teachers={teachers} selected={values.teachers ? values.teachers.split(",") : []} onChange={(ids) => set("teachers", ids.join(","))} />
           </Card>
 
           <Card className="space-y-4 p-5">

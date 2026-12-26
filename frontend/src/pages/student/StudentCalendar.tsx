@@ -27,7 +27,7 @@ function classEvent(r: SlotRow): CalendarEventItem {
     startTime: clock(start),
     endTime: isoDate(end) !== startDate ? "23:59" : clock(end),
     category: "Class",
-    courseId: r.course_id,
+    courseId: r.course_id ?? undefined,
     courseName: r.batch_name,
     status: r.status === "Ended" ? "Completed" : "Scheduled",
     isReadOnly: true,

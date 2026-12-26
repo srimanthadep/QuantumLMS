@@ -133,7 +133,7 @@ function EvaluatorShell() {
   )
 }
 
-/** Evaluator portal: Clerk sign-in, the desk's data from the API, the app shell and the nested routes. */
+/** Evaluator portal: sign-in, the desk's data from the API, the app shell and the nested routes. */
 export default function EvaluatorPortal() {
   return (
     <EvaluatorDataProvider>

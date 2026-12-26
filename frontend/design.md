@@ -288,7 +288,7 @@ Import paths:
   | Teacher | Dashboard, Courses, Live Classes, Recordings, Students, Doubts, Calendar, Analytics | Support, Settings |
   | Evaluator | Dashboard, Queue, Re-evaluations, Reports | Settings |
   | Support | Dashboard, Inbox, Live Chat, Knowledge Base, Agents, Analytics | Settings |
-  | Admin | Overview, Courses, Batches, Teachers, Students, Orders, Reports | Settings |
+  | Admin | Overview, Approvals, Courses, Batches, Live classes, Teachers, Students, Placements & Alumni, Orders, Video uploads | Settings |
   | Super Admin | Platform Health, Tenants, Access Control, Audit Logs, AI Usage, Revenue | Settings |
 
 - **Active item:** a shared-layout `surface-2` pill with a 3 px `primary` bar that springs between items (`spring.snappy`). It carries `aria-current="page"`.

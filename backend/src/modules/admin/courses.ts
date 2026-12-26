@@ -83,7 +83,7 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
   // 2. Get single course with its modules and lessons
   app.get<{ Params: { id: string } }>("/courses/:id", async (req) => {
     const courseId = req.params.id
-    const [[course], modulesList, lessonsList, [enrolledCountRow], materialsList, assignmentsList] = await Promise.all([
+    const [[course], modulesList, lessonsList, [enrolledCountRow], materialsList, assignmentsList, teacherRows] = await Promise.all([
       db.select().from(courses).where(and(eq(courses.id, courseId), sql`${courses.deleted_at} is null`)).limit(1),
       db
         .select()
@@ -114,6 +114,7 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
         .from(assignments)
         .where(eq(assignments.course_id, courseId))
         .orderBy(asc(assignments.due_at)),
+      db.select({ id: course_teachers.teacher_id }).from(course_teachers).where(eq(course_teachers.course_id, courseId)),
     ])
     if (!course) {
       throw notFound("Course not found.")
@@ -125,6 +126,7 @@ export async function adminCoursesRoutes(app: FastifyInstance, ctx: AppContext) 
         enrolled_students: enrolledCountRow?.n ?? 0,
         modules_count: modulesList.length,
         lessons_count: lessonsList.length,
+        teacher_ids: teacherRows.map((t) => t.id).sort(),
       },
       modules: modulesList,
       lessons: lessonsList,

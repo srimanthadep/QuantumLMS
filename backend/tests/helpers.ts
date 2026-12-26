@@ -6,37 +6,27 @@ import { and, inArray, like, lt, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK } from "jose"
 import type { FastifyInstance, InjectOptions } from "fastify"
 import { buildApp } from "../src/app.js"
-import type { AuthGateway, AuthProfile } from "../src/auth/clerk.js"
-import { createJwtVerifier } from "../src/auth/tokens.js"
-import type { Role } from "../src/db/schema.js"
+import type { AuthGateway, AuthProfile } from "../src/auth/cognito.js"
+import { createTokenVerifier } from "../src/auth/tokens.js"
 import { createContext } from "../src/bootstrap.js"
 import { loadConfig } from "../src/config.js"
 import type { AppContext } from "../src/context.js"
 import { users } from "../src/db/schema.js"
+import { conflict, unauthorized } from "../src/errors.js"
 import { modules } from "../src/modules.js"
 import type { Gemini } from "../src/ai/gemini.js"
 import { assertTestDatabase, testDatabaseUrl } from "./isolation.js"
 
 export const TEST_DOMAIN = "test.quantumlms.dev"
-const ISSUER = "https://clerk.test"
-
-/** Tests still name roles by group (["admins"]); the token carries the Clerk public-metadata role it maps to. */
-const GROUP_ROLES: [string, Role][] = [
-  ["super-admins", "Super Admin"],
-  ["admins", "Admin"],
-  ["support", "Support"],
-  ["evaluators", "Evaluator"],
-  ["teachers", "Teacher"],
-  ["students", "Student"],
-]
-export const roleFor = (groups: string[]): Role | undefined => GROUP_ROLES.find(([g]) => groups.includes(g))?.[1]
+const ISSUER = "https://cognito.test/pool"
+const CLIENT_ID = "test-client"
 
 export interface TestHarness {
   app: FastifyInstance
   ctx: AppContext
-  /** Signs a Clerk-style session token. `overrides` lets tests forge bad ones. */
+  /** Signs a Cognito-style access token. `overrides` lets tests forge bad ones. */
   token(sub: string, groups?: string[], overrides?: Record<string, unknown>): Promise<string>
-  /** A new Clerk user known to the fake gateway. `keep` leaves the account in place after the run (the demo student). */
+  /** A new Cognito user known to the fake gateway. `keep` leaves the account in place after the run (the demo student). */
   user(opts?: { name?: string; groups?: string[]; email?: string; keep?: boolean }): Promise<TestUser>
   close(): Promise<void>
 }
@@ -49,7 +39,7 @@ export interface TestUser {
   call(method: InjectOptions["method"], url: string, payload?: unknown): Promise<{ status: number; body: any }>
 }
 
-/** An app wired to the real database, with a local token issuer, a fake Clerk and a temporary upload folder. */
+/** An app wired to the real database, with a local token issuer, a fake Cognito and a temporary upload folder. */
 export async function createHarness(opts: { ai?: Gemini } = {}): Promise<TestHarness> {
   const databaseUrl = testDatabaseUrl()
   const { privateKey, publicKey } = await generateKeyPair("RS256")
@@ -57,19 +47,21 @@ export async function createHarness(opts: { ai?: Gemini } = {}): Promise<TestHar
   const keys = createLocalJWKSet({ keys: [jwk] })
   const uploads = mkdtempSync(path.join(tmpdir(), "qlms-test-uploads-"))
 
-  const profiles = new Map<string, AuthProfile>()
+  const profiles = new Map<string, AuthProfile>(), usernames = new Set<string>()
   const auth: AuthGateway = {
-    async getProfile(userId) {
-      const p = profiles.get(userId)
-      if (!p) throw Object.assign(new Error("User not found"), { status: 404 })
+    async getProfile({ sub }) {
+      const p = profiles.get(sub)
+      if (!p) throw unauthorized()
       return p
     },
-    async invite() { return { userId: `user_${randomUUID()}` } },
-    async setRole() {},
+    async createUser({ username }) {
+      if (usernames.has(username)) throw conflict("taken")
+      usernames.add(username)
+      return { sub: randomUUID() }
+    },
     async setEnabled() {},
     async signOutEverywhere() {},
     async setPassword() {},
-    async disableMfa() {},
   }
 
   const config = loadConfig({
@@ -80,7 +72,7 @@ export async function createHarness(opts: { ai?: Gemini } = {}): Promise<TestHar
     DATABASE_CA_CERT: undefined,
     DEMO_MODE: "false",
     LOG_LEVEL: "silent",
-    CLERK_SECRET_KEY: undefined,
+    COGNITO_USER_POOL_ID: undefined, COGNITO_CLIENT_ID: undefined, COGNITO_ENDPOINT: undefined, INITIAL_PASSWORD: undefined, RESEND_API_KEY: undefined,
     STORAGE_DRIVER: "local",
     LOCAL_STORAGE_DIR: uploads,
     UPLOAD_SIGNING_SECRET: "test-upload-signing-secret",
@@ -97,7 +89,7 @@ export async function createHarness(opts: { ai?: Gemini } = {}): Promise<TestHar
     // Two test files run at once next to the dev server; Supabase's session pooler allows 15 clients in total.
     DATABASE_POOL_MAX: "4",
   })
-  const verifyToken = createJwtVerifier({ issuer: ISSUER, keys })
+  const verifyToken = createTokenVerifier({ issuer: ISSUER, clientId: CLIENT_ID, keys })
   const ctx = createContext(config, { auth, verifyToken })
   if (opts.ai) ctx.ai = opts.ai
   await assertTestDatabase(ctx.pool)
@@ -107,7 +99,7 @@ export async function createHarness(opts: { ai?: Gemini } = {}): Promise<TestHar
   const tag = randomUUID().slice(0, 6)
 
   const token: TestHarness["token"] = (sub, groups = [], { exp, iat, ...overrides } = {}) =>
-    new SignJWT({ azp: "http://localhost:8443", sid: `sess_${randomUUID()}`, ...(roleFor(groups) ? { role: roleFor(groups) } : {}), ...overrides })
+    new SignJWT({ token_use: "access", client_id: CLIENT_ID, username: sub, ...(groups.length ? { "cognito:groups": groups } : {}), ...overrides })
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
       .setIssuer(ISSUER)
       .setSubject(sub)

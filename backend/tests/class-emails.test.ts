@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { after, afterEach, before, test } from "node:test"
 import { eq } from "drizzle-orm"
 import { createHarness, type TestHarness } from "./helpers.js"
-import { batch_teachers, cohort_batches, live_sessions } from "../src/db/schema.js"
+import { batch_teachers, cohort_batches, live_sessions, schedule_exceptions, session_attendance } from "../src/db/schema.js"
 import { admit } from "../src/learning/admission.js"
 import { classEmail, classEmailSweep, type ClassDue } from "../src/live/classEmails.js"
 
@@ -41,7 +41,7 @@ before(async () => {
   for (const l of ls) await h.ctx.db.transaction((tx) => admit(tx, { batchId: batch, student: l.id }))
 })
 afterEach(async () => { globalThis.fetch = realFetch; await h.ctx.db.delete(live_sessions).where(eq(live_sessions.batch_id, batch)) })
-after(() => h.close())
+after(async () => { await h.ctx.db.delete(session_attendance); await h.ctx.db.delete(schedule_exceptions); await h.close() })
 
 test("everyone in the batch gets one email in the last 30 minutes, and nobody else does", async () => {
   resend()
@@ -73,4 +73,33 @@ test("times are shown in the class's own time zone", () => {
   const mail = classEmail(s, { email: "a@example.test", full_name: "Ravi", role: "Student" }, "Q <q@example.test>", "https://lms.example.test")
   assert.equal(mail.subject, "Starts at 10:00 AM: LiveTest (TestBatch)")
   assert.match(mail.text, /Time: 10:00 AM – 11:30 AM IST/); assert.match(mail.text, /Doors open: 9:45 AM IST/); assert.ok(!mail.text.includes("Course:"))
+})
+
+test("an administrator's live class: any day, batches plus students, everyone invited by email, nobody else gets in", async () => {
+  const admin = await h.user({ groups: ["admins"] }), guest = await h.user({ name: "Guest Learner" }), stranger = await h.user(), otherTeacher = await h.user({ groups: ["teachers"] })
+  const guestId = (await guest.call("GET", "/api/me")).body.id; await stranger.call("GET", "/api/me")
+  const input = { title: "Doubt session", duration_minutes: 60, timezone: "Asia/Kolkata", batch_ids: [batch] }
+  assert.equal((await otherTeacher.call("POST", "/api/sessions/meetings", input)).status, 403)
+  assert.equal((await admin.call("POST", "/api/sessions/meetings", { ...input, batch_ids: [] })).status, 400, "nobody to invite")
+  // Years past the batch's last day.
+  const later = await admin.call("POST", "/api/sessions/meetings", { ...input, date: "2031-01-05", local_start: "10:00" })
+  assert.equal(later.status, 200, JSON.stringify(later.body)); assert.equal(later.body.invited, 3)
+  resend()
+  assert.equal(await classEmailSweep(h.ctx), 3); assert.deepEqual(sentTo(), [teacherMail, ...learnerMails].sort())
+  assert.equal(requests.flat()[0].subject, "Live class: Doubt session, Sun 5 Jan at 10:00 AM IST")
+  assert.equal((await admin.call("POST", `/api/sessions/${later.body.id}/invites`, { student_ids: [guestId] })).body.added, 1)
+  resend(); assert.equal(await classEmailSweep(h.ctx), 1); assert.deepEqual(sentTo(), [guest.email])
+  assert.equal((await admin.call("GET", `/api/sessions/${later.body.id}/invites`)).body.people.length, 4)
+  assert.equal((await guest.call("POST", `/api/sessions/${later.body.id}/join`)).status, 409, "too early")
+
+  const now = await admin.call("POST", "/api/sessions/meetings", { ...input, batch_ids: [], student_ids: [guestId] })
+  resend(); assert.equal(await classEmailSweep(h.ctx), 1, "invited, and no reminder on top")
+  assert.equal((await guest.call("POST", `/api/sessions/${now.body.id}/join`)).status, 200)
+  assert.equal((await stranger.call("POST", `/api/sessions/${now.body.id}/join`)).status, 403)
+  assert.equal((await otherTeacher.call("POST", `/api/sessions/${now.body.id}/action`, { action: "end" })).status, 403)
+  assert.deepEqual((await guest.call("GET", "/api/sessions")).body.sessions.map((s: { id: string }) => s.id).sort(), [later.body.id, now.body.id].sort())
+  assert.equal((await stranger.call("GET", "/api/sessions")).body.sessions.length, 0)
+  assert.equal((await admin.call("GET", "/api/sessions?meetings=true")).body.sessions.length, 2)
+  assert.equal((await admin.call("POST", `/api/sessions/${now.body.id}/action`, { action: "start" })).body.status, "Live")
+  assert.equal((await admin.call("POST", `/api/sessions/${later.body.id}/action`, { action: "cancel", reason: "Holiday" })).body.status, "Cancelled")
 })

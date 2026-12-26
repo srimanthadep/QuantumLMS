@@ -12,8 +12,8 @@ How a request flows:
 - The browser only talks to CloudFront. `/api/*` goes to the load balancer through a CloudFront **VPC origin**, so
   the load balancer has no public address and its security group only admits CloudFront. Everything else is the web
   app from S3 (paths without a file extension get `index.html`, so client-side routes work on reload).
-- The API runs in private subnets. One NAT gateway gives it a fixed outbound address for the database and Clerk's
-  API and signing keys (sign-in is hosted by Clerk, so there is no auth stack); S3 traffic goes through a free gateway endpoint.
+- The API runs in private subnets. One NAT gateway gives it a fixed outbound address for the database and Cognito
+  (the user pool comes from `deploy/cognito-setup.sh`, so there is no auth stack); S3 traffic goes through a free gateway endpoint.
 - Uploads go straight from the browser to S3 with presigned links (CORS allows only the site's origin).
 - `DATABASE_URL` lives in Secrets Manager. Only the task's execution role can read it, and it never appears in the
   template, the image or the logs.
@@ -48,17 +48,15 @@ Remove-Item C:\temp\db-url.txt
 
 Note the `ARN` it prints, then deploy:
 
-Store your Clerk production secret key the same way (a secret whose value is `CLERK_SECRET_KEY`, `sk_live_…`), then:
+Create the sign-in pool in the same region with `AWS_REGION=<region> bash deploy/cognito-setup.sh`, then:
 
 ```powershell
-npm run deploy -- --secret-arn <database-url secret ARN> --clerk-secret-arn <clerk secret ARN> --clerk-publishable-key pk_live_...
+npm run deploy -- --secret-arn <database-url secret ARN> --user-pool-id <pool id> --client-id <client id>
 ```
 
-`npm run deploy` (`scripts/deploy.ts`) builds the web app with the Clerk publishable key into `frontend/dist-aws`
+`npm run deploy` (`scripts/deploy.ts`) builds the web app with the Cognito client id into `frontend/dist-aws`
 (through `frontend/.env.aws.local`, which it writes), then deploys the App stack. The first run
 takes about 20 minutes, most of it CloudFront. It prints the site's address (`https://<id>.cloudfront.net`).
-
-Then add the site's domain to your Clerk production instance (Clerk Dashboard > Domains) so sign-in works there.
 
 ## Updating
 
@@ -93,7 +91,7 @@ stay small at a school's scale. Check the [AWS Pricing Calculator](https://calcu
 
 - **Your own domain.** The site is on its `cloudfront.net` address. For a domain: an ACM certificate in `us-east-1`,
   `domainNames` and `certificate` on the distribution, a DNS alias, and the domain added to the uploads bucket's CORS.
-- **Sign-in emails.** Clerk sends verification, reset and invitation emails; customise them in the Clerk Dashboard.
+- **Sign-in emails.** Cognito sends sign-up and reset codes, 50 a day; connect Amazon SES to the pool for more.
 - **Certificate checks on the database connection.** `DATABASE_SSL=require` encrypts the connection without checking
   the server's certificate. To check it, pass Supabase's CA certificate as `DATABASE_CA_CERT` with
   `DATABASE_SSL=verify` (see `backend/.env.example`).
@@ -105,4 +103,4 @@ npx cdk destroy QuantumLmsApp -c databaseSecretArn=<ARN>
 ```
 
 This deletes the network, the API and the site. The uploads bucket is kept (empty and delete it yourself if you mean
-to). The database and the Clerk accounts are never touched.
+to). The database and the Cognito accounts are never touched.

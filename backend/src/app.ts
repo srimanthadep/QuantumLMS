@@ -110,17 +110,17 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
 
   app.get("/api/me", { preHandler: authenticate(ctx) }, async (req) => {
     const u = me(req)
-    return { id: u.id, email: u.email, full_name: u.full_name, avatar_url: u.avatar_url, role: u.role, is_demo: u.is_demo }
+    return { id: u.id, username: u.username, email: u.email, full_name: u.full_name, avatar_url: u.avatar_url, role: u.role, is_demo: u.is_demo }
   })
 
-  /** Ends every session of the account, this one included: Clerk revokes the sessions, the API the tokens already issued. */
+  /** Ends every session of the account, this one included: Cognito ends the sessions, the API the tokens already issued. */
   app.post("/api/me/sign-out-everywhere", { preHandler: authenticate(ctx), config: { rateLimit: { max: 3, timeWindow: "1 minute" } } }, async (req, reply) => {
     const u = me(req)
     if (u.is_demo) throw forbidden("The shared demo account can't sign out other people. Create your own account to try this.")
     try {
-      await ctx.auth.signOutEverywhere(u.sub)
+      await ctx.auth.signOutEverywhere(u.username)
     } catch (err) {
-      req.log.warn({ err }, "Clerk sign-out of all sessions failed")
+      req.log.warn({ err }, "Cognito sign-out of all sessions failed")
       throw new AppError(502, "upstream_error", "Couldn't sign out of all devices. Try again.")
     }
     await ctx.db.update(users).set({ sessions_revoked_at: new Date(), updated_at: new Date() }).where(eq(users.id, u.id))

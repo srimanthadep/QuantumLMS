@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Save } from "lucide-react"
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, PageHeader, Switch, Textarea } from "@/components/ui"
+import ChangePasswordCard from "@/components/shared/ChangePasswordCard"
 import { loadSettings, saveSettings, type SupportSettings } from "./deskApi"
 
 interface SupportSettingsPageProps {
@@ -123,6 +124,7 @@ export default function SupportSettingsPage({ onToast }: SupportSettingsPageProp
           </div>
         </form>
       )}
+      <div className="max-w-2xl"><ChangePasswordCard onToast={(m) => onToast?.(m)} /></div>
     </div>
   )
 }

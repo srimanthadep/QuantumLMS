@@ -11,6 +11,7 @@ import {
   CreateBatchModal,
 } from "@/components/AdminModals"
 import AddLearnersSheet from "@/components/admin/AddLearnersSheet"
+import SignInDetailsDialog from "@/components/admin/SignInDetailsDialog"
 import { usePendingApprovals } from "../admin/views/shared/usePendingApprovals"
 
 // Super Admin platform console views
@@ -28,6 +29,7 @@ const CourseWorkspacePage = lazy(() => import("../admin/views/courses/CourseWork
 const BatchWorkspacePage = lazy(() => import("../admin/views/batches/BatchWorkspacePage"))
 const TeacherApprovalsView = lazy(() => import("../admin/views/TeacherApprovalsView"))
 const TeachersView = lazy(() => import("../admin/views/TeachersView"))
+const LiveClassesView = lazy(() => import("../admin/views/LiveClassesView"))
 const StudentsView = lazy(() => import("../admin/views/StudentsView"))
 const OrdersView = lazy(() => import("../admin/views/OrdersView"))
 const AlumniView = lazy(() => import("../admin/views/AlumniView"))
@@ -44,6 +46,7 @@ const NAV_PATHS: Record<string, string> = {
   approvals: "/super-admin/approvals",
   courses: "/super-admin/courses",
   batches: "/super-admin/batches",
+  live: "/super-admin/live",
   teachers: "/super-admin/teachers",
   students: "/super-admin/students",
   alumni: "/super-admin/alumni",
@@ -209,6 +212,7 @@ export default function SuperAdminPortal({
               path="/alumni"
               element={<AlumniView onToast={onToast} />}
             />
+            <Route path="/live" element={<LiveClassesView store={adminStore} />} />
             <Route path="/uploads" element={<VideoUploadsView onToast={onToast} />} />
 
             <Route path="placements" element={<Navigate to="/super-admin/alumni?tab=jobs" replace />} />
@@ -227,6 +231,8 @@ export default function SuperAdminPortal({
       />
 
       <AddLearnersSheet open={isManualEnrolOpen} onOpenChange={setIsManualEnrolOpen} store={adminStore} onToast={onToast} />
+
+      <SignInDetailsDialog details={adminStore.signIn} onClose={() => adminStore.setSignIn(null)} />
 
       <AddTeacherModal
         isOpen={isAddTeacherOpen}

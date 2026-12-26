@@ -11,7 +11,7 @@ export function initSentry(config: Config, service: "api" | "media-worker") {
     dsn: config.SENTRY_DSN,
     environment: config.SENTRY_ENVIRONMENT ?? config.NODE_ENV,
     initialScope: { tags: { service } },
-    // Headers carry the Clerk bearer token; bodies, cookies and query strings can hold answers and personal data.
+    // Headers carry the bearer token; bodies, cookies and query strings can hold answers and personal data.
     // Only the user id we attach ourselves goes to Sentry.
     dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
   })

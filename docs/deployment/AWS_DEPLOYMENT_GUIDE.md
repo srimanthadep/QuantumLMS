@@ -2,7 +2,7 @@
 
 Audience: the engineer who deploys and runs Quantum LMS. Written as an operations runbook: every step has a command and a way to check that it worked.
 
-Scope: the whole product, from the GitLab repository to a running production system on AWS: the web app, the API, the database, sign-in (Clerk), file uploads, **video encoding**, **audio extraction**, **text extraction (speech-to-text transcripts and chapters)**, **PowerPoint-to-slides conversion**, **AI features**, and **QuantumLive live classes on LiveKit**.
+Scope: the whole product, from the GitLab repository to a running production system on AWS: the web app, the API, the database, sign-in (Amazon Cognito), file uploads, **video encoding**, **audio extraction**, **text extraction (speech-to-text transcripts and chapters)**, **PowerPoint-to-slides conversion**, **AI features**, and **QuantumLive live classes on LiveKit**.
 
 ---
 
@@ -33,7 +33,7 @@ The project's CDK app already deploys the API, the uploads bucket, the site on C
 | **Region** | Students are in India (`CAMPUS_TZ=Asia/Kolkata`): use **`ap-south-1` (Mumbai)** for LiveKit, which is the most delay-sensitive part. The API should sit in the same region as the database. The repository defaults to `eu-north-1` because the Supabase project is there; if you keep Supabase in Stockholm, every query from Mumbai pays about 140 ms. Either keep API and database together in Stockholm, or move the database to Mumbai (RDS, section 4) |
 | **Domain** | Required for QuantumLive: browsers on an HTTPS site refuse an insecure `ws://` connection, so LiveKit needs a certificate and therefore a DNS name. You need one domain you control, for example `learn.example.com` (site) and `live.example.com` (live classes) |
 | **Database** | Supabase (what the project is built and tested on) or Amazon RDS for PostgreSQL 15+ (section 4) |
-| **Sign-in** | Clerk **production** instance (`pk_live_`/`sk_live_`). The development keys in `backend/.env` must not be used |
+| **Sign-in** | An Amazon Cognito user pool from `deploy/cognito-setup.sh` |
 | **AI** | A Google Gemini API key, kept in Secrets Manager. Optional: without it the AI features are switched off and covers fall back to a plain frame |
 
 ---
@@ -66,9 +66,9 @@ The project's CDK app already deploys the API, the uploads bucket, the site on C
         v                                     v
    PostgreSQL (Supabase or RDS)        S3 "Uploads" (private)
                           ^
-                          |  Secrets Manager: DATABASE_URL, CLERK_SECRET_KEY,
+                          |  Secrets Manager: DATABASE_URL,
                              LIVEKIT keys, GEMINI_API_KEY
-   Clerk (hosted sign-in)   and   Google Gemini (AI)   are called over HTTPS from the API and worker
+   Amazon Cognito (sign-in)   and   Google Gemini (AI)   are called over HTTPS from the API and worker
 ```
 
 How the main flows work:
@@ -106,7 +106,7 @@ Docker builds `linux/amd64` images (the CDK app pins this). On an Apple-silicon 
 
 | Item | Where from |
 | --- | --- |
-| Clerk production instance | clerk.com, publishable key (`pk_live_…`) and secret key (`sk_live_…`) |
+| Cognito user pool | Pool id and client id, printed by `deploy/cognito-setup.sh` |
 | Gemini API key | aistudio.google.com/apikey (billing enabled for production volume) |
 | A domain and access to its DNS | your registrar or Route 53 |
 | GitLab access | your account, or a read-only deploy token (never write tokens into files or commit them) |
@@ -120,10 +120,8 @@ Docker builds `linux/amd64` images (the CDK app pins this). On an Apple-silicon 
 ```bash
 git clone https://gitlab.quantumschool.ai/anii678/quantumonlinelms.git
 cd quantumonlinelms
-git checkout main            # deploy from main once the Clerk branch has been merged
+git checkout main
 ```
-
-The sign-in migration to Clerk lives on branch `feat/clerk-auth`. **Merge its merge request into `main` first**, because the AWS app is built for Clerk, not for the old Cognito sign-in.
 
 Apply the AWS additions (this guide's patch), review them, and commit them on a branch:
 
@@ -172,21 +170,11 @@ This is not provisioned by the repository's CDK app; create it yourself and keep
 
 ---
 
-## 5. Sign-in: Clerk production
+## 5. Sign-in: Amazon Cognito
 
-1. In the Clerk Dashboard create (or promote to) a **Production instance** for the application and note the `pk_live_…` and `sk_live_…` keys.
-2. **Domains:** add your site's domain, for example `learn.example.com`, and complete the DNS records Clerk shows (Clerk needs several CNAMEs on your domain).
-3. **Session token claim (required):** Dashboard, Sessions, Customize session token:
-   ```json
-   { "role": "{{user.public_metadata.role}}" }
-   ```
-   The API reads each person's role from this claim.
-4. **Create the first administrator.** Roles live in a user's public metadata and are set only by the API or by you. Sign up once on the live site, then in Clerk Dashboard, Users, that user, Metadata, **Public**:
-   ```json
-   { "role": "Super Admin" }
-   ```
-   Sign out and in again. From then on, teachers are invited from the app's admin screens (Clerk invitations that carry the role).
-5. Never use `sk_live_…` in the browser. Only the publishable key goes into the web build.
+1. In AWS CloudShell, in the deployment region, run `bash cognito-setup.sh` (the file is `deploy/cognito-setup.sh`). It creates the user pool, the web client and a group per role, and prints the pool id and client id. The client has no secret; both ids are public.
+2. **Create the first administrator** with the bulk script in the API container (`dist/auth/create-accounts.js`, see `backend/README.md`), for example with the line `Super Admin,superadmin,you@example.com,Your Name`. It needs `INITIAL_PASSWORD`. Sign in straight away and choose a new password.
+3. Teachers and students are then added from the admin screens. Cognito sends at most 50 code emails a day until Amazon SES is connected to the pool.
 
 ---
 
@@ -221,22 +209,19 @@ REGION=ap-south-1
 # 1. Database URL (session pooler or RDS string)
 aws secretsmanager create-secret --region $REGION --name quantum-lms/database-url --secret-string file:///tmp/db-url.txt
 
-# 2. Clerk secret key (value is just the sk_live_ string)
-aws secretsmanager create-secret --region $REGION --name quantum-lms/clerk-secret-key --secret-string file:///tmp/clerk-sk.txt
-
-# 3. Gemini key (value is just the key)
+# 2. Gemini key (value is just the key)
 aws secretsmanager create-secret --region $REGION --name quantum-lms/gemini-api-key --secret-string file:///tmp/gemini.txt
 
-# 4. LiveKit key pair, generated on the spot (the secret must be 32+ characters)
+# 3. LiveKit key pair, generated on the spot (the secret must be 32+ characters)
 LK_KEY="API$(openssl rand -hex 6)"
 LK_SECRET="$(openssl rand -base64 48 | tr -d '/+=' | cut -c1-48)"
 printf '{"LIVEKIT_API_KEY":"%s","LIVEKIT_API_SECRET":"%s"}' "$LK_KEY" "$LK_SECRET" > /tmp/livekit.json
 aws secretsmanager create-secret --region $REGION --name quantum-lms/livekit --secret-string file:///tmp/livekit.json
-shred -u /tmp/*.json /tmp/*.txt 2>/dev/null || rm -f /tmp/livekit.json /tmp/db-url.txt /tmp/clerk-sk.txt /tmp/gemini.txt
+shred -u /tmp/*.json /tmp/*.txt 2>/dev/null || rm -f /tmp/livekit.json /tmp/db-url.txt /tmp/gemini.txt
 unset LK_KEY LK_SECRET
 ```
 
-Each command prints an `ARN`. Write all four down; you need them next. The LiveKit secret **must** be JSON with exactly those two names because the CDK app reads them by name.
+Each command prints an `ARN`. Write all three down; you need them next. The LiveKit secret **must** be JSON with exactly those two names because the CDK app reads them by name.
 
 ---
 
@@ -261,7 +246,6 @@ Add the non-secret settings to the `context` block of `infra/cdk.json` (ARNs and
 "apiTasks": "1",
 "siteDomain": "learn.example.com",
 "certificateArn": "arn:aws:acm:us-east-1:<account>:certificate/<id>",
-"clerkAuthorizedParties": "https://learn.example.com",
 "geminiSecretArn": "arn:aws:secretsmanager:ap-south-1:<account>:secret:quantum-lms/gemini-api-key-XXXXXX",
 "liveKitDomain": "live.example.com",
 "liveKitSecretArn": "arn:aws:secretsmanager:ap-south-1:<account>:secret:quantum-lms/livekit-XXXXXX",
@@ -273,7 +257,6 @@ Add the non-secret settings to the `context` block of `infra/cdk.json` (ARNs and
 | --- | --- |
 | `mediaWorker` | `"true"` starts the encoding / transcription worker. **Without it uploaded videos wait in the queue forever** (the symptom you saw locally) |
 | `libreOffice` | `"true"` installs LibreOffice in the API image and raises the API to 2 GB. Needed only for PowerPoint uploads |
-| `clerkAuthorizedParties` | The site's https origin. If left empty the API skips the authorized-party check; setting it is stricter and recommended |
 | `liveKitDomain` | Creates the LiveKit stack and gives the API `wss://<domain>` |
 | `liveKitWebhookBase` | Where LiveKit reports joins and leaves. It must be reachable from the internet |
 | `apiCpu`, `apiMemoryMiB`, `workerCpu`, `workerMemoryMiB` | Optional sizes. Valid Fargate pairs apply (for example 4096 CPU with 8192 to 30720 MiB) |
@@ -281,15 +264,14 @@ Add the non-secret settings to the `context` block of `infra/cdk.json` (ARNs and
 
 ### 8.2 Deploy
 
-The repository's own script builds the web app with the Clerk publishable key and deploys the stack:
+The repository's own script builds the web app with the Cognito client id and deploys the stack:
 
 ```bash
 cd infra
 npm run deploy -- \
   --region ap-south-1 --profile quantum \
   --secret-arn arn:aws:secretsmanager:ap-south-1:<account>:secret:quantum-lms/database-url-XXXXXX \
-  --clerk-secret-arn arn:aws:secretsmanager:ap-south-1:<account>:secret:quantum-lms/clerk-secret-key-XXXXXX \
-  --clerk-publishable-key pk_live_xxxxxxxx
+  --user-pool-id <pool id> --client-id <client id>
 ```
 
 The first run takes about 20 to 30 minutes (CloudFront, image builds, image pushes). It prints `SiteUrl`, and the outputs include `CloudFrontDomain`, `UploadsBucket`, `ApiLogGroup`, `ApiCluster` and `ApiService`.
@@ -526,7 +508,7 @@ deploy:
     - apt-get update && apt-get install -y awscli
     - export $(aws sts assume-role-with-web-identity --role-arn "$AWS_ROLE_ARN" --role-session-name gitlab --web-identity-token "$AWS_TOKEN" --duration-seconds 3600 --query 'Credentials.[join(`=`,[`AWS_ACCESS_KEY_ID`,AccessKeyId]),join(`=`,[`AWS_SECRET_ACCESS_KEY`,SecretAccessKey]),join(`=`,[`AWS_SESSION_TOKEN`,SessionToken])]' --output text)
     - cd infra && npm ci
-    - npm run deploy -- --region ap-south-1 --secret-arn "$DB_SECRET_ARN" --clerk-secret-arn "$CLERK_SECRET_ARN" --clerk-publishable-key "$CLERK_PK"
+    - npm run deploy -- --region ap-south-1 --secret-arn "$DB_SECRET_ARN" --user-pool-id "$COGNITO_USER_POOL_ID" --client-id "$COGNITO_CLIENT_ID"
 ```
 
 It needs an IAM OIDC identity provider for your GitLab host (`gitlab.quantumschool.ai`) and a role trusted only for this project and branch. Store ARNs and the publishable key as CI variables; never store secret keys there.
@@ -541,9 +523,9 @@ It needs an IAM OIDC identity provider for your GitLab host (`gitlab.quantumscho
 | Deploy fails building the image | Docker not running, or not enough disk | Start Docker; `docker system prune` |
 | API tasks keep restarting | The database is unreachable or the URL is wrong; a migration failed | `aws logs tail <ApiLogGroup>`. Check the secret value, `DATABASE_SSL`, and (RDS) the security group |
 | "too many clients" or connection errors | Supabase's 15-client limit | Lower `apiTasks`, stop local dev servers pointing at production, or use bigger compute/RDS |
-| Page loads but every API call is 401 | Clerk keys or authorized party mismatch; session token claim missing | Production keys on both sides; `clerkAuthorizedParties` equals the exact https origin; the role claim from section 5 |
+| Page loads but every API call is 401 | The web app and the API use different pools | Same pool and client id on both sides, then rebuild the web app |
 | Sign-in works but the role is wrong (always Student) | Role not in the token | Add the session token claim; set public metadata; sign out and in |
-| Sign-in page cannot load Clerk | The Clerk production domain is not set up | Complete Clerk's DNS records for your domain |
+| "Sign-in isn't set up" on the sign-in page | The web app was built without a client id | Pass `--client-id` and deploy again |
 | Uploaded video stays "queued" | No worker | `mediaWorker` must be `"true"`; ECS `MediaWorker` service must be running |
 | Video job fails with "Insufficient temporary storage" | Scratch disk too small | The worker needs 16 GiB free; the patch gives 50 GB |
 | Transcription very slow or the task is killed | Too little CPU or memory | Raise `workerCpu` and `workerMemoryMiB` |
@@ -574,10 +556,10 @@ aws ssm start-session --target <LiveKit InstanceId>
 ```bash
 cd infra
 npx cdk destroy QuantumLmsLiveKit
-npx cdk destroy QuantumLmsApp -c databaseSecretArn=<ARN> -c clerkSecretArn=<ARN>
+npx cdk destroy QuantumLmsApp -c databaseSecretArn=<ARN> -c cognitoUserPoolId=<id> -c cognitoClientId=<id>
 ```
 
-The uploads bucket is kept by design (it holds every video and file); empty and delete it yourself if you mean to. The database, Clerk accounts, secrets and certificate are not touched. Delete the secrets (`aws secretsmanager delete-secret`) and the ACM certificate separately.
+The uploads bucket is kept by design (it holds every video and file); empty and delete it yourself if you mean to. The database, Cognito accounts, secrets and certificate are not touched. Delete the secrets (`aws secretsmanager delete-secret`) and the ACM certificate separately.
 
 ---
 
@@ -591,8 +573,7 @@ Set by the stack (you do not set these by hand in AWS):
 | `DATABASE_URL` | API, worker | from Secrets Manager |
 | `DATABASE_SSL` | API, worker | `verify` (with `DATABASE_CA_CERT` when you pass one) |
 | `DATABASE_POOL_MAX` | API, worker | `3`, `2` |
-| `CLERK_SECRET_KEY` | API | from Secrets Manager |
-| `CLERK_AUTHORIZED_PARTIES` | API | `clerkAuthorizedParties` setting |
+| `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | API | from the deploy command |
 | `STORAGE_DRIVER`, `S3_BUCKET`, `S3_REGION` | API, worker | `s3` and the uploads bucket |
 | `TRUST_PROXY_HOPS` | API | `2` (CloudFront then the load balancer) |
 | `CORS_ORIGINS` | API | empty (site and API share one origin) |
@@ -602,7 +583,7 @@ Set by the stack (you do not set these by hand in AWS):
 | `MEDIA_*`, `WHISPER_*` | worker | upload, duration, scratch and timeout limits; model path `/opt/models/whisper-small` |
 | `DEMO_MODE`, `CAMPUS_TZ` | API | `false`, `Asia/Kolkata` |
 
-Build-time (the web app, written by `npm run deploy`): `VITE_CLERK_PUBLISHABLE_KEY` (public), `VITE_API_URL` (empty, same origin).
+Build-time (the web app, written by `npm run deploy`): `VITE_COGNITO_REGION`, `VITE_COGNITO_CLIENT_ID` (public), `VITE_API_URL` (empty, same origin).
 
 ## Appendix B: Port reference for the LiveKit host
 

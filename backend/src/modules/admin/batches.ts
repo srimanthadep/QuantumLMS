@@ -2,10 +2,11 @@ import { admit, cancelRegistration, lockBatch, availableSeats } from "../../lear
 import { defaultDeadline } from "../../learning/lifecycle.js"
 import { setBatchPrice } from "../../learning/batch-offer.js"
 import { batch_registrations } from "../../db/schema.js"
-import { asc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../../context.js"
+import { ensureSignIn } from "../../auth/accounts.js"
 import type { Db, Tx } from "../../db/client.js"
 import {
   app_state,
@@ -211,7 +212,7 @@ export async function findOrCreateStudentInTx(
   const [existing] = await tx
     .select({ id: users.id, role: users.role })
     .from(users)
-    .where(sql`lower(${users.email}) = ${cleanEmail}`)
+    .where(and(sql`lower(${users.email}) = ${cleanEmail}`, eq(users.role, "Student")))
     .limit(1)
 
   if (existing) {
@@ -756,6 +757,7 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
     const batch = await getBatchDto(db, req.params.id)
     if (!batch) throw notFound("Batch not found.")
 
+    let newcomer: string | undefined
     const outcome = await db.transaction(async (tx) => {
       const targetIds = [...(b.student_ids ?? [])]
       if (b.name && b.email) {
@@ -765,7 +767,7 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
           program: b.program,
           batchName: batch.name,
         })
-        targetIds.push(studentId)
+        targetIds.push((newcomer = studentId))
       }
 
       return addStudentsToBatchTx(tx, {
@@ -777,6 +779,7 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
       })
     })
 
+    const signIn = newcomer ? await ensureSignIn(ctx, newcomer) : null
     const updatedBatch = await getBatchDto(db, batch.id)
     reply.code(201)
     return {
@@ -785,6 +788,7 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
       waitlisted_count: outcome.waitlistedCount,
       skipped_count: outcome.skippedCount,
       batch: updatedBatch,
+      sign_in: signIn,
     }
   })
 

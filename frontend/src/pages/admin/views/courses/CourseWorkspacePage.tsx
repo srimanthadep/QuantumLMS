@@ -184,6 +184,10 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
         capacity: v.capacity === null ? null : Math.max(1, Number(v.capacity) || 1),
         status: v.status,
       })
+      // Saving the details adds a new lead instructor by name; the list below replaces everyone, so it has to carry the lead too.
+      const lead = store.teachers.find((t) => t.name === v.instructor && t.role === "Lead Instructor" && t.status === "Available")
+      const teacherIds = [...new Set([...v.teachers.split(",").filter(Boolean), ...(lead ? [lead.id] : [])])].sort()
+      if (teacherIds.join(",") !== (record?.teacher_ids ?? []).join(",")) await api.put(`/admin/courses/${courseId}/teachers`, { teacher_ids: teacherIds })
       await fetchDetails()
       store.refreshCourses().catch(() => {})
       onToast(`Saved "${v.title}"`)
@@ -374,7 +378,7 @@ export default function CourseWorkspacePage({ store, onToast }: CourseWorkspaceP
           </TabsContent>
           {/* Settings stays mounted so unsaved edits survive switching tabs. */}
           <TabsContent value="settings" forceMount className="mt-5 data-[state=inactive]:hidden">
-            {record && <CourseSettingsPanel record={record} onSave={saveSettings} onDirtyChange={setSettingsDirty} instructors={batchInstructorNames(store.teachers)} />}
+            {record && <CourseSettingsPanel record={record} onSave={saveSettings} onDirtyChange={setSettingsDirty} instructors={batchInstructorNames(store.teachers)} teachers={store.teachers.filter((t) => t.role === "Lead Instructor" && t.status === "Available")} />}
           </TabsContent>
         </Tabs>
       )}

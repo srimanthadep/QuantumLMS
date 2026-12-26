@@ -116,11 +116,10 @@ export async function studentModule(app: FastifyInstance, ctx: AppContext) {
         const keys = await ctx.storage.list(`${bucket}/${s.id}/`).catch(() => [])
         if (keys.length) await ctx.storage.remove(keys).catch((err) => req.log.warn({ err }, "demo file cleanup failed"))
       }
-      // Its password is public: put it back, and drop any authenticator someone added.
+      // Its password is public: put it back.
       const demo = DEMO_ACCOUNTS.find((a) => a.role === "Student")
       if (demo) {
-        await ctx.auth.setPassword(s.sub, demo.password).catch((err: unknown) => req.log.warn({ err }, "demo password reset failed"))
-        await ctx.auth.disableMfa(s.sub).catch((err: unknown) => req.log.warn({ err }, "demo MFA reset failed"))
+        await ctx.auth.setPassword(s.username, demo.password, true).catch((err: unknown) => req.log.warn({ err }, "demo password reset failed"))
       }
       return reply.code(204).send()
     })

@@ -127,13 +127,13 @@ class WebSocketClient {
         this.sendRaw({ action: "ping" })
       }
     }, 25_000)
-    // Clerk tokens last a minute and the server re-checks the socket's token, so pass each refreshed one along.
+    // The server re-checks the socket's token, so pass each renewed one along.
     this.tokenInterval = setInterval(() => {
       void accessToken().then((token) => {
         if (!token || token === this.sentToken || this.socket?.readyState !== WebSocket.OPEN) return
         this.sentToken = token
         this.sendRaw({ action: "auth", token })
-      })
+      }, () => undefined) // Offline: try again on the next tick.
     }, 5_000)
   }
 

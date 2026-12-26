@@ -14,14 +14,14 @@ The essentials to deploy the project from GitLab to AWS, including live classes 
 | **LiveKit** | one EC2 host + Elastic IP (`live.example.com`) | QuantumLive classes, verified attendance |
 | Uploads | private S3 bucket | videos and files (direct browser upload) |
 | Database | Supabase (tested) or RDS PostgreSQL 15+ | data |
-| Sign-in / AI | Clerk production / Google Gemini | login and roles / AI features |
+| Sign-in / AI | Amazon Cognito / Google Gemini | login and roles / AI features |
 
 ## 1. Prepare
 
 - Tools: Git, Node 22+, **Docker running**, AWS CLI v2. Sign in: `aws sso login --profile quantum`, then `export AWS_PROFILE=quantum`.
 - Own a domain. LiveKit needs `wss://`, which needs a certificate and a DNS name.
 - Region: **`ap-south-1`** (students in India) for LiveKit; keep the API and database in one region.
-- Merge branch `feat/clerk-auth` into `main` first. Never put secrets in the repo, chat or tickets (rotate any key that was ever pasted in chat).
+- Never put secrets in the repo, chat or tickets (rotate any key that was ever pasted in chat).
 
 ```bash
 git clone https://gitlab.quantumschool.ai/anii678/quantumonlinelms.git && cd quantumonlinelms
@@ -35,11 +35,10 @@ cd infra && npm ci && npx tsc --noEmit && npx cdk bootstrap aws://<ACCOUNT>/ap-s
 Empty PostgreSQL 15+. Migrations run automatically when the API starts. **Do not run `db:seed` in production** (demo-only; it refuses).
 Supabase: use the **session pooler** string (port 5432); the smallest plan allows 15 clients, so keep `apiTasks` at 1 to 2. RDS: private subnet, Multi-AZ, backups on, allow 5432 only from the task security groups, pass the RDS CA bundle as `DATABASE_CA_CERT`.
 
-## 3. Clerk (production instance)
+## 3. Amazon Cognito
 
-1. Copy `pk_live_…` and `sk_live_…`. Add your site domain in Clerk Domains and create the DNS records it shows.
-2. Sessions, Customize session token: `{ "role": "{{user.public_metadata.role}}" }`
-3. Sign up once on the live site, then set that user's **Public metadata** to `{ "role": "Super Admin" }` and sign in again. Teachers are invited from the admin screens.
+1. In CloudShell run `bash cognito-setup.sh` (from `deploy/`); note the pool id and client id it prints.
+2. Create the first Super Admin with `dist/auth/create-accounts.js` in the API container (see `backend/README.md`), sign in and change the password. Teachers and students are added from the admin screens.
 
 ## 4. Secrets (Secrets Manager)
 
@@ -48,7 +47,6 @@ Put each value in a temp file outside the repo, create the secret, delete the fi
 ```bash
 R=ap-south-1
 aws secretsmanager create-secret --region $R --name quantum-lms/database-url    --secret-string file:///tmp/db.txt      # DATABASE_URL
-aws secretsmanager create-secret --region $R --name quantum-lms/clerk-secret-key --secret-string file:///tmp/clerk.txt   # sk_live_...
 aws secretsmanager create-secret --region $R --name quantum-lms/gemini-api-key   --secret-string file:///tmp/gemini.txt  # NEW key
 printf '{"LIVEKIT_API_KEY":"API%s","LIVEKIT_API_SECRET":"%s"}' "$(openssl rand -hex 6)" "$(openssl rand -base64 48 | tr -d '/+=' | cut -c1-48)" > /tmp/lk.json
 aws secretsmanager create-secret --region $R --name quantum-lms/livekit --secret-string file:///tmp/lk.json   # JSON, names exactly as shown
@@ -65,7 +63,6 @@ Add to the `context` block of `infra/cdk.json` (identifiers only, no secrets):
 ```json
 "mediaWorker": "true", "libreOffice": "true", "campusTz": "Asia/Kolkata", "apiTasks": "1",
 "siteDomain": "learn.example.com", "certificateArn": "<us-east-1 ACM ARN>",
-"clerkAuthorizedParties": "https://learn.example.com",
 "geminiSecretArn": "<gemini ARN>", "liveKitSecretArn": "<livekit ARN>",
 "liveKitDomain": "live.example.com", "liveKitWebhookBase": "https://learn.example.com", "liveKitRegion": "ap-south-1"
 ```
@@ -73,7 +70,7 @@ Add to the `context` block of `infra/cdk.json` (identifiers only, no secrets):
 ```bash
 cd infra
 npm run deploy -- --region ap-south-1 --profile quantum \
-  --secret-arn <database-url ARN> --clerk-secret-arn <clerk ARN> --clerk-publishable-key pk_live_xxx
+  --secret-arn <database-url ARN> --user-pool-id <pool id> --client-id <client id>
 ```
 
 First run: 20 to 30 minutes. Then DNS: **`learn.example.com` CNAME to the `CloudFrontDomain` output**. Check `curl https://learn.example.com/api/health` returns `{"ok":true,...}` and sign in as the Super Admin.
@@ -110,5 +107,5 @@ The media worker claims each upload job, then: probes with `ffprobe`; **extracts
 - **Cost:** about USD 300 to 400 per month always-on (NAT, load balancer, tasks, worker, LiveKit host) plus the database. LiveKit data transfer is about 6 USD per class-hour with 100 viewers. Set an AWS Budget alert.
 - **Updates:** merge to `main` and run the same `npm run deploy` command; failed releases roll back automatically. Back up the database before releases with migrations.
 - **LiveKit limits:** one host (no redundancy); networks allowing only port 443 may not connect (needs LiveKit's layer-4 setup); the container restarts weekly Sunday 21:00 UTC to reload the certificate; the key pair is read only at first boot, so rotating it means editing `/opt/livekit/livekit.yaml` and `docker compose restart livekit`.
-- **Common failures:** videos stuck "queued" means `mediaWorker` is not `"true"`; every API call 401 means Clerk keys, `clerkAuthorizedParties` or the role claim are wrong; "QuantumLive isn't set up" means the LiveKit settings did not reach the API; empty attendance means `liveKitWebhookBase` is not the public site URL.
-- **Remove:** `npx cdk destroy QuantumLmsLiveKit` then `npx cdk destroy QuantumLmsApp -c databaseSecretArn=… -c clerkSecretArn=…`. The uploads bucket, database and secrets are kept.
+- **Common failures:** videos stuck "queued" means `mediaWorker` is not `"true"`; every API call 401 means the web app and the API use different Cognito pools; "QuantumLive isn't set up" means the LiveKit settings did not reach the API; empty attendance means `liveKitWebhookBase` is not the public site URL.
+- **Remove:** `npx cdk destroy QuantumLmsLiveKit` then `npx cdk destroy QuantumLmsApp -c databaseSecretArn=… -c cognitoUserPoolId=… -c cognitoClientId=…`. The uploads bucket, database and secrets are kept.

@@ -71,11 +71,19 @@ export async function notifyCohort(tx:Tx,batch:string,title:string,message:strin
     from (select distinct student_id from lms.batch_registrations where batch_id=${batch} and state='confirmed') r
     on conflict (event_key) do nothing`)
 }
+/** The same for a class without a batch: one row per invited person. */
+export async function notifyInvited(tx:Tx,session:string,title:string,message:string,key:string=randomUUID()) {
+  await tx.execute(sql`insert into lms.notification_outbox (event_key,recipient_id,kind,title,message,link,preference)
+    select ${key}::text||':'||user_id,user_id,'class',${title}::text,${message}::text,'schedule','classes' from lms.session_invites where session_id=${session}
+    on conflict (event_key) do nothing`)
+}
 /** Polling also covers learners admitted after a release. Deterministic keys make repeated/overlapping sweeps harmless. */
 export async function enqueueReminders(ctx:AppContext) {
   await ctx.db.transaction(async tx=>{
     const sessions=await tx.execute(sql`select id,batch_id,title,starts_at,timezone from lms.live_sessions where status='Scheduled' and starts_at>now() and starts_at<=now()+${ctx.config.SESSION_REMINDER_MINUTES}*interval '1 minute'`)
-    for(const s of sessions.rows){const starts=new Date(s.starts_at as string).toISOString();await notifyCohort(tx,String(s.batch_id),"Class starting soon",`${s.title} starts at ${fmtLocal(new Date(starts),String(s.timezone||ctx.config.CAMPUS_TZ))}. Open your schedule to join.`,{key:`session-reminder:${s.id}:${starts}`,guard:{session:s.id,starts}})}
+    for(const s of sessions.rows){const starts=new Date(s.starts_at as string).toISOString();const message=`${s.title} starts at ${fmtLocal(new Date(starts),String(s.timezone||ctx.config.CAMPUS_TZ))}. Open your schedule to join.`,key=`session-reminder:${s.id}:${starts}`
+      if(s.batch_id)await notifyCohort(tx,String(s.batch_id),"Class starting soon",message,{key,guard:{session:s.id,starts}})
+      else await notifyInvited(tx,String(s.id),"Class starting soon",message,key)}
     // Learner and assessment pairs still owed a notice. Inserted set-wise with the keys and guards notify() would write;
     // `iso` matches Date.toISOString(), so rows from older releases still deduplicate.
     const owed=sql`(select * from (select distinct ao.id,ao.title,ao.quiz_id,g.student_id,

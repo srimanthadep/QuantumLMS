@@ -29,7 +29,7 @@ export const pageQuery = z.object({
 /** An ILIKE pattern that matches `q` literally anywhere in the text. */
 export const contains = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`
 
-/** preHandler: requires a valid Clerk session token, and optionally one of the given roles. */
+/** preHandler: requires a valid Cognito access token, and optionally one of the given roles. */
 export function authenticate(ctx: AppContext, roles?: Role[]) {
   return async (req: FastifyRequest, _reply: FastifyReply) => {
     const header = req.headers.authorization ?? ""

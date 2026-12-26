@@ -1,4 +1,5 @@
 import { isoDay } from "@/lib/utils"
+import type { SignInDetails } from "@/components/admin/SignInDetailsDialog"
 import { useState, useEffect, useCallback } from "react"
 import { api } from "@/lib/api"
 
@@ -92,6 +93,7 @@ export interface AdminTeacher {
   status: "Live Now" | "Available" | "In Review" | "Off-Duty"
   avatar: string
   attendanceRate: number
+  username?: string | null
 }
 
 export interface AdminStudent {
@@ -108,6 +110,7 @@ export interface AdminStudent {
   attendanceRate: number
   evaluationScore: number
   status: "Active" | "Completed" | "At Risk" | "Paused"
+  username?: string | null
 }
 
 /** Counts over every student (GET /admin/students/summary). `growth`: totals at the end of each of the last 8 weeks. */
@@ -350,6 +353,7 @@ export function mapApiStudent(s: any): AdminStudent {
     attendanceRate: 0,
     evaluationScore: 0,
     status: s.status,
+    username: s.username,
   }
 }
 
@@ -410,6 +414,7 @@ export function useAdminStore() {
           status: t.disabled_at ? "Off-Duty" : t.provisioning_state !== "active" ? "In Review" : "Available",
           avatar: t.avatar || "",
           attendanceRate: 0,
+          username: t.username,
         })),
       )
     }
@@ -659,9 +664,16 @@ export function useAdminStore() {
     [refreshCourses, refreshOperations],
   )
 
+  // Sign-in details the server just issued; the portal shows them once.
+  const [signIn, setSignIn] = useState<SignInDetails | null>(null)
+  const resetPassword = useCallback(async (accountId: string) => {
+    const res = await api.post<{ sign_in: SignInDetails }>(`/admin/accounts/${accountId}/reset-password`, {})
+    setSignIn(res.sign_in)
+  }, [])
   const addTeacher = useCallback(async (teacherData: Omit<AdminTeacher, "id" | "studentCount" | "attendanceRate">) => {
-    const response = await api.post<{ teacher: { id: string } }>("/admin/teachers", { name: teacherData.name, email: teacherData.email,
+    const response = await api.post<{ teacher: { id: string }; sign_in: SignInDetails }>("/admin/teachers", { name: teacherData.name, email: teacherData.email,
       role: teacherData.role, course_ids: teacherData.assignedCourses })
+    setSignIn(response.sign_in)
     await refreshOperations()
     return response.teacher
   }, [refreshOperations])
@@ -685,7 +697,7 @@ export function useAdminStore() {
       status: "Active" | "Waitlisted"
       autoWaitlistWhenFull: boolean
     }) => {
-      const res = await api.post<{ admission?: { addedCount: number; waitlistedCount: number; skippedCount: number } }>("/admin/students/enrol", {
+      const res = await api.post<{ admission?: { addedCount: number; waitlistedCount: number; skippedCount: number }; sign_in: SignInDetails | null }>("/admin/students/enrol", {
         student_ids: input.studentIds,
         name: input.name,
         email: input.email,
@@ -695,6 +707,7 @@ export function useAdminStore() {
         status: input.status,
         auto_waitlist_when_full: input.autoWaitlistWhenFull,
       })
+      if (res.sign_in) setSignIn(res.sign_in)
       await Promise.allSettled([refreshCourses(), refreshOperations()])
       return res.admission
     },
@@ -737,6 +750,9 @@ export function useAdminStore() {
     fetchCandidates,
     updateBatchStudent,
     removeStudentFromBatch,
+    signIn,
+    setSignIn,
+    resetPassword,
     addTeacher,
     updateTeacher,
     deleteTeacher,

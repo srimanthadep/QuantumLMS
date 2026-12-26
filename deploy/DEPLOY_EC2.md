@@ -33,9 +33,7 @@ on the server over SSH.
 
 - **Database:** an empty PostgreSQL 15+ you can reach from the internet with TLS (Supabase project: Settings, Database,
   *Session pooler* connection string; or RDS). Do **not** run `db:seed` against it: it is demo data only.
-- **Clerk:** a *production* instance for `quantumschool.ai` (Clerk Dashboard, Configure, Domains). Clerk shows DNS
-  records (`clerk.lms…`, `accounts.lms…`, mail records); add them in Route 53 in step 3. Note the `pk_live_…` and
-  `sk_live_…` keys.
+- **Sign-in:** Amazon Cognito, created in step 11 with `deploy/cognito-setup.sh`. Run that script before step 8 needs its ids.
 - **Route 53:** a public hosted zone for `quantumschool.ai`. Look up its id:
   ```bash
   aws route53 list-hosted-zones-by-name --dns-name quantumschool.ai --query "HostedZones[0].Id" --output text
@@ -98,7 +96,7 @@ EOF
 aws route53 change-resource-record-sets --hosted-zone-id $ZONE --change-batch file:///tmp/lms-dns.json
 ```
 
-Also add the records Clerk lists for the production instance. Wait until both names resolve to the Elastic IP
+Wait until both names resolve to the Elastic IP
 (Let's Encrypt checks this in step 7):
 
 ```bash
@@ -151,7 +149,7 @@ openssl rand -base64 48 | tr -d '/+=' | cut -c1-48                    # → LIVE
 nano .env
 ```
 
-Fill in `DATABASE_URL`, both Clerk keys, `UPLOAD_SIGNING_SECRET`, the LiveKit pair and (optional) `GEMINI_API_KEY`.
+Fill in `DATABASE_URL`, the three `COGNITO_*` ids (step 11), `UPLOAD_SIGNING_SECRET`, the LiveKit pair and (optional) `GEMINI_API_KEY`.
 If the database certificate needs its own CA, copy it to `deploy/certs/db-ca.pem` and set
 `DATABASE_CA_CERT=/app/certs/db-ca.pem`. Check that Compose reads everything:
 
@@ -204,12 +202,22 @@ docker compose logs --tail=50 livekit
 curl -fsS https://live.lms.quantumschool.ai/          # prints OK
 ```
 
-## 11. Clerk and the first admin
+## 11. Cognito and the first accounts
 
-1. Clerk Dashboard (production), Sessions, Customize session token: `{ "role": "{{user.public_metadata.role}}" }`
-2. Open https://lms.quantumschool.ai, sign up once.
-3. Clerk Dashboard, Users, that user, Public metadata: `{ "role": "Super Admin" }`. Sign out and in again.
-   Teachers and others are then invited from the admin screens.
+1. In the AWS console open CloudShell in the server's region, upload `deploy/cognito-setup.sh` and run
+   `bash cognito-setup.sh <instance id>`. It creates the user pool, the web client, a group per role and an IAM role for
+   the server limited to that pool, then prints the `COGNITO_*` lines for `deploy/.env`.
+2. Optional: set `INITIAL_PASSWORD` in `deploy/.env`, the password new accounts start with until their first sign-in.
+3. Rebuild and restart (the web app has the client id built in): `docker compose up -d --build`.
+4. Create accounts from a file with lines `role,username,email,full name` (needs `INITIAL_PASSWORD`):
+   ```bash
+   docker compose exec -T api node dist/auth/create-accounts.js < accounts.csv
+   ```
+   Sign in as the Super Admin right away and choose a new password. Teachers and students are then added from the
+   admin screens. Don't keep `accounts.csv` in the repository.
+
+Cognito sends the sign-up and reset codes itself, at most 50 emails a day. For more, connect Amazon SES to the pool
+(Cognito console, the pool, Authentication methods, Email).
 
 ## 12. Acceptance checks
 

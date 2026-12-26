@@ -41,18 +41,18 @@ export function AddTeacherModal({ isOpen, onClose, onAdd, courses }: {
     try {
       await onAdd({ name, email, role, title: "", specialization: "", assignedCourses: role === "Lead Instructor" && courseId ? [courseId] : [], activeBatches: [], status: "Available", avatar: "" })
       setName(""); setEmail(""); onClose()
-    } catch (e) { setError(e instanceof Error ? e.message : "Unable to send invitation") }
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to create the account") }
     finally { setBusy(false) }
   }
   return <Dialog open={isOpen} onOpenChange={open => { if (!open && !busy) onClose() }}><DialogContent className="max-w-lg">
-    <DialogHeader><DialogTitle>Invite faculty</DialogTitle><DialogDescription>Create an account and send a sign-in invitation to their email.</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>Add teacher</DialogTitle><DialogDescription>Creates their account. You'll see their username and starting password next, and we email it to them.</DialogDescription></DialogHeader>
     <form onSubmit={submit} className="space-y-4">
       <label className="block space-y-2 text-sm">Full name<Input required minLength={2} value={name} onChange={e => setName(e.target.value)} /></label>
       <label className="block space-y-2 text-sm">Email<Input required type="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label className="block space-y-2 text-sm">Role<CustomSelect value={role} onChange={v => setRole(v as typeof role)} options={["Lead Instructor", "Evaluator"]} /></label>
       {role === "Lead Instructor" && <label className="block space-y-2 text-sm">Course assignment (optional)<select className="h-10 w-full rounded-lg border border-border bg-surface px-3" value={courseId} onChange={e => setCourseId(e.target.value)}><option value="">Assign later</option>{courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      <DialogFooter><Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Sending invitation…" : "Send invitation"}</Button></DialogFooter>
+      <DialogFooter><Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Creating account…" : "Create account"}</Button></DialogFooter>
     </form>
   </DialogContent></Dialog>
 }

@@ -10,6 +10,7 @@ import {
   GraduationCap,
   Info,
   Layers,
+  KeyRound,
   MoreHorizontal,
   Pencil,
   Search,
@@ -52,6 +53,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { SegmentedControl } from "@/components/ui/tabs"
+import ResetPasswordDialog from "./shared/ResetPasswordDialog"
 import { mapApiStudent, type AdminStudent, type StudentSummary, type useAdminStore } from "@/data/adminStore"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -76,7 +78,7 @@ interface Learner {
   joinedAt: number | null
 }
 
-type PendingAction = { kind: "rename" | "disable"; learner: Learner }
+type PendingAction = { kind: "rename" | "disable" | "reset"; learner: Learner }
 
 const PAGE_SIZE = 20
 
@@ -178,12 +180,14 @@ function LearnerActionsMenu({
   learner,
   onView,
   onRename,
+  onReset,
   onCopyEmail,
   onDisable,
 }: {
   learner: Learner
   onView: () => void
   onRename: () => void
+  onReset: () => void
   onCopyEmail: () => void
   onDisable: () => void
 }) {
@@ -209,6 +213,10 @@ function LearnerActionsMenu({
           <DropdownMenuItem onSelect={onRename}>
             <Pencil className="h-4 w-4" />
             Edit name
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={learner.disabled} onSelect={onReset}>
+            <KeyRound className="h-4 w-4" />
+            Reset password
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={onCopyEmail}>
             <Copy className="h-4 w-4" />
@@ -457,6 +465,21 @@ export default function StudentsView({
       setActionError(
         err instanceof Error ? err.message : "Could not save the name.",
       )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleReset = async () => {
+    if (!action || busy) return
+    setBusy(true)
+    setActionError("")
+    try {
+      await store.resetPassword(action.learner.student.id)
+      setActionOpen(false)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not reset the password.")
     } finally {
       setBusy(false)
     }
@@ -750,6 +773,7 @@ export default function StudentsView({
                                 className="truncate text-xs text-muted-foreground"
                                 title={learner.student.email}
                               >
+                                {learner.student.username ? `${learner.student.username} · ` : ""}
                                 {learner.student.email}
                               </div>
                               <div className="mt-0.5 text-[11px] text-subtle-foreground sm:hidden">
@@ -778,6 +802,7 @@ export default function StudentsView({
                               learner={learner}
                               onView={() => openProfile(learner)}
                               onRename={() => openAction("rename", learner)}
+                              onReset={() => openAction("reset", learner)}
                               onCopyEmail={() => void copyEmail(learner)}
                               onDisable={() => openAction("disable", learner)}
                             />
@@ -1002,6 +1027,8 @@ export default function StudentsView({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ResetPasswordDialog name={actionOpen && action?.kind === "reset" ? action.learner.name : null} busy={busy} error={actionError} onClose={closeAction} onConfirm={() => void handleReset()} />
 
       {/* Disable account */}
       <Dialog

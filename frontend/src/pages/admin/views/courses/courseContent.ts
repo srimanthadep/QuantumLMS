@@ -55,6 +55,8 @@ export interface CourseDetailRecord {
   capacity: number | string
   status: "Published" | "Draft" | "Archived"
   image?: string
+  /** Everyone who teaches it, the lead instructor included. */
+  teacher_ids?: string[]
 }
 
 export interface CourseDetailResponse {

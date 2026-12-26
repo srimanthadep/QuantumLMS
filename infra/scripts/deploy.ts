@@ -1,10 +1,10 @@
 // Deploys Quantum LMS to AWS:
-//   1. the web app, built with the Clerk publishable key into frontend/dist-aws;
+//   1. the web app, built with the Cognito client id into frontend/dist-aws;
 //   2. the App stack (network, API, uploads, site), which uploads that build.
 //
 // From infra/:
-//   npm run deploy -- --secret-arn <DATABASE_URL secret ARN> --clerk-secret-arn <CLERK_SECRET_KEY secret ARN>
-//     --clerk-publishable-key <pk_live_…> [--region eu-north-1] [--profile <aws profile>]
+//   npm run deploy -- --secret-arn <DATABASE_URL secret ARN> --user-pool-id <id> --client-id <id>
+//     [--region eu-north-1] [--profile <aws profile>]
 // Run it again after any change: unchanged stacks are skipped, and the web app and API image are rebuilt.
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
@@ -19,10 +19,9 @@ const secretArn = option("secret-arn") ?? process.env.DATABASE_SECRET_ARN
 const region = option("region") ?? "eu-north-1"
 const prefix = option("prefix") ?? "QuantumLms"
 const profile = option("profile")
-const clerkSecretArn = option("clerk-secret-arn") ?? process.env.CLERK_SECRET_ARN
-const clerkPublishableKey = option("clerk-publishable-key") ?? process.env.VITE_CLERK_PUBLISHABLE_KEY
-if (!clerkSecretArn?.startsWith("arn:aws:secretsmanager:") || !clerkPublishableKey?.startsWith("pk_")) {
-  console.error("Pass the Clerk settings: --clerk-secret-arn arn:aws:secretsmanager:... (holds CLERK_SECRET_KEY) and --clerk-publishable-key pk_live_...")
+const userPoolId = option("user-pool-id"), clientId = option("client-id")
+if (!userPoolId || !clientId) {
+  console.error("Pass the Cognito pool: --user-pool-id and --client-id (deploy/cognito-setup.sh creates it and prints both).")
   process.exit(1)
 }
 if (!secretArn || !secretArn.startsWith("arn:aws:secretsmanager:")) {
@@ -48,7 +47,8 @@ writeFileSync(
   path.join(frontend, ".env.aws.local"),
   [
     "# Written by infra/scripts/deploy.ts for the AWS build (vite build --mode aws). Public values, not secrets.",
-    `VITE_CLERK_PUBLISHABLE_KEY=${clerkPublishableKey}`,
+    `VITE_COGNITO_REGION=${region}`,
+    `VITE_COGNITO_CLIENT_ID=${clientId}`,
     "VITE_API_URL=",
     "",
   ].join("\n"),
@@ -57,7 +57,6 @@ if (!existsSync(path.join(frontend, "node_modules"))) run("npm", ["install"], fr
 run("npm", ["run", "build", "--", "--mode", "aws", "--outDir", "dist-aws"], frontend)
 
 // 2. Everything else. Docker must be running: CDK builds the API image from backend/Dockerfile.
-run("npx", ["cdk", "deploy", `${prefix}App`, "-c", `databaseSecretArn=${secretArn}`, "-c", `clerkSecretArn=${clerkSecretArn}`, ...common, "--outputs-file", outputsFile], infra)
+run("npx", ["cdk", "deploy", `${prefix}App`, "-c", `databaseSecretArn=${secretArn}`, "-c", `cognitoUserPoolId=${userPoolId}`, "-c", `cognitoClientId=${clientId}`, ...common, "--outputs-file", outputsFile], infra)
 const app = JSON.parse(readFileSync(path.join(infra, outputsFile), "utf8"))[`${prefix}App`] as { SiteUrl?: string } | undefined
 console.log(`\nDeployed. The site: ${app?.SiteUrl ?? "(see the SiteUrl output)"}`)
-console.log("Add the site's domain to your Clerk production instance (Clerk Dashboard > Domains) so sign-in works there.")

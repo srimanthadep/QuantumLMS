@@ -18,7 +18,6 @@ import {
 import { Avatar } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { DateTimePicker } from "@/components/ui/date-picker"
 import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -29,6 +28,7 @@ import { Switch } from "@/components/ui/switch"
 import { api } from "@/lib/api"
 import { cn, dayInZone, fromZoneInput, lastDayInZone, toZoneInput, zoneLabel } from "@/lib/utils"
 import ConfirmDialog, { type ConfirmRequest } from "../shared/ConfirmDialog"
+import TeacherPicker from "../shared/TeacherPicker"
 import { formatINR } from "../courses/courseTheme"
 import { formatShortDateRange } from "./batchTheme"
 import { InlineAlert, SectionCard, StickySaveBar, TabHeader } from "./parts"
@@ -306,32 +306,7 @@ export default function BatchAdmissionPanel({ batchId, revision, onEditDetails, 
               </Badge>
             }
           >
-            {teachers.length ? (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {teachers.map((t) => {
-                  const on = draft.selected.includes(t.id)
-                  return (
-                    <label
-                      key={t.id}
-                      className={cn("flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors", on ? "border-primary-border bg-primary-soft/60" : "border-border hover:bg-surface-2")}
-                    >
-                      <Checkbox
-                        aria-label={t.name}
-                        checked={on}
-                        onCheckedChange={(checked) => patch({ selected: checked ? [...draft.selected, t.id].sort() : draft.selected.filter((id) => id !== t.id) })}
-                      />
-                      <Avatar name={t.name} size="sm" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-foreground">{t.name}</span>
-                        <span className="block text-caption text-muted-foreground">Teacher</span>
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
-            ) : (
-              <p className="rounded-md border border-dashed border-border-strong p-5 text-center text-sm text-muted-foreground">No active teachers yet. Add one from Teachers first.</p>
-            )}
+            <TeacherPicker teachers={teachers} selected={draft.selected} onChange={(selected) => patch({ selected })} />
           </SectionCard>
 
           {/* Exceptions */}

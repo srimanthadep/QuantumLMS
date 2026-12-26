@@ -18,7 +18,7 @@ export interface RoomPass {
   token: string
   room: string
   role: "host" | "learner"
-  session: { id: string; title: string; status: string; starts_at: string; ends_at: string; timezone: string; batch_name: string }
+  session: { id: string; title: string; status: string; starts_at: string; ends_at: string; timezone: string; batch_name: string; /** False for classes outside a batch: there is no Recordings page to keep the file on. */ recordable: boolean }
 }
 
 type Stage = { kind: "loading" } | { kind: "error"; message: string } | { kind: "lobby"; pass: RoomPass } | { kind: "live"; pass: RoomPass; choices: LocalUserChoices } | { kind: "left"; pass: RoomPass; reason: string }

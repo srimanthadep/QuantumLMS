@@ -11,6 +11,7 @@ import {
   CreateBatchModal,
 } from "@/components/AdminModals"
 import AddLearnersSheet from "@/components/admin/AddLearnersSheet"
+import SignInDetailsDialog from "@/components/admin/SignInDetailsDialog"
 import { usePendingApprovals } from "./views/shared/usePendingApprovals"
 
 const OverviewView = lazy(() => import("./views/OverviewView"))
@@ -19,6 +20,7 @@ const BatchesView = lazy(() => import("./views/BatchesView"))
 const CourseWorkspacePage = lazy(() => import("./views/courses/CourseWorkspacePage"))
 const BatchWorkspacePage = lazy(() => import("./views/batches/BatchWorkspacePage"))
 const TeachersView = lazy(() => import("./views/TeachersView"))
+const LiveClassesView = lazy(() => import("./views/LiveClassesView"))
 const StudentsView = lazy(() => import("./views/StudentsView"))
 const OrdersView = lazy(() => import("./views/OrdersView"))
 const AlumniView = lazy(() => import("./views/AlumniView"))
@@ -47,6 +49,7 @@ const NAV_PATHS: Record<string, string> = {
   approvals: "/admin/approvals",
   courses: "/admin/courses",
   batches: "/admin/batches",
+  live: "/admin/live",
   teachers: "/admin/teachers",
   students: "/admin/students",
   alumni: "/admin/alumni",
@@ -193,6 +196,7 @@ export default function AdminPortal({
               path="/alumni"
               element={<AlumniView onToast={onToast} />}
             />
+            <Route path="/live" element={<LiveClassesView store={store} />} />
             <Route path="/uploads" element={<VideoUploadsView onToast={onToast} />} />
             <Route
               path="/settings"
@@ -214,6 +218,8 @@ export default function AdminPortal({
       />
 
       <AddLearnersSheet open={isManualEnrolOpen} onOpenChange={setIsManualEnrolOpen} store={store} onToast={onToast} />
+
+      <SignInDetailsDialog details={store.signIn} onClose={() => store.setSignIn(null)} />
 
       <AddTeacherModal
         isOpen={isAddTeacherOpen}

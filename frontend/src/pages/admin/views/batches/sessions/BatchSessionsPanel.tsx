@@ -6,11 +6,13 @@ import {
   CalendarX2,
   Clapperboard,
   History,
+  Link2,
   MoreHorizontal,
   MousePointerClick,
   Radio,
   RefreshCw,
   Square,
+  UserPlus,
   Video,
 } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
@@ -43,6 +45,7 @@ const STATUS_TONE: Record<DatedSession["status"], BadgeTone> = { Scheduled: "inf
 const OP_TITLE: Record<Operation, string> = { attendance: "Join records", reschedule: "Reschedule class", cancel: "Cancel class", override: "Override status" }
 
 const inStartWindow = (s: DatedSession, clock: number) => s.status === "Scheduled" && clock >= Date.parse(s.starts_at) - s.join_before_minutes * 60000 && clock <= Date.parse(s.ends_at)
+const invited = (s: DatedSession) => `${s.invited_count ?? 0} invited`
 /** Opening the classroom marks the class live, but only once its start window is open. */
 const hostLabel = (s: DatedSession, canStart: boolean) => (s.status === "Live" ? "Join class" : canStart ? "Start class" : "Open classroom")
 
@@ -75,6 +78,8 @@ interface BatchSessionsPanelProps {
   onManageRecording?: (sessionId: string) => void
   title?: string
   description?: string
+  /** The Live classes page: classes for invited people instead of a batch's own. `version` changes when one is added. */
+  meetings?: { onNew: () => void; onInvite: (s: DatedSession) => void; version: number }
 }
 
 /** Live sessions for one batch (or all of a teacher's): next class, an agenda grouped by day, and every class action. */
@@ -85,6 +90,7 @@ export default function BatchSessionsPanel({
   onManageRecording,
   title = "Live sessions",
   description = "Every class for this batch, shown in the batch's timezone.",
+  meetings,
 }: BatchSessionsPanelProps) {
   const navigate = useNavigate()
   const [scheduleFor, setScheduleFor] = useState<string | null>(null)
@@ -108,9 +114,11 @@ export default function BatchSessionsPanel({
   const [records, setRecords] = useState<JoinRecord[]>([])
   const [dialogError, setDialogError] = useState("")
 
+  const meetingsOnly = Boolean(meetings)
+  const version = meetings?.version
   const reload = useCallback(async () => {
     try {
-      const r = await api.get<{ sessions: DatedSession[]; now: string }>(`/sessions?${new URLSearchParams(batchId ? { batch_id: batchId } : {})}`, { bypassCache: true })
+      const r = await api.get<{ sessions: DatedSession[]; now: string }>(`/sessions?${new URLSearchParams(meetingsOnly ? { meetings: "true" } : batchId ? { batch_id: batchId } : {})}`, { bypassCache: true })
       setSessions(r.sessions)
       setOffset(Date.parse(r.now) - Date.now())
       setError("")
@@ -119,12 +127,12 @@ export default function BatchSessionsPanel({
     } finally {
       setLoading(false)
     }
-  }, [batchId])
+  }, [batchId, meetingsOnly])
   useEffect(() => {
     void reload()
     const t = window.setInterval(() => void reload(), 15000)
     return () => window.clearInterval(t)
-  }, [reload])
+  }, [reload, version])
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(t)
@@ -219,7 +227,11 @@ export default function BatchSessionsPanel({
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Reload classes" onClick={() => void reload()}>
           <RefreshCw aria-hidden="true" />
         </Button>
-        {batchId ? (
+        {meetings ? (
+          <Button type="button" size="sm" leftIcon={<Video aria-hidden="true" />} onClick={meetings.onNew}>
+            New live class
+          </Button>
+        ) : batchId ? (
           <Button type="button" size="sm" leftIcon={<CalendarPlus aria-hidden="true" />} onClick={() => setScheduling(true)}>
             Schedule classes
           </Button>
@@ -268,7 +280,7 @@ export default function BatchSessionsPanel({
               </p>
               <p className="mt-1 truncate text-[15px] font-semibold text-foreground">{nextClass.title}</p>
               <p className="truncate text-caption text-muted-foreground">
-                {dayHeading(nextClass.starts_at, nextClass.timezone)} · {formatTime(nextClass.starts_at, nextClass.timezone)} · {nextClass.teacher_name ?? "Teacher pending"}
+                {dayHeading(nextClass.starts_at, nextClass.timezone)} · {formatTime(nextClass.starts_at, nextClass.timezone)} · {meetings ? invited(nextClass) : (nextClass.teacher_name ?? "Teacher pending")}
               </p>
             </div>
             <Button size="sm" className="shrink-0" leftIcon={<Video aria-hidden="true" />} onClick={() => openHost(nextClass)}>
@@ -317,8 +329,13 @@ export default function BatchSessionsPanel({
             <EmptyBlock
               icon={Video}
               title={view === "past" ? "No past classes yet" : "No classes scheduled"}
-              description={role === "Teacher" ? "Schedule weekly classes or a single session for one of your batches." : "Assign a teacher in Admissions & team, then schedule weekly classes or a single session."}
+              description={meetings ? "Start one now or pick any day, then choose who to invite. They all get an email." : role === "Teacher" ? "Schedule weekly classes or a single session for one of your batches." : "Assign a teacher in Admissions & team, then schedule weekly classes or a single session."}
             >
+              {view !== "past" && meetings && (
+                <Button size="sm" leftIcon={<Video aria-hidden="true" />} onClick={meetings.onNew}>
+                  New live class
+                </Button>
+              )}
               {view !== "past" && batchId && (
                 <Button size="sm" leftIcon={<CalendarPlus aria-hidden="true" />} onClick={() => setScheduling(true)}>
                   Schedule classes
@@ -349,11 +366,15 @@ export default function BatchSessionsPanel({
                           <div className="min-w-0 flex-1">
                             <p className={cn("truncate text-sm font-medium text-foreground", s.status === "Cancelled" && "line-through")}>{s.title}</p>
                             <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
-                              <span className="flex items-center gap-1.5">
-                                <Avatar name={s.teacher_name || "?"} size="xs" />
-                                {s.teacher_name ?? "Teacher pending"}
-                              </span>
-                              {!batchId && (
+                              {meetings ? (
+                                <span>{invited(s)}</span>
+                              ) : (
+                                <span className="flex items-center gap-1.5">
+                                  <Avatar name={s.teacher_name || "?"} size="xs" />
+                                  {s.teacher_name ?? "Teacher pending"}
+                                </span>
+                              )}
+                              {!batchId && !meetings && (
                                 <>
                                   <span aria-hidden="true">·</span>
                                   <span className="font-medium text-foreground/80">{s.batch_name}</span>
@@ -403,6 +424,16 @@ export default function BatchSessionsPanel({
                               <DropdownMenuItem onSelect={() => void openDialog(s, "attendance")}>
                                 <MousePointerClick className="h-4 w-4" aria-hidden="true" /> Join records
                               </DropdownMenuItem>
+                              {meetings && eligible && (
+                                <>
+                                  <DropdownMenuItem onSelect={() => meetings.onInvite(s)}>
+                                    <UserPlus className="h-4 w-4" aria-hidden="true" /> Invited people
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => void run(s.id, async () => { await navigator.clipboard.writeText(`${window.location.origin}/live/${s.id}`); setMessage("Link copied. Only invited people can join with it.") })}>
+                                    <Link2 className="h-4 w-4" aria-hidden="true" /> Copy link
+                                  </DropdownMenuItem>
+                                </>
+                              )}
                               {beforeStart && (
                                 <DropdownMenuItem onSelect={() => void openDialog(s, "reschedule")}>
                                   <CalendarClock className="h-4 w-4" aria-hidden="true" /> Reschedule

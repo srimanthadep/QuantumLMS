@@ -260,7 +260,7 @@ function Stage({ pass, onRecording }: { pass: RoomPass; onRecording: (file: Blob
               <MonitorUp className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
-          {host && (
+          {host && pass.session.recordable && (
             <button
               type="button"
               aria-pressed={recording}

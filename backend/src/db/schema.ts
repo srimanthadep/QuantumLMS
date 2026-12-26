@@ -17,13 +17,14 @@ export const roll_number_seq = lms.sequence("roll_number_seq", { startWith: 100 
 export const ticket_number_seq = lms.sequence("ticket_number_seq", { startWith: 92146 })
 
 /**
- * Every account. Clerk owns sign-in: auth_subject is the Clerk user id of the row, null for seeded demo learners (who
- * can't sign in) and for invited people until their first sign-in. The role follows the user's Clerk public metadata.
+ * Every account. Amazon Cognito owns sign-in: auth_subject is the Cognito user id and username the name people sign in with,
+ * both null for accounts without a sign-in. The role follows the user's Cognito group. One email can hold one account per role.
  * sessions_revoked_at is set by "sign out of all devices": access tokens issued at or before it are refused.
  */
 export const users = lms.table("users", {
   id: uuid().primaryKey().defaultRandom().notNull(),
   auth_subject: text(),
+  username: text(),
   disabled_at: timestamp({ withTimezone: true }),
   provisioning_state: text().notNull().default("active"),
   email: text().notNull(),
@@ -37,7 +38,8 @@ export const users = lms.table("users", {
   sessions_revoked_at: timestamp({ withTimezone: true, mode: "date" }),
 }, (table) => [
   unique("users_auth_subject_key").on(table.auth_subject),
-  uniqueIndex("users_email_key").using("btree", sql`lower(${table.email})`),
+  unique("users_username_key").on(table.username),
+  uniqueIndex("users_email_role_key").using("btree", sql`lower(${table.email})`, table.role),
   check("users_role_check", sql`role = ANY (ARRAY['Student'::text, 'Teacher'::text, 'Evaluator'::text, 'Support'::text, 'Admin'::text, 'Super Admin'::text])`),
   check("users_full_name_check", sql`(char_length(full_name) >= 1) AND (char_length(full_name) <= 120)`),
   check("users_avatar_url_check", sql`(avatar_url IS NULL) OR (avatar_url ~ '^(https://|/assets/|/api/files/)'::text)`),
@@ -1339,13 +1341,18 @@ export const seat_reservations = lms.table("seat_reservations", {
 export const live_sessions = lms.table("live_sessions", {
   schedule_rule_id: text().references(() => schedule_rules.id), schedule_version: integer(), local_date: text(), timezone: text().notNull().default("Asia/Kolkata"),
   updated_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  id: text().primaryKey(), batch_id: text().notNull().references(() => cohort_batches.id),
+  // No batch: a class an administrator set up on the Live classes page; its people are in session_invites.
+  id: text().primaryKey(), batch_id: text().references(() => cohort_batches.id),
   teacher_id: uuid().references(() => users.id), occurrence_key: text().notNull().unique(), title: text().notNull(),
   starts_at: timestamp({ withTimezone: true }).notNull(), ends_at: timestamp({ withTimezone: true }).notNull(),
   status: text().notNull().default("Scheduled"), actual_start: timestamp({ withTimezone: true }), actual_end: timestamp({ withTimezone: true }),
   created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
 }, t => [index("sessions_batch_start_idx").on(t.batch_id, t.starts_at), check("session_dates", sql`${t.ends_at} > ${t.starts_at}`),
   check("session_status", sql`${t.status} in ('Scheduled','Live','Ended','Cancelled')`)]);
+export const session_invites = lms.table("session_invites", {
+  session_id: text().notNull().references(() => live_sessions.id, { onDelete: "cascade" }), user_id: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+  created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.session_id, t.user_id] }), index("session_invites_user_idx").on(t.user_id)]);
 
 export const orders = lms.table("orders", {
   id: text().primaryKey(), student_id: uuid().notNull().references(() => users.id), offer_id: text().notNull().references(() => course_offers.id),

@@ -1,7 +1,7 @@
 import { resetPrivateSession } from "@/lib/sessionBoundary"
 import { clearAll } from "@/lib/resource"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { useAuth, useUser } from "@clerk/react"
+import { signOutHere, useSignedInId } from "@/lib/auth"
 import * as Sentry from "@sentry/react"
 import type { CurrentUser, UserRole } from "@/types"
 
@@ -19,14 +19,14 @@ const ROLES = Object.keys(ROLE_HOME) as UserRole[]
 const SIGNED_OUT: CurrentUser = { id: "", name: "", role: "Student", email: "" }
 
 interface SessionValue {
-  /** True while Clerk loads or the API is asked who the signed-in person is. Guards wait instead of redirecting. */
+  /** True while the API is asked who the signed-in person is. Guards wait instead of redirecting. */
   isLoading: boolean
   isAuthenticated: boolean
   role: UserRole
   user: CurrentUser
   /** Why the account couldn't be opened (for example, disabled by an admin). */
   error: string | null
-  /** Signs out of Clerk on this device and clears cached data. */
+  /** Signs out on this device and clears cached data. */
   logout: () => void
   /** Updates the signed-in user's display fields (portals sync them from their profile). */
   updateUser: (patch: Partial<Omit<CurrentUser, "role">>) => void
@@ -50,12 +50,10 @@ interface MeResponse {
 }
 
 /**
- * The signed-in person, from Clerk (are they signed in?) and the API (which account and role is that?). Sign-in itself
- * happens in Clerk's components; nothing about the session is stored by the app.
+ * The signed-in person, from Cognito (are they signed in? see lib/auth.ts) and the API (which account and role is that?).
  */
 export default function SessionProvider({ children }: { children: ReactNode }) {
-  const { isLoaded, isSignedIn, userId, signOut } = useAuth()
-  const { user: clerkUser } = useUser()
+  const userId = useSignedInId()
   const [user, setUser] = useState<CurrentUser>(SIGNED_OUT)
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -81,8 +79,7 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
 
   // A new person signing in (or out) starts from a clean cache, so one account never sees another's data.
   useEffect(() => {
-    if (!isLoaded) return
-    if (!isSignedIn || !userId) {
+    if (!userId) {
       asking.current = null
       setUser(SIGNED_OUT)
       setLoadedFor(null)
@@ -92,9 +89,9 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
     if (loadedFor === userId || asking.current === userId) return
     resetPrivateSession()
     clearAll()
-    setUser({ ...SIGNED_OUT, name: clerkUser?.fullName ?? "", email: clerkUser?.primaryEmailAddress?.emailAddress ?? "", avatar: clerkUser?.imageUrl })
+    setUser(SIGNED_OUT)
     void load(userId)
-  }, [isLoaded, isSignedIn, userId, loadedFor, load, clerkUser])
+  }, [userId, loadedFor, load])
 
   const logout = useCallback(() => {
     resetPrivateSession()
@@ -102,8 +99,8 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
     asking.current = null
     setUser(SIGNED_OUT)
     setLoadedFor(null)
-    void signOut().catch(() => undefined)
-  }, [signOut])
+    void signOutHere()
+  }, [])
 
   const updateUser = useCallback((patch: Partial<Omit<CurrentUser, "role">>) => {
     setUser((s) => ((Object.keys(patch) as (keyof typeof patch)[]).some((k) => patch[k] !== s[k]) ? { ...s, ...patch } : s))
@@ -130,8 +127,8 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
     window.location.reload()
   }, [role])
 
-  const isLoading = !isLoaded || (Boolean(isSignedIn) && loadedFor !== userId)
-  const isAuthenticated = Boolean(isSignedIn) && loadedFor === userId && !error && Boolean(user.id)
+  const isLoading = Boolean(userId) && loadedFor !== userId
+  const isAuthenticated = Boolean(userId) && loadedFor === userId && !error && Boolean(user.id)
 
   // Tag Sentry errors with who hit them: the id and role only, never the name or email.
   useEffect(() => {

@@ -1,4 +1,7 @@
-# Archived: the AWS Cognito sign-in (before Clerk)
+# Archived: the first AWS Cognito sign-in
+
+> The app uses Cognito again, rebuilt around usernames in `backend/src/auth/` and `frontend/src/lib/auth.ts`. This older copy
+> is only a reference; don't restore it.
 
 This folder keeps the sign-in code the app used before it moved to **Clerk**, exactly as it was in commit `d45d793`.
 Nothing here is built, typechecked, linted or deployed; it is a reference copy. The folders mirror the project, so

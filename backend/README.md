@@ -1,6 +1,6 @@
 # Quantum LMS API
 
-The backend for the Quantum LMS portals: a Node.js API server on PostgreSQL, with sign-in through Clerk and uploads in
+The backend for the Quantum LMS portals: a Node.js API server on PostgreSQL, with sign-in through Amazon Cognito and uploads in
 Amazon S3. It is built to run on AWS (see [Deploying to AWS](#deploying-to-aws)).
 
 - **Server:** Node 22, TypeScript, [Fastify 5](https://fastify.dev), [Drizzle ORM](https://orm.drizzle.team) on
@@ -8,9 +8,8 @@ Amazon S3. It is built to run on AWS (see [Deploying to AWS](#deploying-to-aws))
 - **Database:** any PostgreSQL 15+. Development and the current deployment use a Supabase project **as plain
   PostgreSQL**: tables, constraints and indexes only, all in the `lms` schema. Nothing uses Supabase Auth, Storage, the
   REST/Data API, row-level security, SQL functions, triggers or pg_cron; every rule lives in this server.
-- **Sign-in:** Clerk. The browser signs in with Clerk's components and sends the session token; the API verifies it
-  with `@clerk/backend` (signature, expiry, authorized parties) and reads the role from the user's Clerk public
-  metadata (`role`), which only the API sets.
+- **Sign-in:** Amazon Cognito. The browser signs in with a username and sends the access token; the API verifies it with
+  `jose` (signature, issuer, client, expiry) and reads the role from the user's Cognito group, which only the API sets.
 - **Files:** S3 with presigned upload and download links. In development a local-disk driver serves HMAC-signed links
   from the API itself.
 
@@ -22,7 +21,7 @@ The teacher, support and admin portals still run on demo data in the browser.
 | --- | --- |
 | `src/server.ts`, `src/app.ts`, `src/bootstrap.ts` | Process entry, the Fastify app (security headers, CORS, rate limit, errors), wiring |
 | `src/config.ts` | Every setting, validated at startup (`.env.example` lists them) |
-| `src/auth/` | Clerk token verification, the Clerk Backend API gateway, first-sign-in account creation |
+| `src/auth/` | Cognito token verification, the Cognito gateway, account creation (one at a time and in bulk) |
 | `src/db/schema.ts` | The whole data model; `drizzle/` holds the generated migrations |
 | `src/db/seed/` | Course content, rubrics, the demo student and the demo evaluator's marking history |
 | `src/modules/student/` | `/api/student/*`: courses, quizzes, campus, community, career, support, evaluation results |
@@ -45,10 +44,15 @@ npm run db:seed                   # course content and rubrics
 npm run dev                       # the API on :4000, restarts on changes
 ```
 
-Sign-in needs Clerk keys: `CLERK_SECRET_KEY` in `backend/.env` and `VITE_CLERK_PUBLISHABLE_KEY` in
-`frontend/.env.local` (Clerk Dashboard > API keys, or `npx clerk@latest env pull`). Then run `npm run dev` in
-`frontend/`; Vite proxies `/api` to `localhost:4000`. In Clerk's development instance, emails containing
-`+clerk_test` accept the verification code `424242`.
+Sign-in needs a user pool. Locally that is an emulator, so no AWS account is needed:
+
+```powershell
+npm run cognito:local             # leave running in its own terminal
+npm run cognito:setup             # once: creates the pool, writes backend/.env and frontend/.env.local
+"Admin,admin,admin@example.com,Local Admin" | npm run accounts:create   # needs INITIAL_PASSWORD in backend/.env
+```
+
+Then run `npm run dev` in `frontend/`; Vite proxies `/api` to `localhost:4000`. On AWS, `deploy/cognito-setup.sh` creates the pool.
 
 ### Settings
 
@@ -56,8 +60,8 @@ Sign-in needs Clerk keys: `CLERK_SECRET_KEY` in `backend/.env` and `VITE_CLERK_P
 | --- | --- |
 | `DATABASE_URL`, `DATABASE_SSL`, `DATABASE_CA_CERT` | PostgreSQL connection; `require` = TLS without certificate checks, `verify` = checked against the CA |
 | `DATABASE_POOL_MAX` | Connections per API process. Supabase's session pooler allows 15 clients in total on the smallest compute size, so keep processes × this below it (or use the transaction pooler, port 6543; the API keeps no session state) |
-| `CLERK_SECRET_KEY` | Clerk secret key: verifies session tokens and calls Clerk's Backend API (server only) |
-| `CLERK_JWT_KEY`, `CLERK_AUTHORIZED_PARTIES`, `CLERK_INVITE_REDIRECT_URL` | Optional: networkless token checks, allowed sites (default `CORS_ORIGINS`), invitation landing page |
+| `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | The user pool and the web app's client. `COGNITO_ENDPOINT` is for the local emulator only |
+| `INITIAL_PASSWORD` | The password new accounts start with until their first sign-in (a random one each when unset) |
 | `STORAGE_DRIVER` | `s3` in AWS (`S3_BUCKET`, `S3_REGION`), `local` in development (`LOCAL_STORAGE_DIR`, `UPLOAD_SIGNING_SECRET`) |
 | `CORS_ORIGINS` | Browser origins allowed to call the API directly (not needed when the site reaches it through `/api` on the same origin) |
 | `DEMO_MODE` | Demo accounts, quick launch and "Reset demo data" |
@@ -66,15 +70,15 @@ Sign-in needs Clerk keys: `CLERK_SECRET_KEY` in `backend/.env` and `VITE_CLERK_P
 
 ## Accounts and roles
 
-- A Clerk user with no `role` in their public metadata is a **student**. The roles are `Student`, `Teacher`,
-  `Evaluator`, `Support`, `Admin` and `Super Admin`. Add `"role": "{{user.public_metadata.role}}"` to the Clerk
-  session token (Dashboard > Sessions) so role changes apply on the next token; a token without it keeps the role
-  the database already has, so nobody is demoted by a missing claim.
-- The first request of a new Clerk user creates its `lms.users` row from the Clerk profile (verified email, name) and
+- A Cognito user in no group is a **student**. The roles are `Student`, `Teacher`, `Evaluator`, `Support`, `Admin` and
+  `Super Admin`, one group each. A token without a group keeps the role the database already has.
+- Administrators add teachers and students in the admin portal. The person gets a username and a starting password they
+  must replace at the first sign-in. One email can have one account per role.
+- The first request of someone who signed up creates their `lms.users` row from the Cognito profile (verified email, name) and
   runs the role's onboarding: a student profile with starter courses, or an evaluator profile assigned to every
-  assessment that has a rubric. A row with the same verified email (an invited teacher, an account from before Clerk, or a seeded demo account)
-  is linked instead of duplicated. Admins invite teachers through Clerk invitations that carry the role.
-- **Sign out of all devices** (`POST /api/me/sign-out-everywhere`) revokes every Clerk session and stores
+  assessment that has a rubric. An existing learner row with
+  the same verified email and no sign-in yet is linked instead of duplicated.
+- **Sign out of all devices** (`POST /api/me/sign-out-everywhere`) ends every Cognito session and stores
   `users.sessions_revoked_at`; access tokens issued before it are refused at once.
 - **Demo accounts** (with `DEMO_MODE=true`): `aarav.mehta@learner.ai` / `DemoStudent2026` and
   `evaluator@quantumschool.ai` / `DemoEvaluator2026`. Their passwords are public, so password, two-factor and session
@@ -124,13 +128,14 @@ npm test                     # 46 integration tests: auth, student, evaluator (a
 npm run typecheck
 ```
 
-The tests use the real database with a local token issuer and a fake Clerk; each file tags the accounts it creates
+The tests use the real database with a local token issuer and a fake Cognito (`cognito.test.ts` uses the emulator); each file tags the accounts it creates
 and deletes them afterwards. Browser checks live in `.agents/tasks/redesign-premium-ui/tools/`: `student-flows.mjs`,
 `evaluator-flows.mjs` and `smoke.mjs` (they need the API and the site).
 
 ## Deploying to AWS
 
-`infra/` is an AWS CDK app (TypeScript) with one stack in one region (default `eu-north-1`); sign-in is Clerk (hosted):
+`infra/` is an AWS CDK app (TypeScript) with one stack in one region (default `eu-north-1`); sign-in is a Cognito user pool from
+`deploy/cognito-setup.sh`:
 
 - **App:** the **API** from `backend/Dockerfile` on **ECS Fargate** in private subnets, behind an internal Application
   Load Balancer that only CloudFront reaches (a VPC origin); `DATABASE_URL` comes from **Secrets Manager**; each
@@ -138,13 +143,12 @@ and deletes them afterwards. Browser checks live in `.agents/tasks/redesign-prem
   CORS for the site's origin). The **site** in a private S3 bucket behind **CloudFront**, which routes `/api/*` to
   the API, so the browser calls it on its own origin.
 
-`npm run deploy` in `infra/` builds the web app with the Clerk publishable key and deploys the stack; the API reads
-`CLERK_SECRET_KEY` from Secrets Manager. See `infra/README.md`. You need an AWS
+`npm run deploy` in `infra/` builds the web app with the pool's client id and deploys the stack. See `infra/README.md`. You need an AWS
 account signed in on the machine (`aws configure sso`) and Docker running.
 
 ## Known limits
 
-- No outgoing email from the API. Clerk sends verification, reset and invitation emails.
+- Cognito sends sign-up and reset codes (50 a day until SES is connected); the API sends the rest through Resend.
 - Admins can't yet assign assessments to evaluators from a screen: new evaluators get every assessment with a rubric.
 - Rubrics are seeded with the course content; there is no rubric editor yet.
 - Joining a live class and opening recordings are placeholders until the teacher portal has real sessions.

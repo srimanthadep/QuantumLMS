@@ -3,6 +3,7 @@ import * as path from "node:path"
 import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib"
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront"
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins"
+import * as cognito from "aws-cdk-lib/aws-cognito"
 import * as ec2 from "aws-cdk-lib/aws-ec2"
 import { Platform } from "aws-cdk-lib/aws-ecr-assets"
 import * as ecs from "aws-cdk-lib/aws-ecs"
@@ -14,12 +15,13 @@ import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager"
 import type { Construct } from "constructs"
 
 const REPO = path.resolve(__dirname, "..", "..")
-/** The web app built for AWS: `npm run deploy` builds it here with the Clerk publishable key. */
+/** The web app built for AWS: `npm run deploy` builds it here with the Cognito client id. */
 export const SITE_DIR = path.join(REPO, "frontend", "dist-aws")
 
 export interface AppStackProps extends StackProps {
-  /** Complete ARN of the Secrets Manager secret that holds CLERK_SECRET_KEY (sign-in). */
-  clerkSecretArn: string
+  /** The Cognito user pool and web client people sign in with, in this stack's region. */
+  cognitoUserPoolId: string
+  cognitoClientId: string
   /** Complete ARN of the Secrets Manager secret that holds DATABASE_URL. */
   databaseSecretArn: string
   /** JSON secret containing test key ID, API secret and webhook secret. */
@@ -75,7 +77,6 @@ export class AppStack extends Stack {
     // The API. Its container applies pending migrations, then starts the server (see backend/Dockerfile).
     const cluster = new ecs.Cluster(this, "Cluster", { vpc })
     const databaseUrl = secretsmanager.Secret.fromSecretCompleteArn(this, "DatabaseUrl", props.databaseSecretArn)
-    const clerkSecret = secretsmanager.Secret.fromSecretCompleteArn(this, "ClerkSecretKey", props.clerkSecretArn)
     const paymentSecret = props.paymentsSecretArn ? secretsmanager.Secret.fromSecretCompleteArn(this, "PaymentKeys", props.paymentsSecretArn) : undefined
     const apiLogs = new logs.LogGroup(this, "ApiLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY })
     const api = new ecsPatterns.ApplicationLoadBalancedFargateService(this, "Api", {
@@ -122,8 +123,11 @@ export class AppStack extends Stack {
           S3_REGION: this.region,
           DEMO_MODE: String(props.demoMode),
           CAMPUS_TZ: props.campusTz,
+          COGNITO_REGION: this.region,
+          COGNITO_USER_POOL_ID: props.cognitoUserPoolId,
+          COGNITO_CLIENT_ID: props.cognitoClientId,
         },
-        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl), CLERK_SECRET_KEY: ecs.Secret.fromSecretsManager(clerkSecret), ...(paymentSecret ? {
+        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl), ...(paymentSecret ? {
           RAZORPAY_KEY_ID: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_KEY_ID"),
           RAZORPAY_KEY_SECRET: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_KEY_SECRET"),
           RAZORPAY_WEBHOOK_SECRET: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_WEBHOOK_SECRET"),
@@ -155,8 +159,10 @@ export class AppStack extends Stack {
     api.targetGroup.configureHealthCheck({ path: "/api/health", healthyHttpCodes: "200", interval: Duration.seconds(15), timeout: Duration.seconds(5), healthyThresholdCount: 2, unhealthyThresholdCount: 3 })
     api.targetGroup.setAttribute("deregistration_delay.timeout_seconds", "30")
 
-    // What the API does in AWS: read and write uploads. Sign-in work goes to Clerk over HTTPS with CLERK_SECRET_KEY.
+    // What the API does in AWS: read and write uploads, and manage the people in its Cognito pool.
     uploads.grantReadWrite(api.taskDefinition.taskRole)
+    cognito.UserPool.fromUserPoolId(this, "UserPool", props.cognitoUserPoolId).grant(api.taskDefinition.taskRole, ...["AdminCreateUser", "AdminGetUser", "AdminSetUserPassword",
+      "AdminAddUserToGroup", "AdminEnableUser", "AdminDisableUser", "AdminUserGlobalSignOut"].map((a) => `cognito-idp:${a}`))
 
     // Only CloudFront reaches the load balancer, through the VPC origin below.
     const cloudFrontIps =

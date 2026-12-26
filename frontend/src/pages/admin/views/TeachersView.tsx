@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { BookOpen, GraduationCap, Mail, Pencil, Plus, Search, UserX, X } from "lucide-react"
+import { BookOpen, GraduationCap, KeyRound, Mail, Pencil, Plus, Search, UserRound, UserX, X } from "lucide-react"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import { Avatar } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { PageHeader } from "@/components/ui/page-header"
 import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
+import ResetPasswordDialog from "./shared/ResetPasswordDialog"
 import type { useAdminStore, AdminTeacher } from "@/data/adminStore"
 
 interface TeachersViewProps {
@@ -29,22 +30,23 @@ const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
 
 function accountStatus(t: AdminTeacher) {
   if (t.status === "Off-Duty") return { label: "Disabled", tone: "neutral" as const }
-  if (t.status === "In Review") return t.title.endsWith("failed") ? { label: "Invite failed", tone: "danger" as const } : { label: "Invite pending", tone: "warning" as const }
+  if (t.status === "In Review") return t.title.endsWith("failed") ? { label: "Sign-in failed", tone: "danger" as const } : { label: "No sign-in yet", tone: "warning" as const }
   return { label: "Active", tone: "success" as const }
 }
 
 export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewProps) {
-  const { teachers, updateTeacher, deleteTeacher } = store
+  const { teachers, updateTeacher, deleteTeacher, resetPassword } = store
   const [search, setSearch] = useState("")
   const [role, setRole] = useState<RoleFilter>("All")
   const [editing, setEditing] = useState<AdminTeacher | null>(null)
   const [editName, setEditName] = useState("")
   const [disabling, setDisabling] = useState<AdminTeacher | null>(null)
+  const [resetting, setResetting] = useState<AdminTeacher | null>(null)
   const [saving, setSaving] = useState(false)
   const [operationError, setOperationError] = useState("")
 
   const q = search.trim().toLowerCase()
-  const visible = teachers.filter((t) => (role === "All" || t.role === role) && [t.name, t.email, ...t.assignedCourses].some((v) => v.toLowerCase().includes(q)))
+  const visible = teachers.filter((t) => (role === "All" || t.role === role) && [t.name, t.email, t.username ?? "", ...t.assignedCourses].some((v) => v.toLowerCase().includes(q)))
   const hasFilters = Boolean(q) || role !== "All"
   const clearFilters = () => {
     setSearch("")
@@ -58,6 +60,7 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
       await action()
       setEditing(null)
       setDisabling(null)
+      setResetting(null)
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : fallback)
     } finally {
@@ -123,7 +126,7 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
           <EmptyState
             icon={<GraduationCap aria-hidden="true" />}
             title={hasFilters ? "No matching teachers" : "No teachers yet"}
-            description={hasFilters ? "Try another search or clear the filters." : "Invite someone and they'll get an email to sign in."}
+            description={hasFilters ? "Try another search or clear the filters." : "Add someone and you'll get their username and starting password."}
             action={
               hasFilters ? (
                 <Button variant="outline" onClick={clearFilters}>
@@ -154,6 +157,12 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
                           <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
                           <span className="truncate">{t.email}</span>
                         </p>
+                        {t.username && (
+                          <p className="mt-0.5 flex items-center gap-1.5 text-caption text-muted-foreground" title={`Username: ${t.username}`}>
+                            <UserRound className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{t.username}</span>
+                          </p>
+                        )}
                       </div>
                       <Badge tone={status.tone} dot className="shrink-0">
                         {status.label}
@@ -202,6 +211,20 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
                       >
                         Edit
                       </Button>
+                      {t.status !== "Off-Duty" && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          leftIcon={<KeyRound aria-hidden="true" />}
+                          aria-label={`Reset password for ${t.name}`}
+                          onClick={() => {
+                            setOperationError("")
+                            setResetting(t)
+                          }}
+                        >
+                          Reset password
+                        </Button>
+                      )}
                       {t.status !== "Off-Duty" && (
                         <Button
                           variant="ghost"
@@ -269,6 +292,7 @@ export default function TeachersView({ store, onOpenAddTeacher }: TeachersViewPr
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ResetPasswordDialog name={resetting?.name ?? null} busy={saving} error={operationError} onClose={() => setResetting(null)} onConfirm={() => resetting && void run(() => resetPassword(resetting.id), "Could not reset the password")} />
     </Stagger>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { Bell, Camera, Check, KeyRound, LaptopMinimal, LogOut, Monitor, Palette, Plus, Presentation, ShieldCheck, Smartphone, Tablet, UserRound, X, type LucideIcon } from "lucide-react"
+import { Bell, Camera, Check, LaptopMinimal, LogOut, Monitor, Palette, Plus, Presentation, ShieldCheck, Smartphone, Tablet, UserRound, X, type LucideIcon } from "lucide-react"
 import {
   Avatar,
   Badge,
@@ -27,6 +27,7 @@ import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import { cn } from "@/lib/utils"
 import { spring, transition } from "@/lib/motion"
 import { useSession } from "@/app/session"
+import ChangePasswordCard from "@/components/shared/ChangePasswordCard"
 import { useTeacherData } from "./teacherStore"
 
 type Section = "profile" | "notifications" | "classroom" | "appearance" | "security"
@@ -96,15 +97,6 @@ function ToggleRow({ id, title, detail, checked, onChange, disabled }: { id: str
   )
 }
 
-function strength(pw: string): { score: number; label: string } {
-  let score = 0
-  if (pw.length >= 8) score++
-  if (pw.length >= 12) score++
-  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++
-  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++
-  return { score, label: ["Too short", "Weak", "Fair", "Good", "Strong"][score] }
-}
-
 /** Teacher preferences: profile, notifications, classroom defaults, appearance and security. */
 export default function SettingsPage() {
   const { user } = useSession()
@@ -115,8 +107,6 @@ export default function SettingsPage() {
   const [subjectDraft, setSubjectDraft] = useState("")
   const [photo, setPhoto] = useState<string | undefined>(undefined)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [pw, setPw] = useState({ current: "", next: "", confirm: "" })
-  const [pwErrors, setPwErrors] = useState<{ current?: string; next?: string; confirm?: string }>({})
   const [devices, setDevices] = useState([
     { id: "d1", icon: Monitor, name: "Chrome on Windows", meta: "Bengaluru · this device", current: true },
     { id: "d2", icon: LaptopMinimal, name: "Safari on MacBook Air", meta: "Bengaluru · yesterday, 9:12 PM", current: false },
@@ -141,7 +131,6 @@ export default function SettingsPage() {
   const setC = <K extends keyof TeacherSettings["classroom"]>(k: K, v: TeacherSettings["classroom"][K]) => setSettings((s) => ({ ...s, classroom: { ...s.classroom, [k]: v } }))
   const n = settings.notifications
   const c = settings.classroom
-  const pwStrength = strength(pw.next)
 
   const addSubject = () => {
     const v = subjectDraft.trim()
@@ -358,68 +347,8 @@ export default function SettingsPage() {
       case "security":
         return (
           <div className="grid gap-6">
-            <form
-              noValidate
-              className="grid max-w-md gap-4"
-              onSubmit={(e) => {
-                e.preventDefault()
-                const next = {
-                  current: pw.current.length < 6 ? "Enter your current password." : undefined,
-                  next: pwStrength.score < 3 ? "Use at least 12 characters with upper and lower case letters." : undefined,
-                  confirm: pw.confirm !== pw.next ? "The passwords don't match." : undefined,
-                }
-                setPwErrors(next)
-                if (next.current || next.next || next.confirm) return
-                setPw({ current: "", next: "", confirm: "" })
-                notify("Password updated")
-              }}
-            >
-              <h3 className="text-sm font-semibold text-foreground">Change password</h3>
-              <Field label="Current password" error={pwErrors.current}>
-                <Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw((p) => ({ ...p, current: e.target.value }))} />
-              </Field>
-              <Field label="New password" error={pwErrors.next}>
-                <Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))} />
-              </Field>
-              {pw.next && (
-                <div className="-mt-2" aria-live="polite">
-                  <div className="flex gap-1" aria-hidden="true">
-                    {[0, 1, 2, 3].map((i) => (
-                      <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
-                        <motion.span
-                          className={cn("block h-full w-full origin-left rounded-full", pwStrength.score >= 3 ? "bg-success" : pwStrength.score === 2 ? "bg-warning" : "bg-danger")}
-                          initial={false}
-                          animate={{ scaleX: i < pwStrength.score ? 1 : 0 }}
-                          transition={transition.base}
-                        />
-                      </span>
-                    ))}
-                  </div>
-                  <p className="mt-1 text-caption text-muted-foreground">Strength: {pwStrength.label}</p>
-                </div>
-              )}
-              <Field label="Confirm new password" error={pwErrors.confirm}>
-                <Input type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw((p) => ({ ...p, confirm: e.target.value }))} />
-              </Field>
-              <div>
-                <Button type="submit" leftIcon={<KeyRound aria-hidden="true" />}>
-                  Update password
-                </Button>
-              </div>
-            </form>
-            <ul className="border-t border-border pt-5">
-              <ToggleRow
-                id="s-2fa"
-                title="Two-step verification"
-                detail="Ask for a code from your phone when you sign in on a new device"
-                checked={settings.security.twoFactor}
-                onChange={(v) => {
-                  setSettings((s) => ({ ...s, security: { twoFactor: v } }))
-                  notify(v ? "Two-step verification turned on" : "Two-step verification turned off")
-                }}
-              />
-            </ul>
-            <section aria-label="Signed-in devices" className="border-t border-border pt-5">
+            <ChangePasswordCard onToast={notify} />
+            <section aria-label="Signed-in devices">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-foreground">Signed-in devices</h3>
                 {devices.length > 1 && (

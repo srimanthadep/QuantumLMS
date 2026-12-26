@@ -120,15 +120,15 @@ test("free self-paced enrollment enforces offer mode, publication and capacity",
   const [live] = await h.ctx.db.select().from(course_offers).where(eq(course_offers.mode, "live"))
   assert.equal((await first.call("POST", "/api/student/enrollments", { offer_id: live.id })).status, 403)
 })
-test("teacher provisioning persists a verified identity; failed invitation is not success; disable blocks old tokens", async () => {
+test("teacher provisioning persists a verified identity; a failed sign-in is not success; disable blocks old tokens", async () => {
   const invited = await admin.call("POST", "/api/admin/teachers", { name: "New instructor", email: `teacher-${randomUUID()}@test.quantumlms.dev`, role: "Teacher" })
   assert.equal(invited.status, 200); assert.equal(invited.body.teacher.provisioning_state, "active"); assert.ok(invited.body.teacher.auth_subject)
-  const previous = h.ctx.auth.invite
-  h.ctx.auth.invite = async () => { throw new Error("provider unavailable") }
+  const previous = h.ctx.auth.createUser
+  h.ctx.auth.createUser = async () => { throw new Error("provider unavailable") }
   try {
     const failed = await admin.call("POST", "/api/admin/teachers", { name: "Pending instructor", email: `pending-${randomUUID()}@test.quantumlms.dev` })
     assert.equal(failed.status, 503)
-  } finally { h.ctx.auth.invite = previous }
+  } finally { h.ctx.auth.createUser = previous }
   assert.equal((await admin.call("DELETE", `/api/admin/teachers/${teacherId}`)).status, 200)
   assert.equal((await teacher.call("GET", "/api/teacher/courses")).status, 403)
 })

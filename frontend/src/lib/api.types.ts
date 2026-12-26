@@ -552,7 +552,7 @@ export interface Rows {
     timezone: string
     updated_at: string
     id: string
-    batch_id: string
+    batch_id: string | null
     teacher_id: string | null
     occurrence_key: string
     title: string
@@ -1013,6 +1013,11 @@ export interface Rows {
     last_joined_at: string
     join_clicks: number
   }
+  session_invites: {
+    session_id: string
+    user_id: string
+    created_at: string
+  }
   squad_members: {
     squad_id: string
     student_id: string
@@ -1087,6 +1092,7 @@ export interface Rows {
   users: {
     id: string
     auth_subject: string | null
+    username: string | null
     disabled_at: string | null
     provisioning_state: string
     email: string

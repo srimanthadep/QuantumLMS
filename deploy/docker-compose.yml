@@ -36,8 +36,6 @@ services:
       PORT: "4000"
       PUBLIC_API_URL: https://${LMS_DOMAIN:?set LMS_DOMAIN in deploy/.env}
       CORS_ORIGINS: https://${LMS_DOMAIN}
-      CLERK_AUTHORIZED_PARTIES: https://${LMS_DOMAIN}
-      CLERK_INVITE_REDIRECT_URL: https://${LMS_DOMAIN}/sign-up
       # Only host Nginx sits in front of the API.
       TRUST_PROXY_HOPS: "1"
       LOCAL_STORAGE_DIR: /app/.data/uploads
@@ -90,7 +88,8 @@ services:
       context: ..
       dockerfile: deploy/docker/web.Dockerfile
       args:
-        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:?set VITE_CLERK_PUBLISHABLE_KEY in deploy/.env}
+        VITE_COGNITO_REGION: ${COGNITO_REGION:-ap-south-1}
+        VITE_COGNITO_CLIENT_ID: ${COGNITO_CLIENT_ID:?set COGNITO_CLIENT_ID in deploy/.env}
         # Optional: empty builds the app without Sentry.
         VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
         VITE_SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
