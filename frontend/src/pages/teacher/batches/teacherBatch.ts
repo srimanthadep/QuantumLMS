@@ -21,7 +21,6 @@ export interface TeacherBatchRow {
   instructor_avatar: string
   replay_delay_hours: number
   access_expiry_months: number
-  meeting_url: string | null
   learners: number
   waitlisted: number
   sessions_upcoming: number
@@ -75,7 +74,6 @@ export function toAdminBatch(b: TeacherBatchDetail["batch"] | TeacherBatchRow, c
     deliveryMode: b.delivery_mode,
     replayDelayHours: b.replay_delay_hours,
     accessExpiryMonths: b.access_expiry_months,
-    meetingUrl: b.meeting_url,
     status: b.lifecycle === "Running" ? "Active" : b.lifecycle === "Completed" ? "Completed" : b.lifecycle === "Cancelled" ? "Archived" : "Upcoming",
     lifecycle: b.lifecycle,
   }

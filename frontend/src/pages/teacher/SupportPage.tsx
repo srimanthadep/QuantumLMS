@@ -75,7 +75,7 @@ const TOPICS: { id: TopicId; title: string; detail: string; icon: LucideIcon; to
 
 const FAQ: { id: string; topic: TopicId; q: string; a: string }[] = [
   { id: "f1", topic: "live", q: "How do I start a class early?", a: "Open Live classes and choose Start on today's class. Learners get a notification straight away, and recording starts with the class." },
-  { id: "f2", topic: "live", q: "Can I pause the recording during a class?", a: "Yes. Use the record button in the studio's control bar. The paused part is left out of the recording and the transcript." },
+  { id: "f2", topic: "live", q: "Can I pause the recording during a class?", a: "Yes. Use the record button in the classroom's control bar. The paused part is left out of the recording and the transcript." },
   { id: "f3", topic: "live", q: "How do raised hands work?", a: "Raised hands queue up in the People panel in the order they were raised. Call on someone to let them speak, or lower their hand." },
   { id: "f4", topic: "recordings", q: "When is a recording ready?", a: "Usually about 10 minutes after the class ends. You get a notification when the transcript, chapters and summary are done." },
   { id: "f5", topic: "recordings", q: "Who can see a recording?", a: "Only you, until you publish it. Published recordings appear in the course for enrolled learners." },

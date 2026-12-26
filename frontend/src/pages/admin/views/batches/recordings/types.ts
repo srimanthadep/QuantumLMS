@@ -40,5 +40,3 @@ export type RecordingDetail = {
 }
 
 export type MediaAsset = { id: string; state: string; error: string | null; session_id: string | null; duration_seconds: number | null }
-
-export type ProviderNotice = { id: string; title: string; meeting_id: string; recording_start: string | null }

@@ -46,7 +46,7 @@ const PREF_GROUPS = [
   {
     title: "Learning",
     items: [
-      { id: "live", label: "Live class reminders", hint: "15 minutes before each live session" },
+      { id: "live", label: "Live class reminders", hint: "30 minutes before each live session" },
       { id: "deadlines", label: "Assignment deadlines", hint: "48 and 24 hours before the due date" },
       { id: "quizzes", label: "Quiz openings", hint: "When a quiz becomes available" },
     ],

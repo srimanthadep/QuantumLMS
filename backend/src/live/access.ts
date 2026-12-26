@@ -45,7 +45,7 @@ export function sessionScope(user: AuthUser) {
 export async function listSessions(db: Tx, user: AuthUser, input: { id?: string; batch_id?: string; from?: string; to?: string } = {}) {
   // Only staff see the latest reschedule request; learners see the class's real one until it is approved.
   const student = user.role === "Student"
-  const result = await db.execute(sql`select s.id,s.batch_id,s.teacher_id,s.occurrence_key,s.title,s.starts_at,s.ends_at,s.status,s.provider,s.actual_start,s.actual_end,s.timezone,s.local_date,
+  const result = await db.execute(sql`select s.id,s.batch_id,s.teacher_id,s.occurrence_key,s.title,s.starts_at,s.ends_at,s.status,s.actual_start,s.actual_end,s.timezone,s.local_date,
     b.name as batch_name,b.course_id,c.title as course_title,c.code as course_code,u.full_name as teacher_name,b.join_before_minutes,b.join_after_minutes,
     a.joined_at,a.join_clicks${student ? sql`` : sql`,q.id as reschedule_id,q.state as reschedule_state,q.decision_note as reschedule_note,q.proposed_starts_at,q.proposed_ends_at`}
     from lms.live_sessions s join lms.cohort_batches b on b.id=s.batch_id left join lms.courses c on c.id=b.course_id left join lms.users u on u.id=s.teacher_id

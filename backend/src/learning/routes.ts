@@ -71,15 +71,14 @@ export async function learningAdminRoutes(app: FastifyInstance, ctx: AppContext)
     if (!batch) throw notFound("Batch not found")
     const teachers = await db.select({ id: users.id, name: users.full_name }).from(batch_teachers).innerJoin(users, eq(users.id, batch_teachers.teacher_id)).where(eq(batch_teachers.batch_id, batch.id))
     const paid = await db.execute(sql`select count(*)::int as count from lms.batch_registrations where batch_id = ${batch.id} and state = 'confirmed' and paid_at is not null`)
-    const { meeting_url: _protected, default_host_url: _host, default_passcode: _passcode, ...safe } = batch
     const [offer] = batch.offer_id ? await db.select().from(course_offers).where(eq(course_offers.id, batch.offer_id)) : []
-    return { batch: safe, teachers, paid: paid.rows[0].count, available: await availableSeats(db, batch), price: offer && offer.status === "Published" ? offer.price : 0, currency: offer?.currency ?? "INR" }
+    return { batch, teachers, paid: paid.rows[0].count, available: await availableSeats(db, batch), price: offer && offer.status === "Published" ? offer.price : 0, currency: offer?.currency ?? "INR" }
   })
   app.patch<{ Params: { id: string } }>("/batches/:id/admission", async req => {
     const input = parse(z.object({ offer_id: z.string().optional(), price: z.number().int().min(0).max(10_000_000).optional(), minimum_paid_registrations: z.number().int().min(0).optional(),
       starts_at: z.string().datetime({ offset: true }).optional(), ends_at: z.string().datetime({ offset: true }).optional(), registration_deadline: z.string().datetime({ offset: true }).optional(),
       allow_late_join: z.boolean().optional(), underfilled_action: z.enum(["admin_decides", "extend", "merge", "refund", "cancel"]).optional(),
-      live_provider: z.enum(["zoom_link", "meet_link"]).optional(), join_before_minutes: z.number().int().min(0).max(1440).optional(), join_after_minutes: z.number().int().min(0).max(1440).optional(),
+      join_before_minutes: z.number().int().min(0).max(1440).optional(), join_after_minutes: z.number().int().min(0).max(1440).optional(),
       teacher_ids: z.array(z.string().uuid()).max(20).optional(), timezone: timezoneSchema.optional() }), req.body)
     return db.transaction(async tx => {
       const batch = await lockBatch(tx, req.params.id)

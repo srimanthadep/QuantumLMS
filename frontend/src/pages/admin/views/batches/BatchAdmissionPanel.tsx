@@ -471,7 +471,7 @@ export default function BatchAdmissionPanel({ batchId, revision, onEditDetails, 
 
           <SectionCard
             title="Plan the classes"
-            description="Pick recurring days, times and meeting links."
+            description="Pick recurring days and times."
             actions={
               <Button type="button" size="sm" variant="outline" rightIcon={<ArrowRight aria-hidden="true" />} onClick={onOpenSessions}>
                 Live sessions

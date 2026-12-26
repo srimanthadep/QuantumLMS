@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { CalendarCheck2, CalendarPlus, Link2, Pencil, Repeat, Save, ShieldCheck } from "lucide-react"
+import { CalendarCheck2, CalendarPlus, Pencil, Repeat, Save } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DatePicker, TimePicker } from "@/components/ui/date-picker"
@@ -8,14 +8,12 @@ import { Input } from "@/components/ui/input"
 import { CustomSelect } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
-import { asProvider, type Links } from "@/components/live/SessionScheduleForm"
 import { api } from "@/lib/api"
 import { cn, dayInZone, lastDayInZone, zoneLabel } from "@/lib/utils"
 import { InlineAlert } from "../parts"
-import MeetingLinkFields from "./MeetingLinkFields"
 
 type LiveBatch = { id: string; name: string; course_id: string; timezone: string; starts_at: string | null; ends_at: string | null }
-export type ScheduleRule = Links & {
+export type ScheduleRule = {
   id: string
   version: number
   title: string
@@ -31,7 +29,6 @@ export type ScheduleRule = Links & {
 type Preview = { key: string; rows: { local_date: string; starts_at: string; ends_at: string }[]; future: number }
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-const EMPTY_LINKS: Links = { provider: "zoom_link", join_url: "", host_url: "", passcode: "" }
 
 interface ScheduleSheetProps {
   open: boolean
@@ -40,7 +37,7 @@ interface ScheduleSheetProps {
   onSaved: () => void
 }
 
-/** Plan classes for one batch: one-off or weekly, with meeting links, a date preview and existing schedules. */
+/** Plan classes for one batch: one-off or weekly, with a date preview and existing schedules. */
 export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: ScheduleSheetProps) {
   const [batch, setBatch] = useState<LiveBatch | null>(null)
   const [teachers, setTeachers] = useState<{ id: string; name: string }[]>([])
@@ -56,7 +53,6 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
   const [duration, setDuration] = useState(90)
   const [repeat, setRepeat] = useState(true)
   const [days, setDays] = useState([1, 3, 5])
-  const [links, setLinks] = useState<Links>(EMPTY_LINKS)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -74,7 +70,7 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
     setTitle("")
     Promise.all([
       api.get<{ batches: LiveBatch[] }>("/live/batches", { bypassCache: true }),
-      api.get<Links & { teachers: { id: string; name: string }[]; rules: ScheduleRule[] }>(`/live/batches/${batchId}/settings`, { bypassCache: true }),
+      api.get<{ teachers: { id: string; name: string }[]; rules: ScheduleRule[] }>(`/live/batches/${batchId}/settings`, { bypassCache: true }),
     ])
       .then(([b, s]) => {
         if (!active) return
@@ -83,7 +79,6 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
         setTimezone(meta?.timezone ?? "Asia/Kolkata")
         setStart(dayInZone(meta?.starts_at, meta?.timezone ?? "Asia/Kolkata"))
         setEnd(lastDayInZone(meta?.ends_at, meta?.timezone ?? "Asia/Kolkata"))
-        setLinks({ provider: asProvider(s.provider), join_url: s.join_url ?? "", host_url: s.host_url ?? "", passcode: s.passcode ?? "" })
         setTeachers(s.teachers)
         setTeacher(s.teachers[0]?.id ?? "")
         setRules(s.rules)
@@ -94,7 +89,7 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
     }
   }, [open, batchId])
 
-  const payload = { batch_id: batchId, title, teacher_id: teacher || undefined, timezone, weekdays: days, local_start: time, duration_minutes: duration, start_date: start, end_date: end, ...links }
+  const payload = { batch_id: batchId, title, teacher_id: teacher || undefined, timezone, weekdays: days, local_start: time, duration_minutes: duration, start_date: start, end_date: end }
   const key = JSON.stringify(payload)
   const previewFresh = preview?.key === key
 
@@ -123,7 +118,6 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
     setDuration(r.duration_minutes)
     setStart(r.start_date)
     setEnd(r.end_date)
-    setLinks({ provider: r.provider, join_url: r.join_url ?? "", host_url: r.host_url ?? "", passcode: r.passcode ?? "" })
     setPreview(null)
     setMessage("")
   }
@@ -171,7 +165,7 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
           <div className="border-b border-border px-6 pb-4 pt-6 pr-12">
             <SheetTitle>{rule ? "Edit weekly schedule" : "Schedule classes"}</SheetTitle>
             <SheetDescription className="mt-1">
-              {batch?.name ?? "This batch"} · times in {zoneLabel(timezone)}. Learners get the meeting link only when joining opens.
+              {batch?.name ?? "This batch"} · times in {zoneLabel(timezone)}. Learners join from their schedule.
             </SheetDescription>
           </div>
 
@@ -289,47 +283,11 @@ export default function ScheduleSheet({ open, onOpenChange, batchId, onSaved }: 
               {rule && <InlineAlert tone="warning">Saving changes future classes only. Past, cancelled and individually rescheduled classes stay as they are.</InlineAlert>}
             </section>
 
-            {/* 3. Where */}
-            <section className="space-y-3">
-              <StepTitle n={3} title="Meeting link" />
-              <MeetingLinkFields value={links} onChange={setLinks} />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  leftIcon={<ShieldCheck aria-hidden="true" />}
-                  onClick={() =>
-                    void run(async () => {
-                      await api.post("/live/validate-link", links)
-                      setMessage("Link format looks valid. Open the host link to check it with the provider.")
-                    })
-                  }
-                >
-                  Check link format
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  leftIcon={<Link2 aria-hidden="true" />}
-                  onClick={() =>
-                    void run(async () => {
-                      await api.put(`/live/batches/${batchId}/settings`, links)
-                      setMessage("Saved as this batch's default link for new classes. Existing classes keep their links.")
-                    })
-                  }
-                >
-                  Save as batch default
-                </Button>
-              </div>
-            </section>
-
-            {/* 4. Preview */}
+            {/* 3. Preview */}
             {repeat && (
               <section className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <StepTitle n={4} title="Preview dates" />
+                  <StepTitle n={3} title="Preview dates" />
                   <Button
                     type="button"
                     size="sm"

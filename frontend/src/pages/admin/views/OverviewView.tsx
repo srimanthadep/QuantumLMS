@@ -11,7 +11,6 @@ import {
   Gauge,
   Hourglass,
   Layers,
-  Link2Off,
   PencilLine,
   Plus,
   ReceiptText,
@@ -43,7 +42,6 @@ import {
   batchStatusTone,
   formatShortDateRange,
   resolveBatchTheme,
-  safeHref,
   seatTone,
   seatUtilization,
 } from "./batches/batchTheme"
@@ -70,7 +68,6 @@ interface AttentionItem {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const STARTING_SOON_DAYS = 14
-const LINK_WARNING_DAYS = 7
 const NEAR_FULL_RATIO = 0.85
 
 /** Placeholder the admin store writes when a learner has no course. */
@@ -221,12 +218,6 @@ export default function OverviewView({
     const startingSoon = open.filter(
       (b) => b.status === "Upcoming" && startsWithin(b, STARTING_SOON_DAYS),
     ).length
-    const missingLink = open.filter(
-      (b) =>
-        b.deliveryMode === "Live + Replay" &&
-        !safeHref(b.meetingUrl) &&
-        (b.status === "Active" || startsWithin(b, LINK_WARNING_DAYS)),
-    ).length
 
     const pipeline = [...open]
       .sort((a, b) => {
@@ -247,7 +238,6 @@ export default function OverviewView({
       waitlisted,
       nearFull,
       startingSoon,
-      missingLink,
       pipeline,
     }
   }, [batches, now])
@@ -344,15 +334,6 @@ export default function OverviewView({
         tone: "warning",
         title: `${formatCount(batchStats.waitlisted)} ${plural(batchStats.waitlisted, "learner is", "learners are")} waitlisted`,
         detail: "Waiting for a seat in an open batch",
-        target: "batches",
-      })
-    if (batchStats.missingLink > 0)
-      items.push({
-        id: "missing-link",
-        icon: Link2Off,
-        tone: "info",
-        title: `${formatCount(batchStats.missingLink)} live ${plural(batchStats.missingLink, "batch has", "batches have")} no classroom link`,
-        detail: "Running now or starting within a week",
         target: "batches",
       })
     if (learnerStats.noAccess > 0)

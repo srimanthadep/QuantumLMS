@@ -1,3 +1,4 @@
+import { classEmailSweep } from "./live/classEmails.js"
 import { enqueueReminders, outboxSweep, notificationRoutes } from "./reliability/notifications.js"
 import { placementModule } from "./placement/routes.js"
 import { placementSweep } from "./placement/service.js"
@@ -58,7 +59,7 @@ export function startJobs(ctx: AppContext, log: FastifyBaseLogger): () => void {
   }
   if(ctx.config.NOTIFICATION_SWEEP_SECONDS) {
     let running=false
-    const timer=setInterval(async()=>{if(running)return;running=true;try{await enqueueReminders(ctx)}catch{log.error("Reminder scheduling failed; will retry")}try{await outboxSweep(ctx)}catch{log.error("Notification delivery failed; will retry")}finally{running=false}},ctx.config.NOTIFICATION_SWEEP_SECONDS*1000)
+    const timer=setInterval(async()=>{if(running)return;running=true;try{await enqueueReminders(ctx)}catch{log.error("Reminder scheduling failed; will retry")}try{await outboxSweep(ctx)}catch{log.error("Notification delivery failed; will retry")}try{await classEmailSweep(ctx)}catch(e){log.error(`Class emails failed; will retry: ${e instanceof Error?e.message:"unknown"}`)}finally{running=false}},ctx.config.NOTIFICATION_SWEEP_SECONDS*1000)
     timer.unref();stops.push(()=>clearInterval(timer))
   }
   return () => stops.forEach((stop) => stop())

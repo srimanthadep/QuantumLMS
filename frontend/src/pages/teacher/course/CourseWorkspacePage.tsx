@@ -26,7 +26,6 @@ import {
   PlayCircle,
   Plus,
   Presentation,
-  Radio,
   Send,
   Trash2,
   Upload,
@@ -85,7 +84,7 @@ import { cn, zoneLabel } from "@/lib/utils"
 import { spring, transition } from "@/lib/motion"
 import type { CourseItem, CourseModuleItem, LessonItem, LessonMaterial, ModuleAssignmentItem, StudentItem } from "@/types"
 import { assignmentKey, useTeacherData } from "../teacherStore"
-import { courseArt, dayLabel, DEMO_DATE, DOUBT_PRIORITY_TONE, DOUBT_STATUS_TONE, formatTimeRange, isAhead, monthDay, nextSession, pct, SESSION_STATUS_TONE, STUDENT_STATUS_TONE } from "../teacherUtils"
+import { classAction, courseArt, dayLabel, DEMO_DATE, DOUBT_PRIORITY_TONE, DOUBT_STATUS_TONE, formatTimeRange, isAhead, monthDay, nextSession, pct, SESSION_STATUS_TONE, STUDENT_STATUS_TONE } from "../teacherUtils"
 
 type Tab = "curriculum" | "assignments" | "learners" | "classes" | "doubts"
 const TABS: Tab[] = ["curriculum", "assignments", "learners", "classes", "doubts"]
@@ -1072,18 +1071,9 @@ export default function CourseWorkspacePage() {
                           {next.status === "Live Now" ? "Live now" : dayLabel(next.scheduledDate)} · {formatTimeRange(next.startTime, next.endTime)} {zoneLabel(next.timezone)}
                         </p>
                       </div>
-                      {next.status === "Live Now" ? (
-                        <Button size="sm" leftIcon={<Radio aria-hidden="true" />} onClick={() => navigate(`/teacher/live-class/studio/${next.id}`)}>
-                          Enter studio
-                        </Button>
-                      ) : next.scheduledDate === DEMO_DATE ? (
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            navigate(`/teacher/live-class/studio/${next.id}`)
-                          }}
-                        >
-                          Manage class
+                      {next.status === "Live Now" || next.scheduledDate === DEMO_DATE ? (
+                        <Button size="sm" onClick={() => navigate(classAction(next).to)}>
+                          {classAction(next).label}
                         </Button>
                       ) : (
                         <Badge tone="info">Scheduled</Badge>
@@ -1281,12 +1271,12 @@ export default function CourseWorkspacePage() {
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-medium text-foreground">{s.title}</p>
                                 <p className="truncate text-caption text-muted-foreground">
-                                  {formatTimeRange(s.startTime, s.endTime)} {zoneLabel(s.timezone)} · {s.platform}
+                                  {formatTimeRange(s.startTime, s.endTime)} {zoneLabel(s.timezone)}
                                 </p>
                               </div>
                               {s.status === "Live Now" ? (
-                                <Button size="sm" onClick={() => navigate(`/teacher/live-class/studio/${s.id}`)}>
-                                  Enter
+                                <Button size="sm" onClick={() => navigate(classAction(s).to)}>
+                                  {classAction(s).label}
                                 </Button>
                               ) : s.status === "Completed" && rec ? (
                                 <Button size="sm" variant="outline" leftIcon={<PlayCircle aria-hidden="true" />} onClick={() => navigate(`/teacher/recordings/${rec.id}`)}>

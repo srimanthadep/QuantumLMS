@@ -5,6 +5,7 @@ import type { NotificationSource, ShellNotification } from "@/components/shell/N
 import PageTransition from "@/components/motion/PageTransition"
 import { PageSkeleton } from "@/components/ui/skeleton"
 import { TeacherDataProvider, useTeacherData } from "./teacherStore"
+import { classAction } from "./teacherUtils"
 
 const TeacherDashboardPage = lazy(() => import("./TeacherDashboardPage"))
 const CoursesPage = lazy(() => import("./CoursesPage"))
@@ -12,7 +13,6 @@ const CourseWorkspacePage = lazy(() => import("./course/CourseWorkspacePage"))
 const BatchesPage = lazy(() => import("./BatchesPage"))
 const TeacherBatchWorkspacePage = lazy(() => import("./batches/TeacherBatchWorkspacePage"))
 const LiveClassesPage = lazy(() => import("./LiveClassesPage"))
-const LiveStudioPage = lazy(() => import("./live/LiveStudioPage"))
 const RecordingsPage = lazy(() => import("./RecordingsPage"))
 const RecordingReviewPage = lazy(() => import("./recordings/RecordingReviewPage"))
 const StudentsPage = lazy(() => import("./StudentsPage"))
@@ -66,11 +66,6 @@ function LegacyReviewRedirect() {
   return <Navigate to={rec ? `/teacher/recordings/${rec.id}` : "/teacher/recordings"} replace />
 }
 
-function LegacyStudioRedirect() {
-  const { sessionId } = useParams()
-  return <Navigate to={`/teacher/live-class/studio/${sessionId ?? ""}`} replace />
-}
-
 /** The shell's bell, fed by teacher data: the live class, urgent doubts, grading and recordings. */
 function useTeacherNotifications(): NotificationSource {
   const navigate = useNavigate()
@@ -80,7 +75,7 @@ function useTeacherNotifications(): NotificationSource {
   const entries = useMemo(() => {
     const out: (ShellNotification & { to: string })[] = []
     const live = sessions.find((s) => s.status === "Live Now")
-    if (live) out.push({ id: `live-${live.id}`, title: "Your class is live", message: live.title, timestamp: "Now", read: false, kind: "class", to: `/teacher/live-class/studio/${live.id}` })
+    if (live) out.push({ id: `live-${live.id}`, title: "Your class is live", message: live.title, timestamp: "Now", read: false, kind: "class", to: classAction(live).to })
     for (const s of sessions) {
       if (s.status !== "Scheduled" || Date.parse(s.endsAt ?? "") < Date.now() || !s.reschedule || !["Approved", "Rejected"].includes(s.reschedule.state)) continue
       out.push({ id: `move-${s.reschedule.id}`, title: s.reschedule.state === "Approved" ? "New class time approved" : "New class time declined", message: [s.title, s.reschedule.note].filter(Boolean).join(": "), timestamp: "", read: false, kind: "class", to: "/teacher/live-class" })
@@ -149,7 +144,6 @@ function TeacherShell() {
             <Route path="batches/:batchId" element={<TeacherBatchWorkspacePage />} />
             <Route path="live" element={<Navigate to="/teacher/live-class" replace />} />
             <Route path="live-class" element={<LiveClassesPage />} />
-            <Route path="live-class/studio/:sessionId" element={<LiveStudioPage />} />
             <Route path="recordings" element={<RecordingsPage />} />
             <Route path="recordings/:recordingId" element={<RecordingReviewPage />} />
             <Route path="students" element={<StudentsPage />} />
@@ -163,7 +157,8 @@ function TeacherShell() {
             <Route path="help" element={<Navigate to="/teacher/support" replace />} />
             <Route path="live-class/recordings" element={<Navigate to="/teacher/recordings" replace />} />
             <Route path="live-class/review/:sessionId" element={<LegacyReviewRedirect />} />
-            <Route path="live/studio/:sessionId" element={<LegacyStudioRedirect />} />
+            <Route path="live-class/studio/:sessionId" element={<Navigate to="/teacher/live-class" replace />} />
+            <Route path="live/studio/:sessionId" element={<Navigate to="/teacher/live-class" replace />} />
             <Route path="*" element={<Navigate to="/teacher" replace />} />
           </Routes>
         </Suspense>

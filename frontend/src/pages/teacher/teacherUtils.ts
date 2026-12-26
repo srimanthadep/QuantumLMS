@@ -9,6 +9,12 @@ import type { AttendanceStatus, CalendarEventItem, DoubtItem, LiveAttendanceReco
 export const DEMO_NOW = inZone(new Date())
 export const DEMO_DATE = isoDay(DEMO_NOW)
 
+/** What a class's main button does: a class that is live or due today opens the classroom, anything else opens the schedule. */
+export function classAction(s: Pick<LiveSessionItem, "id" | "status" | "scheduledDate">, today = DEMO_DATE) {
+  const live = s.status === "Live Now"
+  return live || s.scheduledDate === today ? { to: `/live/${s.id}`, label: live ? "Join class" : "Start class" } : { to: "/teacher/live-class", label: "View schedule" }
+}
+
 const COURSE_ART: Record<string, CourseCategoryName> = {
   c1: "Generative AI",
   c2: "Python for AI",
@@ -205,7 +211,6 @@ export function sessionAsEvent(s: LiveSessionItem): CalendarEventItem {
     category: "Class",
     courseId: s.courseId,
     courseName: s.courseName,
-    location: s.platform,
     status: s.status === "Completed" ? "Completed" : "Scheduled",
     isReadOnly: true,
   }

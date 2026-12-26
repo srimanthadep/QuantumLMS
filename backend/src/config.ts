@@ -61,8 +61,6 @@ const schema = z.object({
   PAYMENT_SWEEP_SECONDS: z.coerce.number().int().min(0).default(30),
   PAYMENT_HTTP_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
   REPLAY_ENABLED: bool.default(true),
-  ZOOM_RECORDING_WEBHOOK_ENABLED: bool.default(false),
-  ZOOM_RECORDING_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Google Gemini key for the AI features; without it they answer "not set up". */
   GEMINI_API_KEY: z.string().min(10).optional(),
   /** Comma-separated models to try in order (defaults suit the free tier). */
@@ -102,6 +100,9 @@ const schema = z.object({
   SCHEDULE_SWEEP_SECONDS: z.coerce.number().int().min(0).default(60),
   NOTIFICATION_SWEEP_SECONDS: z.coerce.number().int().min(0).default(15),
   REALTIME_POLL_MS: z.coerce.number().int().min(0).default(1000),
+  /** Class reminder emails (Resend); off without a key. EMAIL_FROM's domain must be verified in Resend. */
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().regex(/^[^<>]+ <[^<>\s@]+@[^<>\s@]+>$/, "Use the form Name <address@domain>").default("Quantum School of AI <classes@lms.quantumschool.ai>"),
   SESSION_REMINDER_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
   ASSESSMENT_DUE_REMINDER_HOURS: z.coerce.number().int().min(1).max(168).default(24),
   COMPLETION_SWEEP_SECONDS: z.coerce.number().int().min(0).default(30),
@@ -121,7 +122,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid configuration:\n${lines.join("\n")}`)
   }
   const c = parsed.data
-  if (c.ZOOM_RECORDING_WEBHOOK_ENABLED && !c.ZOOM_RECORDING_WEBHOOK_SECRET) throw new Error("ZOOM_RECORDING_WEBHOOK_SECRET is required when enabled")
   if (c.RAZORPAY_KEY_ID && !c.RAZORPAY_KEY_ID.startsWith("rzp_test_")) throw new Error("Only Razorpay test-mode keys are supported.")
   if (Boolean(c.RAZORPAY_KEY_ID) !== Boolean(c.RAZORPAY_KEY_SECRET)) throw new Error("Set both Razorpay test key ID and secret.")
   if (c.NODE_ENV === "production" && c.DEMO_MODE) throw new Error("DEMO_MODE is forbidden in production.")

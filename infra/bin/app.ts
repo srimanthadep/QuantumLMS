@@ -31,8 +31,6 @@ Tags.of(app).add("app", "quantum-lms")
     clerkSecretArn,
     databaseSecretArn,
     replayEnabled: context("replayEnabled") !== "false",
-    zoomWebhookEnabled: context("zoomWebhook") === "true",
-    zoomWebhookSecretArn: context("zoomWebhookSecretArn") ?? process.env.ZOOM_WEBHOOK_SECRET_ARN,
     paymentsSecretArn: context("paymentsSecretArn") ?? process.env.PAYMENTS_SECRET_ARN,
     paymentReservationMinutes: Number(context("paymentReservationMinutes") ?? "15"),
     scheduleSweepSeconds: Number(context("scheduleSweepSeconds") ?? "60"),

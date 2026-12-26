@@ -79,7 +79,6 @@ const DEFAULT_BATCH_SEEDS = [
     delivery_mode: "Live + Replay" as DeliveryMode,
     replay_delay_hours: 2,
     access_expiry_months: 24,
-    meeting_url: null as string | null,
     notes: "Flagship enterprise LLM & RAG cohort with weekly Friday demo labs.",
     position: 0,
   },
@@ -96,7 +95,6 @@ const DEFAULT_BATCH_SEEDS = [
     delivery_mode: "Live + Replay" as DeliveryMode,
     replay_delay_hours: 1,
     access_expiry_months: 24,
-    meeting_url: null as string | null,
     notes: "Multi-agent tool calling, stateful memory persistence, and evaluation harnesses.",
     position: 1,
   },
@@ -113,7 +111,6 @@ const DEFAULT_BATCH_SEEDS = [
     delivery_mode: "Live + Replay" as DeliveryMode,
     replay_delay_hours: 4,
     access_expiry_months: 18,
-    meeting_url: null as string | null,
     notes: "Weekend intensive cohort covering NumPy, Pandas, and PyTorch tensor workflows.",
     position: 2,
   },
@@ -130,7 +127,6 @@ const DEFAULT_BATCH_SEEDS = [
     delivery_mode: "Replay Only" as DeliveryMode,
     replay_delay_hours: 0,
     access_expiry_months: 12,
-    meeting_url: null as string | null,
     notes: "Completed Q3 cohort; replay access and peer capstones remain unlocked.",
     position: 3,
   },
@@ -147,7 +143,6 @@ const DEFAULT_BATCH_SEEDS = [
     delivery_mode: "Live + Replay" as DeliveryMode,
     replay_delay_hours: 2,
     access_expiry_months: 24,
-    meeting_url: null as string | null,
     notes: "Object detection, segmentation, and real-time OpenCV deployment workshops.",
     position: 4,
   },
@@ -187,7 +182,6 @@ export async function seedBatchesDefaults(dbOrTx: Db | Tx, { force = false } = {
       delivery_mode: seed.delivery_mode,
       replay_delay_hours: seed.replay_delay_hours,
       access_expiry_months: seed.access_expiry_months,
-      meeting_url: seed.meeting_url,
       notes: seed.notes,
       position: seed.position,
     }
@@ -362,7 +356,6 @@ async function queryBatches(db: Db, filters?: { courseId?: string; q?: string; b
       cb.delivery_mode,
       cb.replay_delay_hours,
       cb.access_expiry_months,
-      null::text as meeting_url,
       cb.lifecycle, cb.offer_id, cb.minimum_paid_registrations,
       case when o.status = 'Published' then o.price else 0 end::int as price,
       cb.notes,
@@ -401,7 +394,6 @@ async function queryBatches(db: Db, filters?: { courseId?: string; q?: string; b
     delivery_mode: String(row.delivery_mode) as DeliveryMode,
     replay_delay_hours: Number(row.replay_delay_hours ?? 2),
     access_expiry_months: Number(row.access_expiry_months ?? 24),
-    meeting_url: row.meeting_url ? String(row.meeting_url) : null,
     notes: String(row.notes ?? ""),
     position: Number(row.position ?? 0),
   }))
@@ -411,8 +403,6 @@ async function getBatchDto(db: Db, batchId: string) {
   const rows = await queryBatches(db, { batchId })
   return rows[0] ?? null
 }
-
-const meetingUrlField = z.union([z.literal(""), z.null()]).optional().transform(() => null)
 
 const dateField = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Dates must use YYYY-MM-DD format")
 
@@ -430,7 +420,6 @@ const createBatchSchema = z.object({
   delivery_mode: z.enum(DELIVERY_MODES).default("Live + Replay"),
   replay_delay_hours: z.number().int().min(0).max(168).default(2),
   access_expiry_months: z.number().int().min(0).max(120).default(12),
-  meeting_url: meetingUrlField,
   notes: z.string().trim().max(1000).default(""),
   student_ids: z.array(z.string().uuid()).max(200).optional(),
 })
@@ -449,7 +438,6 @@ const patchBatchSchema = z.object({
   delivery_mode: z.enum(DELIVERY_MODES).optional(),
   replay_delay_hours: z.number().int().min(0).max(168).optional(),
   access_expiry_months: z.number().int().min(0).max(120).optional(),
-  meeting_url: meetingUrlField,
   notes: z.string().trim().max(1000).optional(),
   position: z.number().int().optional(),
 })
@@ -503,7 +491,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         delivery_mode: b.delivery_mode,
         replay_delay_hours: b.replay_delay_hours,
         access_expiry_months: b.access_expiry_months,
-        meeting_url: b.meeting_url ?? null,
         notes: b.notes,
         position: (minPos ?? 0) - 1,
       })
@@ -566,7 +553,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
         delivery_mode: source.delivery_mode,
         replay_delay_hours: source.replay_delay_hours,
         access_expiry_months: source.access_expiry_months,
-        meeting_url: null,
         notes: source.notes,
         position: source.position,
       })
@@ -651,7 +637,6 @@ export async function adminBatchRoutes(app: FastifyInstance, ctx: AppContext) {
       if (b.delivery_mode !== undefined) updateSet.delivery_mode = b.delivery_mode
       if (b.replay_delay_hours !== undefined) updateSet.replay_delay_hours = b.replay_delay_hours
       if (b.access_expiry_months !== undefined) updateSet.access_expiry_months = b.access_expiry_months
-      // Meeting links are managed only by the protected live settings endpoint.
       if (b.notes !== undefined) updateSet.notes = b.notes
       if (b.position !== undefined) updateSet.position = b.position
 

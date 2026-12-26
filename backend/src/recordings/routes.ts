@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import type { AppContext } from "../context.js"
 import { isAdmin } from "../auth/access.js"
-import { audit_events, cohort_batches, media_assets, processing_jobs, recording_chapters, recording_provider_events, recording_revisions } from "../db/schema.js"
+import { audit_events, cohort_batches, media_assets, processing_jobs, recording_chapters, recording_revisions } from "../db/schema.js"
 import { conflict, forbidden, notFound } from "../errors.js"
 import { authenticate, me, parse } from "../http.js"
 import { lockBatch } from "../learning/admission.js"
@@ -15,10 +15,8 @@ import { recordingFor } from "./access.js"
 import { attachBatchVideo, attachRecording, editRecording, publishRecording, recordingPlayback, replaceRecording } from "./service.js"
 import { latestRecordingRequest } from "../approvals/requests.js"
 import { withdrawRequest } from "../approvals/service.js"
-import { zoomRecordingWebhook } from "./zoom.js"
 
 export async function recordingModule(app: FastifyInstance, ctx: AppContext) {
-  await zoomRecordingWebhook(app,ctx)
   await app.register(async scope => {
     scope.addHook("preHandler",authenticate(ctx,["Student","Teacher","Admin","Super Admin"]))
     scope.get("/recordings",async req => {
@@ -52,7 +50,7 @@ export async function recordingModule(app: FastifyInstance, ctx: AppContext) {
     })
     scope.get<{ Params: { id: string } }>("/recordings/:id/history",async req => { await recordingFor(ctx.db,me(req),req.params.id,true); return { revisions:await ctx.db.select().from(recording_revisions).where(eq(recording_revisions.recording_id,req.params.id)).orderBy(recording_revisions.version) } })
     scope.post<{ Params: { id: string } }>("/recordings/:id/replace",async req => { const b=parse(z.object({ asset_id:z.string(),expected_version:z.number().int().positive() }),req.body); return { recording:await replaceRecording(ctx,me(req),req.params.id,b.asset_id,b.expected_version) } })
-    scope.post("/recordings/attach",async req => { const b=parse(z.object({ session_id:z.string(),asset_id:z.string(),provider_event_id:z.string().optional() }),req.body); if(b.provider_event_id && !isAdmin(me(req))) throw forbidden("Only an administrator can reconcile a provider notice"); return { recording:await attachRecording(ctx,me(req),b.session_id,b.asset_id,b.provider_event_id) } })
+    scope.post("/recordings/attach",async req => { const b=parse(z.object({ session_id:z.string(),asset_id:z.string() }),req.body); return { recording:await attachRecording(ctx,me(req),b.session_id,b.asset_id) } })
     // Uploads are scoped to a batch: either to one of its ended classes (a replay) or to the batch itself (a video outside any class).
     scope.post("/recordings/uploads",{ config: { rateLimit: { max: 30, timeWindow: "1 hour" } } }, async req => {
       const b=parse(z.object({ session_id:z.string().optional(),batch_id:z.string().optional(),filename:z.string().min(1).max(200),content_type:z.enum(["video/mp4","video/webm","video/quicktime"]),bytes:z.number().int().positive().max(ctx.config.MEDIA_MAX_UPLOAD_BYTES) }).refine(v=>Boolean(v.session_id)!==Boolean(v.batch_id),"Choose either a class or a batch"),req.body)
@@ -107,6 +105,5 @@ export async function recordingModule(app: FastifyInstance, ctx: AppContext) {
       await ctx.db.transaction(async tx => { await lockBatch(tx,req.params.id); await tx.update(cohort_batches).set(b).where(eq(cohort_batches.id,req.params.id)); await tx.insert(audit_events).values({ actor_id:me(req).id,actor_role:me(req).role,action:"batch.replay-access",target:req.params.id,outcome:b.replay_enabled?"enabled":"disabled" }) })
       return { ok:true }
     })
-    scope.get("/recordings/provider-notices",async req => { if(!isAdmin(me(req))) throw forbidden(); return { notices:await ctx.db.select().from(recording_provider_events).where(eq(recording_provider_events.state,"Awaiting upload")).limit(1000) } })
   },{ prefix:"/api" })
 }

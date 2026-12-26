@@ -12,7 +12,7 @@ import { cn, formatDate } from "@/lib/utils"
 import { EmptyBlock, InlineAlert, MiniStat, TabHeader } from "../parts"
 import RecordingReviewSheet from "./RecordingReviewSheet"
 import UploadRecordingSheet from "./UploadRecordingSheet"
-import type { MediaAsset, ProviderNotice, RecordingRow } from "./types"
+import type { MediaAsset, RecordingRow } from "./types"
 
 type Filter = "all" | "published" | "draft" | "attention"
 
@@ -30,7 +30,6 @@ export default function BatchRecordingsPanel({ batchId, focusSessionId, onFocusH
   const [rows, setRows] = useState<RecordingRow[]>([])
   const [sessions, setSessions] = useState<DatedSession[]>([])
   const [assets, setAssets] = useState<MediaAsset[]>([])
-  const [notices, setNotices] = useState<ProviderNotice[]>([])
   const [globalEnabled, setGlobalEnabled] = useState(true)
   const [batchEnabled, setBatchEnabled] = useState(true)
   const [loading, setLoading] = useState(true)
@@ -70,10 +69,6 @@ export default function BatchRecordingsPanel({ batchId, focusSessionId, onFocusH
   useEffect(() => {
     void loadSessions().catch((e) => setError(e.message))
     void loadAssets().catch((e) => setError(e.message))
-    api
-      .get<{ notices: ProviderNotice[] }>("/recordings/provider-notices", { bypassCache: true })
-      .then((r) => setNotices(r.notices))
-      .catch(() => {})
   }, [loadSessions, loadAssets])
 
   // Arriving from Live sessions: open the matching recording, or the upload sheet for that class.
@@ -259,7 +254,6 @@ export default function BatchRecordingsPanel({ batchId, focusSessionId, onFocusH
         sessions={sessions}
         rows={rows}
         assets={assets}
-        notices={notices}
         onReloadAssets={loadAssets}
         onDone={async (recordingId, note) => {
           await reload()

@@ -8,7 +8,6 @@ import { batch_teachers, cohort_batches, course_offers, courses, live_sessions, 
 import { admit } from "../src/learning/admission.js"
 import { grantAccess } from "../src/learning/entitlements.js"
 import { localInstant, occurrences } from "../src/live/calendar.js"
-import { liveProvider } from "../src/live/providers.js"
 import { generateRule, scheduleSweep } from "../src/live/schedules.js"
 
 let h: TestHarness, admin: TestUser, teacher: TestUser, outsider: TestUser, student: TestUser, otherStudent: TestUser
@@ -33,18 +32,7 @@ after(async () => {
   await h.ctx.db.delete(schedule_rules).where(eq(schedule_rules.batch_id, batch))
   await h.close()
 })
-const rule = () => ({ id: randomUUID(), batch_id: batch, title: "Gen AI: six months", teacher_id: teacherId, timezone: "Asia/Kolkata", weekdays: [1,2,3], local_start: "10:00", duration_minutes: 90, start_date: "2030-01-01", end_date: "2030-06-30", provider: "meet_link", join_url: "https://meet.google.com/abc-defg-hij", apply_to: "future" })
-
-test("Zoom/Meet reject lookalikes, redirects, credentials and HTTP; QuantumLive opens the in-app room and takes no links", () => {
-  const zoom = liveProvider("zoom_link"), meet = liveProvider("meet_link")
-  assert.equal(zoom.validate("https://us02web.zoom.us/j/123456789?pwd=abc", "join"), "https://us02web.zoom.us/j/123456789?pwd=abc")
-  assert.equal(meet.validate("https://meet.google.com/abc-defg-hij", "join"), "https://meet.google.com/abc-defg-hij")
-  for (const link of ["https://zoom.us.evil.test/j/123456789", "https://evilzoom.us/j/123456789", "http://zoom.us/j/123456789", "https://x@zoom.us/j/123456789", "https://zoom.us:444/j/123456789", "https://zoom.us/j/123456789?redirect=https://evil.test", "https://zoom.us/j/123456789#fragment"]) assert.throws(() => zoom.validate(link, "join"))
-  for (const link of ["https://meet.google.com.evil.test/abc-defg-hij", "https://meet.google.com/abc-defg-hij?redirect=x", "https://meet.google.com/lookup/abc"]) assert.throws(() => meet.validate(link, "join"))
-  assert.deepEqual(liveProvider("own_stream").join({ id: "s-1", join_url: null, passcode: null }), { url: "/live/s-1", passcode: null })
-  assert.throws(() => liveProvider("own_stream").validate("https://zoom.us/j/123456789", "join"), /don't use meeting links/)
-  assert.throws(() => liveProvider("constructor"))
-})
+const rule = () => ({ id: randomUUID(), batch_id: batch, title: "Gen AI: six months", teacher_id: teacherId, timezone: "Asia/Kolkata", weekdays: [1,2,3], local_start: "10:00", duration_minutes: 90, start_date: "2030-01-01", end_date: "2030-06-30", apply_to: "future" })
 
 test("recurrence resolves IANA timezones, rejects clock gaps and chooses the earlier repeated time", () => {
   assert.equal(localInstant("2030-01-05", "10:00", "Asia/Kolkata").instant.toISOString(), "2030-01-05T04:30:00.000Z")
@@ -67,9 +55,8 @@ test("Mon/Tue/Wed six-month preview and durable generation produce exact dates w
   const rows = await h.ctx.db.select().from(live_sessions).where(eq(live_sessions.schedule_rule_id, input.id))
   assert.deepEqual(rows.map(s => s.local_date).sort(), expected); assert.equal(new Set(rows.map(s => s.occurrence_key)).size, expected.length)
   assert.equal((await outsider.call("POST", "/api/live/rules", { ...input, id: randomUUID() })).status, 403)
-  assert.equal((await teacher.call("POST", "/api/live/validate-link", { provider: "zoom_link", join_url: "" })).status, 400)
   const list = await student.call("GET", "/api/sessions")
-  assert.equal(list.body.sessions.length, expected.length); assert.ok(!JSON.stringify(list.body).includes("meet.google.com"))
+  assert.equal(list.body.sessions.length, expected.length)
   assert.equal((await otherStudent.call("GET", "/api/sessions")).body.sessions.length, 0)
   assert.equal((await outsider.call("GET", "/api/sessions")).body.sessions.length, 0)
   await outboxSweep(h.ctx)
@@ -99,26 +86,21 @@ test("rule edits preserve past sessions and individual cancellation/reschedule e
 })
 
 test("dated teacher create persists date and timezone; undated legacy inputs are rejected", async () => {
-  const input = { batch_id: batch, title: "Saturday workshop", date: "2030-03-02", local_start: "10:00", duration_minutes: 60, timezone: "Asia/Kolkata", provider: "zoom_link", join_url: "https://zoom.us/j/123456789" }
+  const input = { batch_id: batch, title: "Saturday workshop", date: "2030-03-02", local_start: "10:00", duration_minutes: 60, timezone: "Asia/Kolkata" }
   const created = await teacher.call("POST", "/api/teacher/classes", input)
   assert.equal(created.status, 200, JSON.stringify(created.body)); assert.equal(created.body.classSession.starts_at, "2030-03-02T04:30:00.000Z")
-  assert.ok(!JSON.stringify(created.body).includes("zoom.us"))
   assert.equal((await teacher.call("POST", "/api/teacher/classes", { title: "Missing actual date", batch_id: batch, day: "Monday" })).status, 400)
 })
 
-test("exact-batch enrollment, protected links and join windows enforced; clicks recorded once per student/session", async () => {
+test("exact-batch enrollment and join windows enforced; clicks recorded once per student/session", async () => {
   const id = randomUUID(), now = Date.now()
   await h.ctx.db.update(cohort_batches).set({ lifecycle: "Scheduled", starts_at: new Date(now-3600000), ends_at: new Date("2030-07-01T00:00:00Z") }).where(eq(cohort_batches.id, batch))
-  await h.ctx.db.insert(live_sessions).values({ id, batch_id: batch, teacher_id: teacherId, occurrence_key: `test:${id}`, title: "Join boundary", starts_at: new Date(now+5*60000), ends_at: new Date(now+3600000), provider: "meet_link", join_url: "https://meet.google.com/abc-defg-hij" })
-  assert.equal((await student.call("GET", `/api/sessions/${id}/settings`)).status, 403)
-  assert.equal((await student.call("POST", `/api/sessions/${id}/host`)).status, 403)
-  assert.equal((await outsider.call("POST", `/api/sessions/${id}/host`)).status, 403)
+  await h.ctx.db.insert(live_sessions).values({ id, batch_id: batch, teacher_id: teacherId, occurrence_key: `test:${id}`, title: "Join boundary", starts_at: new Date(now+5*60000), ends_at: new Date(now+3600000) })
   assert.equal((await otherStudent.call("POST", `/api/sessions/${id}/join`)).status, 403)
-  assert.equal((await teacher.call("POST", `/api/sessions/${id}/host`)).status, 200)
   for (let i=0;i<2;i++) assert.equal((await student.call("POST", `/api/sessions/${id}/join`)).status, 200)
   const clicks = await h.ctx.db.select().from(session_attendance).where(eq(session_attendance.session_id, id))
   assert.equal(clicks.length, 1); assert.equal(clicks[0].join_clicks, 2)
-  const attendance = await student.call("GET", `/api/sessions/${id}/attendance`); assert.match(attendance.body.basis, /not verified/); assert.equal(attendance.body.records.length, 1)
+  const attendance = await student.call("GET", `/api/sessions/${id}/attendance`); assert.equal(attendance.body.records.length, 1)
   await h.ctx.db.update(live_sessions).set({ starts_at: new Date(now+3600000), ends_at: new Date(now+7200000) }).where(eq(live_sessions.id, id))
   assert.equal((await student.call("POST", `/api/sessions/${id}/join`)).status, 409)
   await h.ctx.db.update(live_sessions).set({ starts_at: new Date(now-7200000), ends_at: new Date(now-3600000) }).where(eq(live_sessions.id, id))
@@ -128,7 +110,7 @@ test("exact-batch enrollment, protected links and join windows enforced; clicks 
 
 test("below-threshold batch cannot start through teacher action or admin override; status persists after valid start/end", async () => {
   const id = randomUUID(), now = Date.now()
-  await h.ctx.db.insert(live_sessions).values({ id, batch_id: batch, teacher_id: teacherId, occurrence_key: `test:${id}`, title: "Lifecycle gates", starts_at: new Date(now-60000), ends_at: new Date(now+3600000), provider: "zoom_link", join_url: "https://zoom.us/j/123456789" })
+  await h.ctx.db.insert(live_sessions).values({ id, batch_id: batch, teacher_id: teacherId, occurrence_key: `test:${id}`, title: "Lifecycle gates", starts_at: new Date(now-60000), ends_at: new Date(now+3600000) })
   assert.equal((await teacher.call("POST", `/api/sessions/${id}/action`, { action: "start" })).status, 409)
   assert.equal((await admin.call("POST", `/api/sessions/${id}/action`, { action: "override", status: "Live", reason: "Cannot bypass threshold" })).status, 409)
   await h.ctx.db.execute(sql`update lms.batch_registrations set paid_at=now() where batch_id=${batch} and student_id=${studentId}::uuid`)

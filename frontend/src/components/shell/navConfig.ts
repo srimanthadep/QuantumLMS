@@ -70,7 +70,7 @@ export const NAV: Record<UserRole, ShellNavItem[]> = {
     item("dashboard", "Dashboard", LayoutDashboard),
     item("courses", "Courses", BookOpen, "main", ["builder", "modules", "upload"]),
     item("batches", "My Batches", Layers, "main", ["cohorts", "assigned", "classes"]),
-    item("live", "Live Classes", Radio, "main", ["studio", "schedule", "calendar", "timetable"]),
+    item("live", "Live Classes", Radio, "main", ["classroom", "schedule", "calendar", "timetable"]),
     item("recordings", "Recordings", PlayCircle, "main", ["chapters", "replay", "transcript"]),
     item("students", "Students", Users),
     item("doubts", "Doubts", MessageCircleQuestion, "main", ["questions"]),

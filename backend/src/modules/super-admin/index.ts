@@ -95,7 +95,7 @@ export async function superAdminModule(app: FastifyInstance, ctx: AppContext) {
       scope.get("/ai",async()=>({available:false,totalTokensMonth:null,totalCostInr:null,models:[],message:"AI token usage and billing are not instrumented. Media transcription runs in the dedicated worker; its job states appear in Platform Health."}))
       scope.patch("/ai",unavailable)
       scope.get("/settings",async()=>({settings:{environment:ctx.config.NODE_ENV,poolerMaxClients:ctx.config.DATABASE_POOL_MAX,
-        databaseTls:ctx.config.DATABASE_SSL,demoMode:ctx.config.DEMO_MODE,replayEnabled:ctx.config.REPLAY_ENABLED,zoomRecordingWebhook:ctx.config.ZOOM_RECORDING_WEBHOOK_ENABLED,
+        databaseTls:ctx.config.DATABASE_SSL,demoMode:ctx.config.DEMO_MODE,replayEnabled:ctx.config.REPLAY_ENABLED,
         notificationSweepSeconds:ctx.config.NOTIFICATION_SWEEP_SECONDS,realtimePollMs:ctx.config.REALTIME_POLL_MS},readOnly:true,message:"These settings are loaded from deployment configuration. Change them there and restart the service."}))
       scope.patch("/settings",unavailable)
 

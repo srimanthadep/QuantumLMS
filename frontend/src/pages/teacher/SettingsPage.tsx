@@ -26,7 +26,6 @@ import {
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
 import { cn } from "@/lib/utils"
 import { spring, transition } from "@/lib/motion"
-import type { LiveSessionItem } from "@/types"
 import { useSession } from "@/app/session"
 import { useTeacherData } from "./teacherStore"
 
@@ -43,7 +42,7 @@ const SECTIONS: { id: Section; label: string; icon: LucideIcon; detail: string }
 interface TeacherSettings {
   profile: { name: string; title: string; phone: string; bio: string; subjects: string[]; officeHours: string }
   notifications: { channel: "email" | "app" | "both"; doubts: boolean; submissions: boolean; lateJoins: boolean; recordings: boolean; reminders: boolean; weekly: boolean; quiet: boolean; quietFrom: string; quietTo: string }
-  classroom: { platform: LiveSessionItem["platform"]; length: string; autoRecord: boolean; autoPublish: boolean; insights: boolean; waitingRoom: boolean; selfUnmute: boolean; lateAfter: string }
+  classroom: { length: string; autoRecord: boolean; autoPublish: boolean; insights: boolean; waitingRoom: boolean; selfUnmute: boolean; lateAfter: string }
   security: { twoFactor: boolean }
 }
 
@@ -60,7 +59,7 @@ function defaults(name: string, title: string): TeacherSettings {
       officeHours: "Thursdays, 11:30 AM – 12:30 PM",
     },
     notifications: { channel: "both", doubts: true, submissions: true, lateJoins: false, recordings: true, reminders: true, weekly: true, quiet: true, quietFrom: "20:00", quietTo: "07:00" },
-    classroom: { platform: "QuantumLive", length: "60", autoRecord: true, autoPublish: false, insights: true, waitingRoom: false, selfUnmute: true, lateAfter: "10" },
+    classroom: { length: "60", autoRecord: true, autoPublish: false, insights: true, waitingRoom: false, selfUnmute: true, lateAfter: "10" },
     security: { twoFactor: true },
   }
 }
@@ -288,7 +287,7 @@ export default function SettingsPage() {
             <section aria-label="Classes">
               <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle-foreground">Classes</h3>
               <ul className="divide-y divide-border">
-                <ToggleRow id="n-reminders" title="Class reminders" detail="15 minutes before each live class" checked={n.reminders} onChange={(v) => setN("reminders", v)} />
+                <ToggleRow id="n-reminders" title="Class reminders" detail="30 minutes before each live class" checked={n.reminders} onChange={(v) => setN("reminders", v)} />
                 <ToggleRow id="n-recordings" title="Recording ready" detail="When chapters and the transcript are done" checked={n.recordings} onChange={(v) => setN("recordings", v)} />
                 <ToggleRow id="n-weekly" title="Weekly summary" detail="Mondays: last week's attendance, scores and open work" checked={n.weekly} onChange={(v) => setN("weekly", v)} />
               </ul>
@@ -311,17 +310,6 @@ export default function SettingsPage() {
       case "classroom":
         return (
           <div className="grid gap-6">
-            <div className="grid gap-1.5">
-              <span className="text-sm font-medium text-foreground">Default platform</span>
-              <SegmentedControl
-                aria-label="Default platform"
-                className="max-w-lg"
-                block
-                options={(["QuantumLive", "Zoom", "Google Meet"] as const).map((p) => ({ value: p, label: p }))}
-                value={c.platform}
-                onChange={(v) => setC("platform", v)}
-              />
-            </div>
             <div className="grid max-w-lg gap-4 sm:grid-cols-2">
               <Field label="Default class length">
                 <Select value={c.length} onValueChange={(v) => setC("length", v)}>
@@ -353,8 +341,8 @@ export default function SettingsPage() {
               </Field>
             </div>
             <ul className="divide-y divide-border">
-              <li className="py-4 text-sm text-muted-foreground">Zoom and Google Meet manage meeting recording controls. After class, upload the recording from Live sessions or Recordings, review the transcript and chapters, then publish it to the batch. Automatic recording and publication are not enabled.</li>
-              <ToggleRow id="c-insights" title="Live engagement insights" detail="Engagement score, pacing hints and attention moments in the studio" checked={c.insights} onChange={(v) => setC("insights", v)} />
+              <li className="py-4 text-sm text-muted-foreground">After class, upload the recording from Live sessions or Recordings, review the transcript and chapters, then publish it to the batch. Classes are not recorded automatically.</li>
+              <ToggleRow id="c-insights" title="Live engagement insights" detail="Engagement score, pacing hints and attention moments in the classroom" checked={c.insights} onChange={(v) => setC("insights", v)} />
               <ToggleRow id="c-waiting" title="Waiting room" detail="Learners wait until you let them in" checked={c.waitingRoom} onChange={(v) => setC("waitingRoom", v)} />
               <ToggleRow id="c-unmute" title="Learners can unmute themselves" detail="Otherwise they raise a hand and you call on them" checked={c.selfUnmute} onChange={(v) => setC("selfUnmute", v)} />
             </ul>

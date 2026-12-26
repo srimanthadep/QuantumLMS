@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { useToast } from "@/components/ui/toast"
-import { useJoinClass } from "@/components/live/useJoinClass"
+import { useNavigate } from "react-router-dom"
 import { useStudentData, useStudentResource } from "./StudentDataProvider"
 import { classAlertCopy, classAlerts, rememberAlert, seenAlerts, type AlertSession } from "./classAlerts"
 import { loadTimetable, type SlotRow } from "./schedule"
@@ -17,7 +17,7 @@ export function useLiveClassAlerts(onOpenTimetable: () => void) {
   const { reload, data } = timetable
   const open = useRef(onOpenTimetable)
   open.current = onOpenTimetable
-  const { join } = useJoinClass()
+  const navigate = useNavigate()
 
   // Pick up classes added, moved or started early while the tab was in the background.
   useEffect(() => {
@@ -42,9 +42,9 @@ export function useLiveClassAlerts(onOpenTimetable: () => void) {
         tone: copy.live ? "success" : "info",
         duration: 15_000,
         action: copy.canJoin
-          ? { label: "Join now", onClick: () => void join(alert.session as SlotRow) }
+          ? { label: "Join now", onClick: () => navigate(`/live/${alert.session.id}`) }
           : { label: "Open timetable", onClick: () => open.current() },
       })
     }
-  }, [data, now, uid, toast, join])
+  }, [data, now, uid, toast, navigate])
 }

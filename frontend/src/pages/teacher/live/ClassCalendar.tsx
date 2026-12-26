@@ -6,7 +6,7 @@ import CalendarBoard, { DetailRow, EventDetails, useCalendarState } from "@/comp
 import ScheduleSessionDialog from "@/components/teacher/ScheduleSessionDialog"
 import type { CalendarEventItem } from "@/types"
 import { useTeacherData } from "../teacherStore"
-import { sessionAsEvent } from "../teacherUtils"
+import { classAction, sessionAsEvent } from "../teacherUtils"
 
 type Category = CalendarEventItem["category"]
 
@@ -46,7 +46,7 @@ export default function ClassCalendar() {
             {e.status === "Completed" && <Badge tone="neutral">Done</Badge>}
           </>
         }
-        meeting={session && { provider: session.platform, onJoin: live ? () => navigate(`/teacher/live-class/studio/${session.id}`) : undefined, joinLabel: "Enter studio" }}
+        meeting={session && { onJoin: live ? () => navigate(classAction(session).to) : undefined, joinLabel: classAction(session).label }}
         participants={session ? [session.instructorName] : undefined}
         rows={
           <>

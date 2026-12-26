@@ -36,8 +36,8 @@ interface EventDetailsProps {
   event: CalendarEventItem
   /** Status chips beside the title. */
   badges?: ReactNode
-  /** The class's meeting room; the Join button shows only with onJoin. */
-  meeting?: { provider: string; onJoin?: () => void; joinLabel?: string }
+  /** Present on classes; the Join button shows only with onJoin. */
+  meeting?: { onJoin?: () => void; joinLabel?: string }
   timezone?: string
   participants?: string[]
   /** Extra rows (course, location…), in the same row style. */
@@ -71,7 +71,7 @@ export function EventDetails({ event: e, badges, meeting, timezone, participants
       </div>
       {meeting && (
         <DetailRow icon={<Video aria-hidden="true" />}>
-          <span className="min-w-0 flex-1 truncate font-medium">{meeting.provider}</span>
+          <span className="min-w-0 flex-1 truncate font-medium">QuantumLive</span>
           {meeting.onJoin && (
             <Button size="sm" className="h-7" onClick={meeting.onJoin}>
               {meeting.joinLabel ?? "Join"}

@@ -251,4 +251,4 @@ Also: take an EBS snapshot schedule (Data Lifecycle Manager) for the instance vo
   uploads won't convert into slideshows until it does (PDF slides work).
 - **Networks that allow only port 443** may not reach LiveKit (TURN/TLS is on 5349 because Nginx owns 443).
 - **TURN certificate renewals** restart LiveKit; classes in progress reconnect within a few seconds.
-- The Razorpay test-mode keys and Zoom webhook stay off unless you add them to `.env`.
+- The Razorpay test-mode keys stay off unless you add them to `.env`.

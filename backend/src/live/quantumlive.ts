@@ -11,7 +11,7 @@ import { sessionFor } from "./access.js"
 import { changeSession, joinSession } from "./sessions.js"
 
 /**
- * QuantumLive: live classes streamed through the app's own LiveKit server (open source, self-hosted), not Zoom or Meet.
+ * QuantumLive: live classes streamed through the app's own LiveKit server (open source, self-hosted).
  * The API is the gatekeeper: it checks the same rules as any class (a confirmed place in the exact batch and the join
  * window for learners, an assignment for teachers) and only then signs a short-lived room pass. Teachers' passes carry
  * host rights; host actions that touch other people (mute, remove, end) go through the API too.
@@ -42,7 +42,6 @@ export async function roomPass(ctx: AppContext, u: AuthUser, sessionId: string) 
   const lk = livekit(ctx)
   const host = u.role !== "Student"
   const { session, batch } = await sessionFor(ctx.db, u, sessionId, host)
-  if (session.provider !== "own_stream") throw badRequest("This class runs on Zoom or Google Meet, not QuantumLive")
   // Learners go through the normal join: lifecycle and join-window checks, and the attendance record.
   if (!host) await joinSession(ctx, u, sessionId)
   if (["Ended", "Cancelled"].includes(session.status)) throw conflict("This class has ended or was cancelled")
@@ -131,7 +130,6 @@ export async function quantumLiveRoutes(scope: FastifyInstance, ctx: AppContext)
     const u = me(req)
     const { raised } = parse(z.object({ raised: z.boolean() }), req.body)
     const { session } = await sessionFor(ctx.db, u, req.params.id, u.role !== "Student")
-    if (session.provider !== "own_stream") throw badRequest("This class isn't a QuantumLive class")
     try {
       await livekit(ctx).rooms.updateParticipant(roomName(session.id), u.id, { attributes: { hand: raised ? String(Date.now()) : "" } })
     } catch {
@@ -144,7 +142,6 @@ export async function quantumLiveRoutes(scope: FastifyInstance, ctx: AppContext)
     const u = me(req)
     const input = parse(moderation, req.body)
     const { session } = await sessionFor(ctx.db, u, req.params.id, true) // assigned teacher or admin only
-    if (session.provider !== "own_stream") throw badRequest("This class isn't a QuantumLive class")
     const lk = livekit(ctx)
     const room = roomName(session.id)
     const quiet = async (work: Promise<unknown>) => { try { await work } catch { throw badRequest("That person has already left the class.") } }

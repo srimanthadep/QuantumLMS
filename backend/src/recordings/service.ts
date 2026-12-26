@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm"
 import type { AppContext } from "../context.js"
 import type { AuthUser } from "../auth/users.js"
 import type { Tx } from "../db/client.js"
-import { audit_events, cohort_batches, live_sessions, media_assets, media_variants, recordings, recording_chapters, recording_provider_events, recording_revisions } from "../db/schema.js"
+import { audit_events, cohort_batches, live_sessions, media_assets, media_variants, recordings, recording_chapters, recording_revisions } from "../db/schema.js"
 import { closeRecordingRequests, openRecordingRequest } from "../approvals/requests.js"
 import { badRequest, conflict, notFound } from "../errors.js"
 import { lockBatch } from "../learning/admission.js"
@@ -45,7 +45,7 @@ export async function initializeAssetRecordings(tx: Tx, asset: string) {
   const rows = await tx.select({ id: recordings.id }).from(recordings).where(eq(recordings.asset_id,asset))
   for (const r of rows) await initializeChapters(tx,r.id)
 }
-export async function attachRecording(ctx: AppContext, actor: AuthUser, sessionId: string, assetId: string, providerEventId?: string) {
+export async function attachRecording(ctx: AppContext, actor: AuthUser, sessionId: string, assetId: string) {
   const context = await sessionFor(ctx.db, actor, sessionId, true)
   return ctx.db.transaction(async tx => {
     if (context.batch.course_id) await lockCourse(tx,context.batch.course_id)
@@ -59,15 +59,10 @@ export async function attachRecording(ctx: AppContext, actor: AuthUser, sessionI
     if (await hasLessonReference(tx,asset)) throw conflict("This asset is used by a course lesson. Upload a separate recording file.")
     const [existing] = await tx.select().from(recordings).where(eq(recordings.session_id,sessionId)).for("update")
     if (existing) { if (existing.asset_id===assetId) return existing; throw conflict("This session already has a recording. Use its explicit replacement action.") }
-    if (providerEventId) {
-      const [notice] = await tx.select().from(recording_provider_events).where(eq(recording_provider_events.id,providerEventId)).for("update")
-      if (!notice || notice.state !== "Awaiting upload") throw conflict("This provider notice is missing or already linked")
-      await tx.update(recording_provider_events).set({ state: "Uploaded" }).where(eq(recording_provider_events.id,providerEventId))
-    }
     const release = new Date(session.actual_end.getTime()+batch.replay_delay_hours*3600000), expires = expiry(batch.ends_at,batch.access_expiry_months)
     if (expires<=release) throw badRequest("The batch replay expiry must be after the recording release time")
     await tx.update(media_assets).set({ session_id: sessionId }).where(eq(media_assets.id,asset.id))
-    const [r] = await tx.insert(recordings).values({ id: randomUUID(), session_id: sessionId, batch_id: batch.id, asset_id: asset.id, title: session.title, release_at: release, expires_at: expires, provider_event_id: providerEventId }).returning()
+    const [r] = await tx.insert(recordings).values({ id: randomUUID(), session_id: sessionId, batch_id: batch.id, asset_id: asset.id, title: session.title, release_at: release, expires_at: expires }).returning()
     await initializeChapters(tx,r.id)
     await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: "recording.attached", target: r.id, outcome: "draft" })
     return r

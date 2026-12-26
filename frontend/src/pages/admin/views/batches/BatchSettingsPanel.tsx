@@ -32,7 +32,7 @@ type SectionId = "details" | "schedule" | "delivery" | "experience" | "danger"
 const SECTIONS: { id: SectionId; label: string; icon: LucideIcon; fields: (keyof BatchEditableFields)[] }[] = [
   { id: "details", label: "Basics", icon: Layers, fields: ["name", "price", "courseId", "instructor"] },
   { id: "schedule", label: "Dates & seats", icon: CalendarDays, fields: ["startDate", "endDate", "schedule", "timezone", "maxSeats"] },
-  { id: "delivery", label: "Delivery & access", icon: MonitorPlay, fields: ["deliveryMode", "replayDelayHours", "accessExpiryMonths", "meetingUrl"] },
+  { id: "delivery", label: "Delivery & access", icon: MonitorPlay, fields: ["deliveryMode", "replayDelayHours", "accessExpiryMonths"] },
   { id: "experience", label: "Notes", icon: StickyNote, fields: ["notes"] },
   { id: "danger", label: "Delete batch", icon: Trash2, fields: [] },
 ]
@@ -249,9 +249,6 @@ export default function BatchSettingsPanel({
                   <Input type="number" inputMode="numeric" step={1} min={0} max={120} placeholder="12" value={values.accessExpiryMonths} onChange={(e) => onChange({ accessExpiryMonths: e.target.value === "" ? Number.NaN : Number(e.target.value) })} />
                 </Field>
               </div>
-              <Field label="Classroom link" hint="Optional fallback link. Per-class Zoom or Meet links are set in Live sessions." error={errFor("meetingUrl")} id={fid("meetingUrl")}>
-                <Input type="url" placeholder="https://" value={values.meetingUrl} onChange={(e) => onChange({ meetingUrl: e.target.value })} />
-              </Field>
             </div>
           </SectionCard>
 

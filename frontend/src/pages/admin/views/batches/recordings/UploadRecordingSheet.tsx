@@ -11,9 +11,9 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
 import { api } from "@/lib/api"
-import { cn, formatDate, formatDateTime } from "@/lib/utils"
+import { cn, formatDate } from "@/lib/utils"
 import { InlineAlert } from "../parts"
-import type { MediaAsset, ProviderNotice, RecordingRow } from "./types"
+import type { MediaAsset, RecordingRow } from "./types"
 
 type Mode = "upload" | "attach"
 type Kind = "class" | "video"
@@ -28,7 +28,6 @@ interface UploadRecordingSheetProps {
   sessions: DatedSession[]
   rows: RecordingRow[]
   assets: MediaAsset[]
-  notices: ProviderNotice[]
   onReloadAssets: () => Promise<void>
   /** Called after a successful upload or attach. recordingId opens the review when set. */
   onDone: (recordingId: string | null, message: string) => Promise<void>
@@ -37,13 +36,12 @@ interface UploadRecordingSheetProps {
 const sessionLabel = (s: DatedSession) => `${s.title} · ${formatDate(s.starts_at, s.timezone)}`
 
 /** Upload a class recording (or attach processed media) for one ended class. Same upload and attach calls as before. */
-export default function UploadRecordingSheet({ open, onOpenChange, batchId, initialSessionId, initialKind = "class", sessions, rows, assets, notices, onReloadAssets, onDone }: UploadRecordingSheetProps) {
+export default function UploadRecordingSheet({ open, onOpenChange, batchId, initialSessionId, initialKind = "class", sessions, rows, assets, onReloadAssets, onDone }: UploadRecordingSheetProps) {
   const [kind, setKind] = useState<Kind>("class")
   const [title, setTitle] = useState("")
   const [sessionId, setSessionId] = useState("")
   const [mode, setMode] = useState<Mode>("upload")
   const [file, setFile] = useState<File | null>(null)
-  const [noticeId, setNoticeId] = useState("")
   const [assetId, setAssetId] = useState("")
   const [progress, setProgress] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -57,7 +55,6 @@ export default function UploadRecordingSheet({ open, onOpenChange, batchId, init
     setSessionId(initialSessionId || sessions[0]?.id || "")
     setMode("upload")
     setFile(null)
-    setNoticeId("")
     setAssetId("")
     setProgress(0)
     setError("")
@@ -112,7 +109,7 @@ export default function UploadRecordingSheet({ open, onOpenChange, batchId, init
         const saved = await api.post<{ recording: RecordingRow }>("/recordings/batch-videos", { batch_id: batchId, asset_id: target.asset_id, title: title.trim() })
         recordingId = saved.recording.id
       } else if (!existing) {
-        const saved = await api.post<{ recording: RecordingRow }>("/recordings/attach", { session_id: sessionId, asset_id: target.asset_id, provider_event_id: noticeId || undefined })
+        const saved = await api.post<{ recording: RecordingRow }>("/recordings/attach", { session_id: sessionId, asset_id: target.asset_id })
         recordingId = saved.recording.id
       }
       await onReloadAssets()
@@ -132,7 +129,7 @@ export default function UploadRecordingSheet({ open, onOpenChange, batchId, init
     run(async () => {
       const saved = existing
         ? await api.post<{ recording: RecordingRow }>(`/recordings/${existing.id}/replace`, { asset_id: assetId, expected_version: existing.version })
-        : await api.post<{ recording: RecordingRow }>("/recordings/attach", { session_id: sessionId, asset_id: assetId, provider_event_id: noticeId || undefined })
+        : await api.post<{ recording: RecordingRow }>("/recordings/attach", { session_id: sessionId, asset_id: assetId })
       await onDone(saved.recording.id, "Attached as a draft. Review the chapters before publishing.")
     })
 
@@ -196,19 +193,6 @@ export default function UploadRecordingSheet({ open, onOpenChange, batchId, init
             )}
 
             </>)}
-
-            {!isVideo && notices.length > 0 && (
-              <Field label="Zoom recording notice" hint="Optional. Check it matches this class. Notices never download or publish anything by themselves.">
-                <CustomSelect
-                  value={noticeId || "__manual__"}
-                  onChange={(v) => setNoticeId(v === "__manual__" ? "" : v)}
-                  options={[
-                    { value: "__manual__", label: "None, manual upload" },
-                    ...notices.map((n) => ({ value: n.id, label: `${n.title} · meeting ${n.meeting_id} · ${n.recording_start ? formatDateTime(n.recording_start) : "time unknown"}` })),
-                  ]}
-                />
-              </Field>
-            )}
 
             {!isVideo && <SegmentedControl
               block

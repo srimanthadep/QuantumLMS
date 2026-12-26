@@ -25,6 +25,7 @@ import StudentDrawer from "@/components/teacher/StudentDrawer"
 import { cn } from "@/lib/utils"
 import { useTeacherData } from "./teacherStore"
 import {
+  classAction,
   addDays,
   averageOf,
   courseArt,
@@ -132,7 +133,7 @@ export default function TeacherDashboardPage() {
         title: s.title,
         start: s.startTime,
         end: s.endTime,
-        meta: `${s.courseCode} · ${s.platform}`,
+        meta: s.courseCode,
         kind: "session",
         tone: "bg-primary",
         live: s.status === "Live Now",
@@ -175,7 +176,7 @@ export default function TeacherDashboardPage() {
   const ahead = sessions.filter((s) => isAhead(s)).length
   const today = DEMO_NOW.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })
 
-  const openFocus = () => navigate(focus ? `/teacher/live-class/studio/${focus.id}` : "/teacher/live-class")
+  const openFocus = () => navigate(focus ? classAction(focus).to : "/teacher/live-class")
 
   return (
     <div className="flex w-full min-w-0 flex-col">
@@ -282,7 +283,7 @@ export default function TeacherDashboardPage() {
                         type="button"
                         onClick={() =>
                           item.kind === "session"
-                            ? navigate(item.live ? `/teacher/live-class/studio/${item.id}` : "/teacher/live-class")
+                            ? navigate(item.live && live ? classAction(live).to : "/teacher/live-class")
                             : navigate("/teacher/live-class?view=calendar")
                         }
                         className={cn(

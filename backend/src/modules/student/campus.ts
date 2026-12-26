@@ -39,7 +39,7 @@ export async function campusRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/student/attendance", async req => ({
     records: await listSessions(db, me(req)),
     leaves: await db.select().from(leave_requests).where(eq(leave_requests.student_id, me(req).id)).orderBy(desc(leave_requests.created_at)),
-    basis: "Join clicks only; external meeting presence is not verified. Legacy course/date records are retained separately."
+    basis: "Counts the classes each learner joined. Legacy course/date records are retained separately."
   }))
 
   app.get("/api/student/attendance/legacy", async (req) => {

@@ -266,7 +266,7 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
           await db.execute(sql`
             select b.id, b.name, b.course_id, c.title as course_title, c.code as course_code, c.category as course_category,
               b.lifecycle, to_char(b.starts_at at time zone b.timezone, 'YYYY-MM-DD') as start_date, to_char((b.ends_at - interval '1 millisecond') at time zone b.timezone, 'YYYY-MM-DD') as end_date, b.schedule, b.timezone, b.delivery_mode, b.max_seats,
-              b.instructor, b.instructor_avatar, b.replay_delay_hours, b.access_expiry_months, b.meeting_url,
+              b.instructor, b.instructor_avatar, b.replay_delay_hours, b.access_expiry_months,
               (select count(*) from lms.batch_students bs where bs.batch_id = b.id and bs.status in ('Active','At Risk','Completed','Paused'))::int as learners,
               (select count(*) from lms.batch_students bs where bs.batch_id = b.id and bs.status = 'Waitlisted')::int as waitlisted,
               (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status in ('Scheduled','Live') and s.ends_at >= now())::int as sessions_upcoming,
@@ -293,7 +293,7 @@ export async function teacherModule(app: FastifyInstance, ctx: AppContext) {
           await db.execute(sql`
             select b.id, b.name, b.course_id, c.title as course_title, c.code as course_code, c.category as course_category,
               b.lifecycle, to_char(b.starts_at at time zone b.timezone, 'YYYY-MM-DD') as start_date, to_char((b.ends_at - interval '1 millisecond') at time zone b.timezone, 'YYYY-MM-DD') as end_date, b.starts_at, b.ends_at, b.schedule, b.timezone, b.delivery_mode,
-              b.max_seats, b.replay_enabled, b.replay_delay_hours, b.access_expiry_months, b.meeting_url, b.instructor, b.instructor_avatar, b.notes,
+              b.max_seats, b.replay_enabled, b.replay_delay_hours, b.access_expiry_months, b.instructor, b.instructor_avatar, b.notes,
               (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status <> 'Cancelled')::int as sessions_total,
               (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status = 'Ended')::int as sessions_held,
               (select count(*) from lms.live_sessions s where s.batch_id = b.id and s.status in ('Scheduled','Live') and s.ends_at >= now())::int as sessions_upcoming,

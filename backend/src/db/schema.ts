@@ -1183,8 +1183,6 @@ export const cohort_batches = lms.table("cohort_batches", {
   starts_at: timestamp({ withTimezone: true }), ends_at: timestamp({ withTimezone: true }),
   underfilled_action: text().notNull().default("admin_decides"),
   allow_late_join: boolean().notNull().default(false),
-  live_provider: text().notNull().default("zoom_link"),
-  default_host_url: text(), default_passcode: text(),
   join_before_minutes: integer().notNull().default(15), join_after_minutes: integer().notNull().default(30),
   instructor: text().notNull(),
   instructor_avatar: text().default("").notNull(),
@@ -1195,14 +1193,12 @@ export const cohort_batches = lms.table("cohort_batches", {
   replay_enabled: boolean().notNull().default(true),
   replay_delay_hours: integer().default(2).notNull(),
   access_expiry_months: integer().default(12).notNull(),
-  meeting_url: text(),
   notes: text().default("").notNull(),
   position: integer().default(0).notNull(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updated_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
 }, (table) => [
   check("batch_lifecycle", sql`${table.lifecycle} in ('Draft','Recruiting','Ready','Scheduled','Running','Completed','Cancelled')`),
-  check("batch_provider", sql`${table.live_provider} in ('zoom_link','meet_link','own_stream')`),
   check("batch_threshold", sql`${table.minimum_paid_registrations} is null or ${table.minimum_paid_registrations} between 0 and ${table.max_seats}`),
   index("cohort_batches_course_idx").using("btree", table.course_id),
   index("cohort_batches_position_idx").using("btree", table.position, table.created_at),
@@ -1216,7 +1212,6 @@ export const cohort_batches = lms.table("cohort_batches", {
   check("cohort_batches_delivery_mode_check", sql`delivery_mode = ANY (ARRAY['Live + Replay'::text, 'Replay Only'::text, 'Self-Paced'::text])`),
   check("cohort_batches_replay_delay_check", sql`replay_delay_hours >= 0`),
   check("cohort_batches_access_expiry_check", sql`access_expiry_months >= 0`),
-  check("cohort_batches_meeting_url_check", sql`(meeting_url IS NULL) OR (meeting_url ~ '^https?://'::text)`),
 ]);
 
 /** Students enrolled inside each cohort batch. */
@@ -1347,11 +1342,10 @@ export const live_sessions = lms.table("live_sessions", {
   id: text().primaryKey(), batch_id: text().notNull().references(() => cohort_batches.id),
   teacher_id: uuid().references(() => users.id), occurrence_key: text().notNull().unique(), title: text().notNull(),
   starts_at: timestamp({ withTimezone: true }).notNull(), ends_at: timestamp({ withTimezone: true }).notNull(),
-  status: text().notNull().default("Scheduled"), provider: text().notNull().default("zoom_link"),
-  join_url: text(), host_url: text(), passcode: text(), actual_start: timestamp({ withTimezone: true }), actual_end: timestamp({ withTimezone: true }),
+  status: text().notNull().default("Scheduled"), actual_start: timestamp({ withTimezone: true }), actual_end: timestamp({ withTimezone: true }),
   created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
 }, t => [index("sessions_batch_start_idx").on(t.batch_id, t.starts_at), check("session_dates", sql`${t.ends_at} > ${t.starts_at}`),
-  check("session_status", sql`${t.status} in ('Scheduled','Live','Ended','Cancelled')`), check("session_provider", sql`${t.provider} in ('zoom_link','meet_link','own_stream')`)]);
+  check("session_status", sql`${t.status} in ('Scheduled','Live','Ended','Cancelled')`)]);
 
 export const orders = lms.table("orders", {
   id: text().primaryKey(), student_id: uuid().notNull().references(() => users.id), offer_id: text().notNull().references(() => course_offers.id),
@@ -1403,7 +1397,7 @@ export const schedule_rules = lms.table("schedule_rules", {
   id: text().primaryKey(), batch_id: text().notNull().references(() => cohort_batches.id), version: integer().notNull().default(1),
   timezone: text().notNull(), weekdays: integer().array().notNull(), local_start: text().notNull(), duration_minutes: integer().notNull(),
   start_date: date({ mode: "string" }).notNull(), end_date: date({ mode: "string" }).notNull(), title: text().notNull(),
-  teacher_id: uuid().references(() => users.id), provider: text().notNull(), join_url: text(), host_url: text(), passcode: text(),
+  teacher_id: uuid().references(() => users.id),
   active: boolean().notNull().default(true), generated_version: integer().notNull().default(0), generation_error: text(), available_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
   created_at: timestamp({ withTimezone: true }).notNull().defaultNow(), updated_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
 }, t => [index("schedule_batch_idx").on(t.batch_id), check("schedule_duration", sql`${t.duration_minutes}>0 and ${t.duration_minutes}<=720`)]);
@@ -1438,7 +1432,6 @@ export const recordings = lms.table("recordings", {
   status: text().notNull().default("Draft"), version: integer().notNull().default(1), chapters_initialized: boolean().notNull().default(false),
   release_at: timestamp({ withTimezone: true }).notNull(), expires_at: timestamp({ withTimezone: true }).notNull(),
   published_at: timestamp({ withTimezone: true }), published_by: uuid().references(() => users.id),
-  provider_event_id: text().unique().references(() => recording_provider_events.id),
   created_at: timestamp({ withTimezone: true }).notNull().defaultNow(), updated_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
 }, t => [check("recording_status", sql`${t.status} in ('Draft','Published','Archived')`), check("recording_window", sql`${t.expires_at}>${t.release_at}`)]);
 export const recording_chapters = lms.table("recording_chapters", {
@@ -1449,12 +1442,6 @@ export const recording_revisions = lms.table("recording_revisions", {
   id: text().primaryKey(), recording_id: text().notNull().references(() => recordings.id), version: integer().notNull(), snapshot: jsonb().notNull(),
   actor_id: uuid().references(() => users.id, { onDelete: "set null" }), created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
 }, t => [unique("recording_revision_version").on(t.recording_id,t.version)]);
-// Signed provider notices contain metadata only. Upload/import is an explicit author action; no download tokens are retained.
-export const recording_provider_events = lms.table("recording_provider_events", {
-  id: text().primaryKey(), provider: text().notNull(), provider_key: text().notNull().unique(), body_hash: text().notNull(),
-  meeting_id: text().notNull(), meeting_uuid: text().notNull(), file_id: text().notNull(), title: text().notNull(), recording_start: timestamp({ withTimezone: true }),
-  state: text().notNull().default("Awaiting upload"), created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
 
 /** Reusable authoring drafts. Published offerings contain immutable grading instances. */
 export const assessment_definitions = lms.table("assessment_definitions", {

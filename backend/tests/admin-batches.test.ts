@@ -126,13 +126,6 @@ describe("admin cohort batches CRUD and student roster management", () => {
       end_date: "2027-01-10",
     })
     assert.equal(badDate.status, 400)
-
-    const badUrl = await admin.call("POST", "/api/admin/batches", {
-      name: "Invalid URL Cohort",
-      course_id: courseId,
-      meeting_url: "javascript:alert(1)",
-    })
-    assert.equal(badUrl.status, 400)
   })
 
   test("creates, edits, duplicates, and persists cohort batch fields", async () => {
@@ -155,10 +148,6 @@ describe("admin cohort batches CRUD and student roster management", () => {
     createdBatchIds.push(primaryBatchId)
 
     assert.equal(createRes.body.batch.delivery_mode, "Self-Paced")
-    assert.equal(createRes.body.batch.meeting_url, null)
-    assert.equal((await admin.call("PUT", `/api/live/batches/${primaryBatchId}/settings`, { provider: "meet_link", join_url: "https://meet.google.com/abc-defg-hij" })).status, 200)
-    assert.equal((await admin.call("GET", `/api/live/batches/${primaryBatchId}/settings`)).body.join_url, "https://meet.google.com/abc-defg-hij")
-    assert.equal((await admin.call("GET", `/api/admin/batches/${primaryBatchId}`)).body.batch.meeting_url, null)
 
     const patchRes = await superAdmin.call("PATCH", `/api/admin/batches/${primaryBatchId}`, {
       name: "Batch Alpha — Updated",

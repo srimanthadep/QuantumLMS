@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { CalendarDays, Clock, PlayCircle, Radio, Users, Video } from "lucide-react"
 import { Badge, Button, Card, EmptyState, SkeletonCard } from "@/components/ui"
 import { api } from "@/lib/api"
-import { useJoinClass } from "@/components/live/useJoinClass"
+import { useNavigate } from "react-router-dom"
 import type { EnrollmentTarget } from "@/components/student/EnrollmentDialog"
 import { useStudentData } from "./data/StudentDataProvider"
 import { useTimetable } from "./data/hooks"
@@ -60,7 +60,7 @@ export default function LiveBatchesTab({ query, refreshKey, onJoin, onNavigate, 
   const [error, setError] = useState("")
   const { now } = useStudentData()
   const timetable = useTimetable()
-  const { join, joining } = useJoinClass()
+  const navigate = useNavigate()
 
   const load = useCallback(async () => {
     try {
@@ -146,7 +146,7 @@ export default function LiveBatchesTab({ query, refreshKey, onJoin, onNavigate, 
                   </div>
                   <div className="mt-auto flex flex-wrap gap-2">
                     {current && (
-                      <Button size="sm" className="flex-1" leftIcon={<Radio aria-hidden="true" />} loading={joining === current.id} onClick={() => void join(current)}>
+                      <Button size="sm" className="flex-1" leftIcon={<Radio aria-hidden="true" />} onClick={() => navigate(`/live/${current.id}`)}>
                         Join now
                       </Button>
                     )}

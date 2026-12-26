@@ -49,7 +49,6 @@ export interface AdminBatch {
   deliveryMode: "Live + Replay" | "Replay Only" | "Self-Paced"
   replayDelayHours: number
   accessExpiryMonths: number
-  meetingUrl?: string | null
   status: "Active" | "Upcoming" | "Completed" | "Archived"
   lifecycle?: string
   notes?: string
@@ -317,7 +316,6 @@ function mapApiBatch(b: any): AdminBatch {
     deliveryMode: (b.delivery_mode as AdminBatch["deliveryMode"]) || "Live + Replay",
     replayDelayHours: Number(b.replay_delay_hours ?? 2),
     accessExpiryMonths: Number(b.access_expiry_months ?? 12),
-    meetingUrl: b.meeting_url ? String(b.meeting_url) : null,
     // Grouping for lists, from the batch lifecycle.
     status: b.lifecycle === "Running" ? "Active" : b.lifecycle === "Completed" ? "Completed" : b.lifecycle === "Cancelled" ? "Archived" : "Upcoming",
     lifecycle: b.lifecycle,
@@ -530,7 +528,6 @@ export function useAdminStore() {
         delivery_mode: batchData.deliveryMode,
         replay_delay_hours: batchData.replayDelayHours,
         access_expiry_months: batchData.accessExpiryMonths,
-        meeting_url: batchData.meetingUrl || null,
         notes: batchData.notes || "",
       })
       if (res?.batch) {
@@ -569,7 +566,6 @@ export function useAdminStore() {
     if (patch.deliveryMode !== undefined) apiPayload.delivery_mode = patch.deliveryMode
     if (patch.replayDelayHours !== undefined) apiPayload.replay_delay_hours = patch.replayDelayHours
     if (patch.accessExpiryMonths !== undefined) apiPayload.access_expiry_months = patch.accessExpiryMonths
-    if (patch.meetingUrl !== undefined) apiPayload.meeting_url = patch.meetingUrl || null
     if (patch.notes !== undefined) apiPayload.notes = patch.notes
 
     const res = await api.patch<{ ok: boolean; batch: any }>(`/admin/batches/${batchId}`, apiPayload)

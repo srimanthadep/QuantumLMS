@@ -5,15 +5,11 @@ import {
   CalendarPlus,
   CalendarX2,
   Clapperboard,
-  ExternalLink,
   History,
-  Link2,
   MoreHorizontal,
   MousePointerClick,
-  Play,
   Radio,
   RefreshCw,
-  ShieldCheck,
   Square,
   Video,
 } from "lucide-react"
@@ -31,23 +27,24 @@ import { SkeletonCard } from "@/components/ui/skeleton"
 import { SegmentedControl } from "@/components/ui/tabs"
 import type { DatedSession } from "@/components/live/LiveSessionsPanel"
 import RescheduleStatus from "@/components/live/RescheduleStatus"
-import { PROVIDER_LABEL, type Links } from "@/components/live/SessionScheduleForm"
 import { useNavigate } from "react-router-dom"
 import { api } from "@/lib/api"
 import { cn, dayInZone as dayKey, formatDate, formatDateTime, formatTime, fromZoneInput, toZoneInput, zoneLabel } from "@/lib/utils"
 import { EmptyBlock, InlineAlert, MiniStat, TabHeader } from "../parts"
-import MeetingLinkFields from "./MeetingLinkFields"
 import ScheduleSheet from "./ScheduleSheet"
 
 type View = "upcoming" | "past" | "all"
-type Operation = "attendance" | "settings" | "reschedule" | "cancel" | "override"
-type JoinRecord = { student_id: string; name: string; joined_at: string; last_joined_at: string; join_clicks: number; present_seconds?: number; stays?: number; in_class?: boolean }
+type Operation = "attendance" | "reschedule" | "cancel" | "override"
+type JoinRecord = { student_id: string; name: string; joined_at: string; last_joined_at: string; join_clicks: number; present_seconds: number; stays: number; in_class: boolean }
 /** "42 min", "1 h 5 min", "under a minute". */
 const presence = (s: number) => (s < 60 ? "under a minute" : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`)
 
 const STATUS_TONE: Record<DatedSession["status"], BadgeTone> = { Scheduled: "info", Live: "live", Ended: "neutral", Cancelled: "danger" }
-const PROVIDER = PROVIDER_LABEL
-const OP_TITLE: Record<Operation, string> = { attendance: "Join records", settings: "Meeting link", reschedule: "Reschedule class", cancel: "Cancel class", override: "Override status" }
+const OP_TITLE: Record<Operation, string> = { attendance: "Join records", reschedule: "Reschedule class", cancel: "Cancel class", override: "Override status" }
+
+const inStartWindow = (s: DatedSession, clock: number) => s.status === "Scheduled" && clock >= Date.parse(s.starts_at) - s.join_before_minutes * 60000 && clock <= Date.parse(s.ends_at)
+/** Opening the classroom marks the class live, but only once its start window is open. */
+const hostLabel = (s: DatedSession, canStart: boolean) => (s.status === "Live" ? "Join class" : canStart ? "Start class" : "Open classroom")
 
 function dayHeading(iso: string, tz?: string) {
   const key = dayKey(iso, tz)
@@ -76,8 +73,6 @@ interface BatchSessionsPanelProps {
   batches?: { id: string; name: string }[]
   /** Opens the Recordings tab with this ended class selected. */
   onManageRecording?: (sessionId: string) => void
-  /** Opens the in-app live studio for a class. */
-  onOpenStudio?: (session: DatedSession) => void
   title?: string
   description?: string
 }
@@ -88,7 +83,6 @@ export default function BatchSessionsPanel({
   role = "Admin",
   batches = [],
   onManageRecording,
-  onOpenStudio,
   title = "Live sessions",
   description = "Every class for this batch, shown in the batch's timezone.",
 }: BatchSessionsPanelProps) {
@@ -103,7 +97,6 @@ export default function BatchSessionsPanel({
   const [offset, setOffset] = useState(0)
   const [scheduling, setScheduling] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const [hostLink, setHostLink] = useState<{ url: string; passcode?: string | null } | null>(null)
 
   // Action dialog
   const [selected, setSelected] = useState<DatedSession | null>(null)
@@ -112,11 +105,8 @@ export default function BatchSessionsPanel({
   const [newStart, setNewStart] = useState("")
   const [newEnd, setNewEnd] = useState("")
   const [override, setOverride] = useState("Scheduled")
-  const [links, setLinks] = useState<Links>({ provider: "zoom_link", join_url: "", host_url: "", passcode: "" })
   const [records, setRecords] = useState<JoinRecord[]>([])
-  const [verified, setVerified] = useState(false)
   const [dialogError, setDialogError] = useState("")
-  const [dialogNote, setDialogNote] = useState("")
 
   const reload = useCallback(async () => {
     try {
@@ -183,28 +173,11 @@ export default function BatchSessionsPanel({
     }
   }
 
-  async function openHost(s: DatedSession) {
-    // QuantumLive classes open the in-app classroom; the room page signs the host in.
-    if (s.provider === "own_stream") return navigate(`/live/${s.id}`)
-    const popup = window.open("about:blank", "_blank")
-    if (popup) popup.opener = null
-    setHostLink(null)
-    await run(s.id, async () => {
-      try {
-        const r = await api.post<{ url: string; passcode?: string | null }>(`/sessions/${s.id}/host`, {})
-        setHostLink(r)
-        if (popup) popup.location.replace(r.url)
-        setMessage("Host link opened in a new tab.")
-      } catch (e) {
-        popup?.close()
-        throw e
-      }
-    })
-  }
+  // The classroom page signs the host in.
+  const openHost = (s: DatedSession) => navigate(`/live/${s.id}`)
 
   async function openDialog(s: DatedSession, op: Operation) {
     setDialogError("")
-    setDialogNote("")
     setReason("")
     setRecords([])
     setOperation(op)
@@ -212,22 +185,15 @@ export default function BatchSessionsPanel({
     setNewEnd(toZoneInput(s.ends_at, s.timezone))
     setOverride(s.status)
     setSelected(s)
-    if (op === "attendance" || op === "settings") {
+    if (op === "attendance")
       await run(
         s.id,
         async () => {
-          if (op === "attendance") {
-            const r = await api.get<{ records: JoinRecord[]; verified?: boolean }>(`/sessions/${s.id}/attendance`, { bypassCache: true })
-            setRecords(r.records)
-            setVerified(Boolean(r.verified))
-          } else {
-            const r = await api.get<{ session: Links }>(`/sessions/${s.id}/settings`, { bypassCache: true })
-            setLinks({ provider: r.session.provider, join_url: r.session.join_url ?? "", host_url: r.session.host_url ?? "", passcode: r.session.passcode ?? "" })
-          }
+          const r = await api.get<{ records: JoinRecord[] }>(`/sessions/${s.id}/attendance`, { bypassCache: true })
+          setRecords(r.records)
         },
         true,
       )
-    }
   }
 
   const submitDialog = () =>
@@ -235,19 +201,14 @@ export default function BatchSessionsPanel({
     run(
       selected.id,
       async () => {
-        let sent = false
-        if (operation === "settings") await api.patch(`/sessions/${selected.id}/settings`, links)
-        else {
-          const r = await api.post<{ approval: unknown }>(`/sessions/${selected.id}/action`, {
-            action: operation,
-            reason,
-            status: override,
-            ...(operation === "reschedule" ? { starts_at: fromZoneInput(newStart, selected.timezone), ends_at: fromZoneInput(newEnd, selected.timezone) } : {}),
-          })
-          sent = Boolean(r.approval)
-        }
+        const r = await api.post<{ approval: unknown }>(`/sessions/${selected.id}/action`, {
+          action: operation,
+          reason,
+          status: override,
+          ...(operation === "reschedule" ? { starts_at: fromZoneInput(newStart, selected.timezone), ends_at: fromZoneInput(newEnd, selected.timezone) } : {}),
+        })
         setSelected(null)
-        setMessage(sent ? "Sent for approval. The class keeps its current time until an administrator approves the new one." : "Class updated.")
+        setMessage(r.approval ? "Sent for approval. The class keeps its current time until an administrator approves the new one." : "Class updated.")
       },
       true,
     )
@@ -288,14 +249,6 @@ export default function BatchSessionsPanel({
 
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
       {message && <InlineAlert tone="success">{message}</InlineAlert>}
-      {hostLink && (
-        <InlineAlert tone="info">
-          <a className="font-medium underline" href={hostLink.url} target="_blank" rel="noopener noreferrer">
-            Open the host link again
-          </a>
-          {hostLink.passcode && <span className="ml-2">Passcode: {hostLink.passcode}</span>}
-        </InlineAlert>
-      )}
 
       {/* Next class hero + counts */}
       <div className="grid grid-cols-3 gap-3 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] [&>*:first-child]:col-span-3 lg:[&>*:first-child]:col-span-1">
@@ -318,8 +271,8 @@ export default function BatchSessionsPanel({
                 {dayHeading(nextClass.starts_at, nextClass.timezone)} · {formatTime(nextClass.starts_at, nextClass.timezone)} · {nextClass.teacher_name ?? "Teacher pending"}
               </p>
             </div>
-            <Button size="sm" className="shrink-0" leftIcon={<ExternalLink aria-hidden="true" />} loading={busy === nextClass.id} disabled={Boolean(busy)} onClick={() => void openHost(nextClass)}>
-              {nextClass.provider === "own_stream" ? "Start class" : "Open host link"}
+            <Button size="sm" className="shrink-0" leftIcon={<Video aria-hidden="true" />} onClick={() => openHost(nextClass)}>
+              {hostLabel(nextClass, inStartWindow(nextClass, clock))}
             </Button>
           </Card>
         ) : (
@@ -351,7 +304,7 @@ export default function BatchSessionsPanel({
               { value: "all" as View, label: `All ${groups.all.length}` },
             ]}
           />
-          <p className="text-caption text-muted-foreground">Join clicks are counted when learners open the link; presence in the meeting isn't verified.</p>
+          <p className="text-caption text-muted-foreground">Join records show how long each learner was in the class.</p>
         </div>
 
         {loading ? (
@@ -382,11 +335,9 @@ export default function BatchSessionsPanel({
                 </h3>
                 <ul className="divide-y divide-border">
                   {day.map((s) => {
-                    const open = Date.parse(s.starts_at) - s.join_before_minutes * 60000
                     const eligible = s.status === "Scheduled" || s.status === "Live"
-                    const canStart = s.status === "Scheduled" && clock >= open && clock <= Date.parse(s.ends_at)
+                    const canStart = inStartWindow(s, clock)
                     const beforeStart = s.status === "Scheduled" && clock < Date.parse(s.starts_at)
-                    const rowBusy = busy === s.id
                     return (
                       <li key={s.id} className={cn("flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center", s.status === "Cancelled" && "opacity-70")}>
                         <div className="flex w-full min-w-0 items-start gap-3 sm:items-center">
@@ -408,8 +359,6 @@ export default function BatchSessionsPanel({
                                   <span className="font-medium text-foreground/80">{s.batch_name}</span>
                                 </>
                               )}
-                              <span aria-hidden="true">·</span>
-                              <span>{PROVIDER[s.provider] ?? "No provider"}</span>
                               {s.join_clicks != null && s.status === "Ended" && (
                                 <>
                                   <span aria-hidden="true">·</span>
@@ -434,24 +383,14 @@ export default function BatchSessionsPanel({
                               End class
                             </Button>
                           )}
-                          {canStart && (
-                            <Button size="sm" variant="outline" leftIcon={<Play aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => void run(s.id, async () => { await api.post(`/sessions/${s.id}/action`, { action: "start" }); setMessage("Class marked Live.") })}>
-                              Start class
-                            </Button>
-                          )}
                           {s.status === "Ended" && onManageRecording && (
                             <Button size="sm" variant="outline" leftIcon={<Clapperboard aria-hidden="true" />} onClick={() => onManageRecording(s.id)}>
                               Recording
                             </Button>
                           )}
-                          {eligible && onOpenStudio && (
-                            <Button size="sm" variant="outline" leftIcon={<Radio aria-hidden="true" />} disabled={Boolean(busy)} onClick={() => onOpenStudio(s)}>
-                              Studio
-                            </Button>
-                          )}
                           {eligible && (
-                            <Button size="sm" variant={s.status === "Live" ? "primary" : "ghost"} leftIcon={<ExternalLink aria-hidden="true" />} loading={rowBusy} disabled={Boolean(busy)} onClick={() => void openHost(s)}>
-                              Host
+                            <Button size="sm" variant={s.status === "Live" || canStart ? "primary" : "ghost"} leftIcon={<Video aria-hidden="true" />} onClick={() => openHost(s)}>
+                              {hostLabel(s, canStart)}
                             </Button>
                           )}
                           <DropdownMenu>
@@ -464,11 +403,6 @@ export default function BatchSessionsPanel({
                               <DropdownMenuItem onSelect={() => void openDialog(s, "attendance")}>
                                 <MousePointerClick className="h-4 w-4" aria-hidden="true" /> Join records
                               </DropdownMenuItem>
-                              {eligible && (
-                                <DropdownMenuItem onSelect={() => void openDialog(s, "settings")}>
-                                  <Link2 className="h-4 w-4" aria-hidden="true" /> Meeting link
-                                </DropdownMenuItem>
-                              )}
                               {beforeStart && (
                                 <DropdownMenuItem onSelect={() => void openDialog(s, "reschedule")}>
                                   <CalendarClock className="h-4 w-4" aria-hidden="true" /> Reschedule
@@ -512,11 +446,10 @@ export default function BatchSessionsPanel({
             </DialogDescription>
           </DialogHeader>
           {dialogError && <InlineAlert tone="danger">{dialogError}</InlineAlert>}
-          {dialogNote && <InlineAlert tone="success">{dialogNote}</InlineAlert>}
 
           {operation === "attendance" ? (
             <div className="space-y-3">
-              <p className="text-caption text-muted-foreground">{verified ? "Verified by QuantumLive: time each learner actually spent in the class." : "Link clicks, not verified presence in the meeting."}</p>
+              <p className="text-caption text-muted-foreground">Time each learner actually spent in the class.</p>
               {busy ? (
                 <SkeletonCard className="h-24" />
               ) : records.length ? (
@@ -526,51 +459,20 @@ export default function BatchSessionsPanel({
                       <Avatar name={r.name} size="sm" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
-                        <p className="text-caption text-muted-foreground">First click {formatDateTime(r.joined_at, selected?.timezone)}</p>
+                        <p className="text-caption text-muted-foreground">First joined {formatDateTime(r.joined_at, selected?.timezone)}</p>
                       </div>
-                      {verified ? (
-                        <Badge tone={r.in_class ? "success" : r.present_seconds ? "primary" : "neutral"} size="sm">
-                          {r.in_class ? `In class · ${presence(r.present_seconds ?? 0)}` : r.present_seconds ? presence(r.present_seconds) : "Never entered"}
-                        </Badge>
-                      ) : (
-                        <Badge tone="neutral" size="sm">
-                          {r.join_clicks} {r.join_clicks === 1 ? "click" : "clicks"}
-                        </Badge>
-                      )}
+                      <Badge tone={r.in_class ? "success" : r.present_seconds ? "primary" : "neutral"} size="sm">
+                        {r.in_class ? `In class · ${presence(r.present_seconds)}` : r.present_seconds ? presence(r.present_seconds) : "Never entered"}
+                      </Badge>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="rounded-md border border-dashed border-border-strong p-5 text-center text-sm text-muted-foreground">No join clicks recorded for this class.</p>
+                <p className="rounded-md border border-dashed border-border-strong p-5 text-center text-sm text-muted-foreground">No one has joined this class.</p>
               )}
             </div>
           ) : (
             <div className="space-y-4">
-              {operation === "settings" && (
-                <>
-                  <MeetingLinkFields value={links} onChange={setLinks} />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    leftIcon={<ShieldCheck aria-hidden="true" />}
-                    disabled={Boolean(busy)}
-                    onClick={() =>
-                      selected &&
-                      void run(
-                        selected.id,
-                        async () => {
-                          await api.post("/live/validate-link", links)
-                          setDialogNote("Link format looks valid.")
-                        },
-                        true,
-                      )
-                    }
-                  >
-                    Check link format
-                  </Button>
-                </>
-              )}
               {operation === "reschedule" && (
                 <>
                   <p className="text-caption text-muted-foreground">Times are in {zoneLabel(selected?.timezone)}. The batch dates still apply.{role === "Teacher" && ` ${"An administrator approves the new time first. Until then the class keeps its current time."}`}</p>
@@ -589,11 +491,9 @@ export default function BatchSessionsPanel({
                   <CustomSelect value={override} onChange={setOverride} options={["Scheduled", "Live", "Ended", "Cancelled"]} />
                 </Field>
               )}
-              {operation !== "settings" && (
-                <Field label="Reason" required hint="Saved in the class history.">
-                  <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={operation === "cancel" ? "e.g. Instructor unavailable" : "Why this change?"} />
-                </Field>
-              )}
+              <Field label="Reason" required hint="Saved in the class history.">
+                <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={operation === "cancel" ? "e.g. Instructor unavailable" : "Why this change?"} />
+              </Field>
             </div>
           )}
 
@@ -605,7 +505,7 @@ export default function BatchSessionsPanel({
               <Button
                 variant={operation === "cancel" ? "danger" : "primary"}
                 loading={Boolean(busy)}
-                disabled={operation !== "settings" && !reason.trim()}
+                disabled={!reason.trim()}
                 onClick={() => void submitDialog()}
               >
                 {operation === "cancel" ? "Cancel class" : operation !== "reschedule" ? "Save change" : role === "Teacher" ? "Send for approval" : "Reschedule"}

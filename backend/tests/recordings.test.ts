@@ -1,11 +1,9 @@
 import assert from "node:assert/strict"
-import { createHmac, randomUUID } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import { after, before, test } from "node:test"
 import { eq } from "drizzle-orm"
-import { buildApp } from "../src/app.js"
-import { recordingModule } from "../src/recordings/routes.js"
 import { createHarness, type TestHarness, type TestUser } from "./helpers.js"
-import { batch_teachers, cohort_batches, courses, live_sessions, lessons, media_assets, processing_jobs, recordings, recording_chapters, recording_provider_events, recording_revisions, session_attendance } from "../src/db/schema.js"
+import { batch_teachers, cohort_batches, courses, live_sessions, lessons, media_assets, processing_jobs, recordings, recording_chapters, recording_revisions, session_attendance } from "../src/db/schema.js"
 import { admit } from "../src/learning/admission.js"
 import { claimJob, failJob, finishJob } from "../src/media/jobs.js"
 import { authorizeRecordingAsset } from "../src/recordings/access.js"
@@ -23,7 +21,7 @@ before(async()=>{
 })
 after(async()=>{
   try {
-    await h.ctx.db.delete(recording_chapters);await h.ctx.db.delete(recording_revisions);await h.ctx.db.delete(recordings);await h.ctx.db.delete(recording_provider_events)
+    await h.ctx.db.delete(recording_chapters);await h.ctx.db.delete(recording_revisions);await h.ctx.db.delete(recordings)
     await h.ctx.db.delete(processing_jobs);await h.ctx.db.delete(media_assets);await h.ctx.db.delete(session_attendance);await h.ctx.db.delete(live_sessions).where(eq(live_sessions.batch_id,batch))
   }finally{await h.close()}
 })
@@ -124,18 +122,4 @@ test("failed recording transcription remains failed and blocks publication; retr
   assert.equal((await teacher.call("POST",`/api/recordings/${attached.body.recording.id}/publish`,{expected_version:1,publish:true})).status,409)
   assert.equal((await teacher.call("POST",`/api/recordings/assets/${id}/retry`,{})).status,200)
   assert.equal((await teacher.call("GET",`/api/recordings/assets/${id}`)).body.asset.state,"queued")
-})
-test("optional Zoom webhook is off by default and verifies signatures/timestamps, retains no secrets, and deduplicates notices",async()=>{
-  assert.equal((await h.app.inject({method:"POST",url:"/api/webhooks/zoom/recordings",payload:{}})).statusCode,404)
-  h.ctx.config.ZOOM_RECORDING_WEBHOOK_ENABLED=true;h.ctx.config.ZOOM_RECORDING_WEBHOOK_SECRET="isolated-test-secret-only"
-  const app=await buildApp(h.ctx,{logger:false,modules:[recordingModule]})
-  const body=JSON.stringify({event:"recording.completed",payload:{account_id:"test-account",object:{id:123456789,uuid:"meeting-instance",topic:"Session recording",recording_files:[{id:"provider-file-1",file_type:"MP4",status:"completed",download_url:"https://secret.invalid/download",download_token:"do-not-store"}]}}})
-  const post=(text:string,stamp=Math.floor(Date.now()/1000).toString(),signature?:string)=>app.inject({method:"POST",url:"/api/webhooks/zoom/recordings",headers:{"content-type":"application/json","x-zm-request-timestamp":stamp,"x-zm-signature":signature??`v0=${createHmac("sha256",h.ctx.config.ZOOM_RECORDING_WEBHOOK_SECRET!).update(`v0:${stamp}:${text}`).digest("hex")}`},payload:text})
-  try {
-    assert.equal((await post(body,undefined,"v0="+"0".repeat(64))).statusCode,401);assert.equal((await post(body,"1000000000")).statusCode,401)
-    const responses=await Promise.all([post(body),post(body)]);assert.deepEqual(responses.map(r=>r.statusCode),[200,200])
-    const notices=await h.ctx.db.select().from(recording_provider_events);assert.equal(notices.length,1);assert.ok(!JSON.stringify(notices).includes("do-not-store"));assert.ok(!JSON.stringify(notices).includes("secret.invalid"))
-    const challenge=await post(JSON.stringify({event:"endpoint.url_validation",payload:{plainToken:"challenge"}}));assert.equal(challenge.statusCode,200);assert.equal(challenge.json().encryptedToken,createHmac("sha256",h.ctx.config.ZOOM_RECORDING_WEBHOOK_SECRET!).update("challenge").digest("hex"))
-    assert.equal((await h.ctx.db.select().from(recordings)).length,2,"provider notices never auto-create replay assets or chapters")
-  } finally {h.ctx.config.ZOOM_RECORDING_WEBHOOK_ENABLED=false;h.ctx.config.ZOOM_RECORDING_WEBHOOK_SECRET=undefined;await app.close()}
 })

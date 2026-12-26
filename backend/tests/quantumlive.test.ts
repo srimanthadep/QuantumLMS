@@ -33,15 +33,14 @@ after(async () => {
   await h.close()
 })
 
-async function session(provider: "own_stream" | "zoom_link") {
+async function session() {
   const id = randomUUID(), now = Date.now()
-  await h.ctx.db.insert(live_sessions).values({ id, batch_id: batch, teacher_id: teacherId, occurrence_key: `qlive:${id}`, title: "Attention, explained", starts_at: new Date(now + 2 * 60_000), ends_at: new Date(now + 3600_000), provider,
-    ...(provider === "zoom_link" ? { join_url: "https://us02web.zoom.us/j/123456789" } : {}) })
+  await h.ctx.db.insert(live_sessions).values({ id, batch_id: batch, teacher_id: teacherId, occurrence_key: `qlive:${id}`, title: "Attention, explained", starts_at: new Date(now + 2 * 60_000), ends_at: new Date(now + 3600_000) })
   return id
 }
 
 test("joining a QuantumLive class opens the in-app room; learners get a camera-and-mic pass, the teacher a host pass", async () => {
-  const id = await session("own_stream")
+  const id = await session()
   const join = await student.call("POST", `/api/sessions/${id}/join`)
   assert.equal(join.status, 200, JSON.stringify(join.body))
   assert.equal(join.body.url, `/live/${id}`, "no external link: the class is inside the app")
@@ -67,12 +66,10 @@ test("joining a QuantumLive class opens the in-app room; learners get a camera-a
   assert.ok(JSON.stringify(hc.video.canPublishSources).includes("screen"), "the host can share a screen")
 })
 
-test("only people in the exact batch get a pass, Zoom classes stay on Zoom, and only hosts moderate", async () => {
-  const id = await session("own_stream")
+test("only people in the exact batch get a pass, and only hosts moderate", async () => {
+  const id = await session()
   assert.equal((await stranger.call("POST", `/api/sessions/${id}/live-room`)).status, 403)
   assert.equal((await outsider.call("POST", `/api/sessions/${id}/live-room`)).status, 403)
-  const zoom = await session("zoom_link")
-  assert.equal((await teacher.call("POST", `/api/sessions/${zoom}/live-room`)).status, 400)
 
   assert.equal((await student.call("POST", `/api/sessions/${id}/live-room/moderate`, { action: "end" })).status, 403)
   assert.equal((await outsider.call("POST", `/api/sessions/${id}/live-room/moderate`, { action: "remove", identity: studentId })).status, 403)
@@ -81,18 +78,10 @@ test("only people in the exact batch get a pass, Zoom classes stay on Zoom, and 
   assert.equal(ended.status, 200, JSON.stringify(ended.body))
 })
 
-test("a class scheduled on QuantumLive stores no meeting links", async () => {
-  const id = await session("own_stream")
-  const r = await teacher.call("PATCH", `/api/sessions/${id}/settings`, { provider: "own_stream", join_url: "https://zoom.us/j/123456789" })
-  assert.equal(r.status, 200, JSON.stringify(r.body))
-  const [row] = await h.ctx.db.select().from(live_sessions).where(eq(live_sessions.id, id))
-  assert.deepEqual([row.provider, row.join_url, row.host_url], ["own_stream", null, null])
-})
-
 test("verified attendance comes from the media server's signed reports; unsigned or repeated reports change nothing", async () => {
   const { AccessToken } = await import("livekit-server-sdk")
   const { createHash } = await import("node:crypto")
-  const id = await session("own_stream")
+  const id = await session()
   await student.call("POST", `/api/sessions/${id}/live-room`)
   const send = async (event: Record<string, unknown>, signed = true) => {
     const body = JSON.stringify({ id: randomUUID(), createdAt: String(Math.floor(Date.now() / 1000)), room: { name: `qlive-${id}` }, ...event })
@@ -113,7 +102,6 @@ test("verified attendance comes from the media server's signed reports; unsigned
 
   const r = await teacher.call("GET", `/api/sessions/${id}/attendance`)
   assert.equal(r.status, 200)
-  assert.equal(r.body.verified, true)
   const me = r.body.records.find((x: { student_id: string }) => x.student_id === studentId)
   assert.equal(me.stays, 1, "one stay, not two")
   assert.ok(Math.abs(me.present_seconds - 600) < 30, `about ten minutes in class, got ${me.present_seconds}s`)
@@ -131,7 +119,7 @@ test("ending a QuantumLive class from the sessions list also closes its room, so
   const previous = h.ctx.config.LIVEKIT_URL
   h.ctx.config.LIVEKIT_URL = `ws://127.0.0.1:${(fake.address() as { port: number }).port}`
   try {
-    const id = await session("own_stream")
+    const id = await session()
     assert.equal((await teacher.call("POST", `/api/sessions/${id}/live-room`)).status, 200)
     const ended = await teacher.call("POST", `/api/sessions/${id}/action`, { action: "end" })
     assert.equal(ended.status, 200, JSON.stringify(ended.body))

@@ -11,13 +11,11 @@ import { lockBatch } from "../learning/admission.js"
 import { transitionBatch } from "../learning/lifecycle.js"
 import { assertBatchAuthor, sessionFor } from "./access.js"
 import { localInstant } from "./calendar.js"
-import { liveProvider, validatedLinks } from "./providers.js"
 import { fmtLocal } from "../lib/time.js"
 import { chooseTeacher, notifyBatch } from "./schedules.js"
 
 export interface SessionInput {
   id?: string; batch_id: string; title: string; teacher_id?: string | null; date: string; local_start: string; timezone: string; duration_minutes: number
-  provider?: string; join_url?: string | null; host_url?: string | null; passcode?: string | null
 }
 export async function createSession(ctx: AppContext, actor: AuthUser, input: SessionInput) {
   return ctx.db.transaction(async tx => {
@@ -28,10 +26,9 @@ export async function createSession(ctx: AppContext, actor: AuthUser, input: Ses
     const start = localInstant(input.date, input.local_start, input.timezone).instant, end = new Date(start.getTime()+input.duration_minutes*60000)
     if (start < new Date() || !batch.starts_at || !batch.ends_at || start < batch.starts_at || end > batch.ends_at) throw badRequest("Choose a future date and time within this batch's configured bounds")
     const teacher = await chooseTeacher(tx, actor, batch.id, input.teacher_id)
-    const links = validatedLinks({ provider: input.provider ?? batch.live_provider, join_url: input.join_url ?? batch.meeting_url, host_url: input.host_url ?? batch.default_host_url, passcode: input.passcode ?? batch.default_passcode })
     const id = input.id ?? randomUUID()
     const [session] = await tx.insert(live_sessions).values({ id, occurrence_key: `manual:${id}`, batch_id: batch.id, title: input.title, teacher_id: teacher,
-      starts_at: start, ends_at: end, local_date: input.date, timezone: input.timezone, ...links }).returning()
+      starts_at: start, ends_at: end, local_date: input.date, timezone: input.timezone }).returning()
     await notifyBatch(tx, batch.id, "Class scheduled", `${session.title} is scheduled for ${fmtLocal(start, input.timezone)}.`)
     await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: "session.scheduled", target: id, outcome: "success" })
     return session
@@ -80,8 +77,6 @@ export async function applySessionChange(tx: Tx, actor: AuthUser, id: string, in
     if (session.status === "Live") return session
     if (session.status !== "Scheduled") throw conflict("Only a scheduled session can start")
     if (now.getTime() < session.starts_at.getTime()-batch.join_before_minutes*60000 || now > session.ends_at) throw conflict("This session is outside its start window")
-    liveProvider(session.provider).join(session)
-    liveProvider(session.provider).host(session)
     if (batch.lifecycle !== "Running") {
       if (batch.lifecycle !== "Scheduled") throw conflict("Prepare and schedule the batch before starting its first class")
       await transitionBatch(tx, actor, batch.id, "Running")
@@ -96,8 +91,6 @@ export async function applySessionChange(tx: Tx, actor: AuthUser, id: string, in
     if (!input.reason?.trim() || !["Scheduled","Live","Ended","Cancelled"].includes(input.status ?? "")) throw badRequest("Provide the new status and an explanation")
     patch.status = input.status
     if (input.status === "Live") {
-      liveProvider(session.provider).join(session)
-      liveProvider(session.provider).host(session)
       if (batch.lifecycle !== "Running") {
         if (batch.lifecycle !== "Scheduled") throw conflict("Prepare and schedule the batch before starting its first class")
         await transitionBatch(tx, actor, batch.id, "Running")
@@ -137,9 +130,8 @@ export async function joinSession(ctx: AppContext, actor: AuthUser, id: string, 
     if (!["Scheduled","Running"].includes(batch.lifecycle)) throw conflict("The batch is not ready to start yet")
     if (now.getTime()<session.starts_at.getTime()-batch.join_before_minutes*60000) throw conflict(`Joining opens ${batch.join_before_minutes} minutes before class`)
     if (now.getTime()>session.ends_at.getTime()+batch.join_after_minutes*60000) throw conflict("The join window has closed")
-    const target = liveProvider(session.provider).join(session)
     await tx.insert(session_attendance).values({ session_id: id, student_id: actor.id, joined_at: now, last_joined_at: now }).onConflictDoUpdate({ target: [session_attendance.session_id,session_attendance.student_id], set: { last_joined_at: now, join_clicks: sql`${session_attendance.join_clicks}+1` } })
-    await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: "session.join-click", target: id, outcome: "link-issued" })
-    return { ...target, attendance: "Join click recorded; external meeting presence is not verified." }
+    await tx.insert(audit_events).values({ actor_id: actor.id, actor_role: actor.role, action: "session.join-click", target: id, outcome: "success" })
+    return { url: `/live/${id}` }
   })
 }

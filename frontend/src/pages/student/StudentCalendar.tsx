@@ -1,10 +1,10 @@
 import { useMemo } from "react"
+import { useNavigate } from "react-router-dom"
 import { BookOpen, CalendarClock, MapPin } from "lucide-react"
 import { Badge, Button, EmptyState, Skeleton, SkeletonCard } from "@/components/ui"
 import CalendarBoard, { DetailRow, EventDetails, useCalendarState } from "@/components/calendar/CalendarBoard"
 import type { CalendarEventItem } from "@/types"
 import { isoDate } from "@/pages/teacher/teacherUtils"
-import { useJoinClass } from "@/components/live/useJoinClass"
 import { joinOpenNow } from "./data/classAlerts"
 import { useStudentData, useStudentResource } from "./data/StudentDataProvider"
 import { loadCampusFeed, loadTimetable, type CampusFeed, type SlotRow } from "./data/schedule"
@@ -14,7 +14,6 @@ import { inZone } from "@/lib/utils"
 const STUDENT_CATEGORIES: CalendarEventItem["category"][] = ["Class", "Deadline", "Quiz", "Event"]
 const pad = (n: number) => String(n).padStart(2, "0")
 const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
-const PROVIDER: Record<string, string> = { own_stream: "QuantumLive", zoom_link: "Zoom", meet_link: "Google Meet" }
 
 /** A class on the day and clock of its batch's time zone. Deadlines and events use the school's zone. */
 function classEvent(r: SlotRow): CalendarEventItem {
@@ -54,7 +53,7 @@ export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalend
   const feed = useStudentResource<CampusFeed>("campus", () => loadCampusFeed(), 120_000)
   const now = useMemo(() => inZone(nowMs), [nowMs])
   const state = useCalendarState(now)
-  const { join } = useJoinClass()
+  const navigate = useNavigate()
 
   const { events, rows, campus } = useMemo(() => {
     const rows = new Map((timetable.data ?? []).filter((r) => r.status !== "Cancelled").map((r) => [`class-${r.id}`, r]))
@@ -126,7 +125,7 @@ export default function StudentCalendar({ onNavigate, onOpenTab }: StudentCalend
             {campusEvent?.registered && <Badge tone="success">Registered</Badge>}
           </>
         }
-        meeting={session && { provider: PROVIDER[session.provider] ?? "Online class", onJoin: joinOpenNow(session, nowMs) ? () => void join(session) : undefined }}
+        meeting={session && { onJoin: joinOpenNow(session, nowMs) ? () => navigate(`/live/${session.id}`) : undefined }}
         timezone={session?.timezone}
         participants={session?.teacher_name ? [session.teacher_name] : undefined}
         rows={

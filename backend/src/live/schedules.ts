@@ -11,10 +11,9 @@ import { badRequest, conflict, notFound } from "../errors.js"
 import { lockBatch } from "../learning/admission.js"
 import { assertBatchAuthor } from "./access.js"
 import { occurrences, type RuleInput } from "./calendar.js"
-import { validatedLinks } from "./providers.js"
 
 export interface ScheduleInput extends RuleInput {
-  id: string; batch_id: string; title: string; teacher_id?: string | null; provider: string; join_url?: string | null; host_url?: string | null; passcode?: string | null
+  id: string; batch_id: string; title: string; teacher_id?: string | null
   expected_version?: number
 }
 export async function chooseTeacher(tx: Tx, actor: AuthUser, batch: string, proposed?: string | null) {
@@ -40,9 +39,8 @@ export async function saveRule(ctx: AppContext, actor: AuthUser, input: Schedule
     if (existing && input.expected_version !== existing.version) throw conflict("The schedule changed. Refresh before editing it")
     if (!existing && input.expected_version !== undefined) throw notFound("Schedule rule not found")
     const teacher = await chooseTeacher(tx, actor, batch.id, input.teacher_id)
-    const links = validatedLinks({ provider: input.provider, join_url: input.join_url ?? batch.meeting_url, host_url: input.host_url ?? batch.default_host_url, passcode: input.passcode ?? batch.default_passcode })
     const values = { batch_id: batch.id, title: input.title, teacher_id: teacher, timezone: input.timezone, weekdays: [...new Set(input.weekdays)].sort(),
-      local_start: input.local_start, duration_minutes: input.duration_minutes, start_date: input.start_date, end_date: input.end_date, ...links,
+      local_start: input.local_start, duration_minutes: input.duration_minutes, start_date: input.start_date, end_date: input.end_date,
       version: (existing?.version ?? 0)+1, active: true, generation_error: null, available_at: new Date(), updated_at: new Date() }
     const [rule] = await tx.insert(schedule_rules).values({ id: input.id, ...values }).onConflictDoUpdate({ target: schedule_rules.id, set: values }).returning()
     await tx.insert(schedule_rule_versions).values({ rule_id: rule.id, version: rule.version, snapshot: rule, actor_id: actor.id })
@@ -80,8 +78,7 @@ export async function generateRule(ctx: AppContext, ruleId: string) {
       const previous = current.find(s => s.occurrence_key === key)
       if (previous && (previous.starts_at <= now || ["Live","Ended"].includes(previous.status))) continue
       const values = { batch_id: batch.id, teacher_id: rule.teacher_id, title: rule.title, starts_at: occurrence.starts_at, ends_at: occurrence.ends_at,
-        timezone: rule.timezone, local_date: occurrence.local_date, schedule_rule_id: rule.id, schedule_version: rule.version, status: "Scheduled",
-        provider: rule.provider, join_url: rule.join_url, host_url: rule.host_url, passcode: rule.passcode, updated_at: now }
+        timezone: rule.timezone, local_date: occurrence.local_date, schedule_rule_id: rule.id, schedule_version: rule.version, status: "Scheduled", updated_at: now }
       await tx.insert(live_sessions).values({ id: previous?.id ?? randomUUID(), occurrence_key: key, ...values }).onConflictDoUpdate({ target: live_sessions.occurrence_key, set: values })
       changed++
     }

@@ -40,7 +40,7 @@ import BarChart from "@/components/charts/BarChart"
 import DonutChart from "@/components/charts/DonutChart"
 import Sparkline from "@/components/charts/Sparkline"
 import Stagger, { StaggerItem } from "@/components/motion/Stagger"
-import { useJoinClass } from "@/components/live/useJoinClass"
+import { useNavigate } from "react-router-dom"
 import Reveal from "@/components/motion/Reveal"
 import DateTile from "@/components/student/DateTile"
 import RecentPlacementsCard from "@/components/student/RecentPlacementsCard"
@@ -208,7 +208,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
   // Study numbers stay blank until the records arrive, so they never flash 0. A failed load shows them as they were before.
   const activityReady = Boolean(activity.data) || Boolean(activity.error)
   const scoreReady = Boolean(attendance) || Boolean(attendanceRes.error)
-  const { join, joining } = useJoinClass()
+  const navigate = useNavigate()
   const [activeCourseId, setActiveCourseId] = useState<string>(() => courses.find((course) => course.status === "In Progress")?.id ?? courses[0]?.id ?? "")
 
   const inProgress = useMemo(() => courses.filter((course) => course.status === "In Progress"), [courses])
@@ -298,7 +298,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
   const toggleReminder = (slot: TimetableSlot) => {
     reminders
       .toggle("slot", slot.id)
-      .then((on) => on && onToast(`Reminder set for ${slot.courseName}, 15 minutes before it starts`))
+      .then((on) => on && onToast(`Reminder set for ${slot.courseName}, 30 minutes before it starts`))
       .catch((e: Error) => onToast(`Couldn't save the reminder: ${e.message}`))
   }
   const toggleFocusReminder = () => {
@@ -357,7 +357,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                     {joinable.batch_name} · {formatTimeRange(joinable.starts_at, joinable.ends_at, joinable.timezone)}
                   </p>
                 </div>
-                <Button leftIcon={<Radio aria-hidden="true" />} loading={joining === joinable.id} onClick={() => void join(joinable)}>
+                <Button leftIcon={<Radio aria-hidden="true" />} onClick={() => navigate(`/live/${joinable.id}`)}>
                   Join now
                 </Button>
               </section>
@@ -514,7 +514,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
               <MetricTile
                 label="Session join clicks"
                 value={attendance ? `${attendance.overallPercentage}%` : "–"}
-                detail={attendance ? (attendance.totalClasses ? `${attendance.attendedClasses} of ${attendance.totalClasses - attendance.excusedClasses} ended classes with a join click (presence unverified)` : "No classes recorded yet") : "Loading…"}
+                detail={attendance ? (attendance.totalClasses ? `${attendance.attendedClasses} of ${attendance.totalClasses - attendance.excusedClasses} ended classes joined` : "No classes recorded yet") : "Loading…"}
                 badgeText="Clicks only"
                 badgeTone={attendance && attendance.overallPercentage >= 85 ? "info" : "neutral"}
                 icon={CheckCircle2}
@@ -739,7 +739,7 @@ export default function StudentDashboardPage({ onNavigate, onToast, courses, ass
                           <p className="truncate text-caption text-muted-foreground">{slot.time} · {slot.room}</p>
                         </div>
                         {canJoin ? (
-                          <Button size="sm" leftIcon={<Radio aria-hidden="true" />} loading={joining === row.id} onClick={() => void join(row)}>
+                          <Button size="sm" leftIcon={<Radio aria-hidden="true" />} onClick={() => navigate(`/live/${row.id}`)}>
                             Join now
                           </Button>
                         ) : (

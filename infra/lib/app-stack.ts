@@ -24,8 +24,6 @@ export interface AppStackProps extends StackProps {
   databaseSecretArn: string
   /** JSON secret containing test key ID, API secret and webhook secret. */
   replayEnabled?: boolean
-  zoomWebhookEnabled?: boolean
-  zoomWebhookSecretArn?: string
   paymentsSecretArn?: string
   paymentReservationMinutes?: number
   paymentSweepSeconds?: number
@@ -79,8 +77,6 @@ export class AppStack extends Stack {
     const databaseUrl = secretsmanager.Secret.fromSecretCompleteArn(this, "DatabaseUrl", props.databaseSecretArn)
     const clerkSecret = secretsmanager.Secret.fromSecretCompleteArn(this, "ClerkSecretKey", props.clerkSecretArn)
     const paymentSecret = props.paymentsSecretArn ? secretsmanager.Secret.fromSecretCompleteArn(this, "PaymentKeys", props.paymentsSecretArn) : undefined
-    if (props.zoomWebhookEnabled && !props.zoomWebhookSecretArn) throw new Error("Zoom webhook requires a separate Secrets Manager secret ARN")
-    const zoomSecret = props.zoomWebhookSecretArn ? secretsmanager.Secret.fromSecretCompleteArn(this, "ZoomWebhookSecret", props.zoomWebhookSecretArn) : undefined
     const apiLogs = new logs.LogGroup(this, "ApiLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY })
     const api = new ecsPatterns.ApplicationLoadBalancedFargateService(this, "Api", {
       cluster,
@@ -103,7 +99,6 @@ export class AppStack extends Stack {
           NODE_ENV: "production",
           PORT: "4000",
           REPLAY_ENABLED: String(props.replayEnabled ?? true),
-          ZOOM_RECORDING_WEBHOOK_ENABLED: String(props.zoomWebhookEnabled ?? false),
           PAYMENT_RESERVATION_MINUTES: String(props.paymentReservationMinutes ?? 15),
           NOTIFICATION_SWEEP_SECONDS: "15",
           REALTIME_POLL_MS: "1000",
@@ -128,7 +123,7 @@ export class AppStack extends Stack {
           DEMO_MODE: String(props.demoMode),
           CAMPUS_TZ: props.campusTz,
         },
-        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl), CLERK_SECRET_KEY: ecs.Secret.fromSecretsManager(clerkSecret), ...(zoomSecret ? { ZOOM_RECORDING_WEBHOOK_SECRET: ecs.Secret.fromSecretsManager(zoomSecret) } : {}), ...(paymentSecret ? {
+        secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(databaseUrl), CLERK_SECRET_KEY: ecs.Secret.fromSecretsManager(clerkSecret), ...(paymentSecret ? {
           RAZORPAY_KEY_ID: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_KEY_ID"),
           RAZORPAY_KEY_SECRET: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_KEY_SECRET"),
           RAZORPAY_WEBHOOK_SECRET: ecs.Secret.fromSecretsManager(paymentSecret, "RAZORPAY_WEBHOOK_SECRET"),

@@ -329,8 +329,6 @@ export interface LiveSessionItem {
   reschedule?: { id: string; state: string; note: string }
   durationMinutes: number
   status: "Live Now" | "Upcoming" | "Completed" | "Cancelled" | "Scheduled"
-  platform: "Zoom" | "Google Meet" | "QuantumLive"
-  meetingUrl?: string
   recordingUrl?: string
   classNotes?: string
   instructorName: string

@@ -115,7 +115,6 @@ describe("teacher workflow", () => {
       title: "Advanced PyTorch & CUDA Tuning",
       course_id: "c-1",
       batch_id: "teacher-dated-batch", date: "2030-01-05", local_start: "11:00", duration_minutes: 90, timezone: "Asia/Kolkata",
-      provider: "meet_link", join_url: "https://meet.google.com/abc-defg-hij",
     })
     assert.equal(res.status, 200)
     assert.ok(res.body.classSession)

@@ -82,7 +82,6 @@ export default function LiveClassesPage() {
             batches={list}
             title={picked ? picked.name : "Your schedule"}
             description={picked ? "Classes for this batch, in its timezone." : "Classes from all your batches, each shown in its batch's timezone."}
-            onOpenStudio={(s) => navigate(`/teacher/live-class/studio/${s.id}`)}
             onManageRecording={() => navigate("/teacher/recordings")}
           />
         )}

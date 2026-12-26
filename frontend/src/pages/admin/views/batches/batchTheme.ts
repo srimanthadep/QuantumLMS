@@ -62,8 +62,6 @@ export const SHORT_DELIVERY_MODE: Record<AdminBatch["deliveryMode"], string> = {
   "Replay Only": "Replay",
   "Self-Paced": "Self-Paced",
 }
-export const safeHref = (url?: string | null) =>
-  url && /^https?:\/\//i.test(url.trim()) ? url.trim() : null
 export function seatUtilization(enrolled: number, max: number): number {
   if (!max || max <= 0) return 0
   return Math.min(100, Math.round((enrolled / max) * 100))
@@ -134,7 +132,6 @@ export interface BatchEditableFields {
   deliveryMode: AdminBatch["deliveryMode"]
   replayDelayHours: number
   accessExpiryMonths: number
-  meetingUrl: string
   notes: string
 }
 export function validateBatchFields(
@@ -212,20 +209,6 @@ export function validateBatchFields(
         "Enter a schedule of at least 2 characters, or leave it blank for flexible scheduling.",
       field: "schedule",
     }
-  const cleanUrl = fields.meetingUrl.trim()
-  if (cleanUrl) {
-    try {
-      const url = new URL(cleanUrl)
-      if (!["http:", "https:"].includes(url.protocol))
-        throw new Error("protocol")
-    } catch {
-      return {
-        error:
-          "Enter a valid classroom link beginning with https:// or http://",
-        field: "meetingUrl",
-      }
-    }
-  }
   return { selectedCourse }
 }
 export function toBatchPayload(
@@ -233,7 +216,6 @@ export function toBatchPayload(
   selectedCourse?: AdminCourse,
 ) {
   const cleanInstructor = fields.instructor.trim()
-  const cleanMeetingUrl = fields.meetingUrl.trim()
   return {
     name: fields.name.trim(),
     courseId: selectedCourse?.id ?? "",
@@ -250,7 +232,6 @@ export function toBatchPayload(
     deliveryMode: fields.deliveryMode,
     replayDelayHours: Math.max(0, Number(fields.replayDelayHours) || 0),
     accessExpiryMonths: Math.max(0, Number(fields.accessExpiryMonths) || 0),
-    meetingUrl: cleanMeetingUrl || null,
     notes: fields.notes.trim(),
   }
 }
@@ -315,7 +296,6 @@ export function createBatchFields(
       deliveryMode: batch.deliveryMode || "Live + Replay",
       replayDelayHours: batch.replayDelayHours ?? 2,
       accessExpiryMonths: batch.accessExpiryMonths ?? 12,
-      meetingUrl: batch.meetingUrl || "",
       notes: batch.notes || "",
     }
   }
@@ -332,7 +312,6 @@ export function createBatchFields(
     deliveryMode: "Live + Replay",
     replayDelayHours: 2,
     accessExpiryMonths: 12,
-    meetingUrl: "",
     notes: "",
   }
 }

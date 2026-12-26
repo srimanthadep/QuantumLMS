@@ -207,9 +207,6 @@ export interface Rows {
     ends_at: string | null
     underfilled_action: string
     allow_late_join: boolean
-    live_provider: string
-    default_host_url: string | null
-    default_passcode: string | null
     join_before_minutes: number
     join_after_minutes: number
     instructor: string
@@ -221,7 +218,6 @@ export interface Rows {
     replay_enabled: boolean
     replay_delay_hours: number
     access_expiry_months: number
-    meeting_url: string | null
     notes: string
     position: number
     created_at: string
@@ -563,10 +559,6 @@ export interface Rows {
     starts_at: string
     ends_at: string
     status: string
-    provider: string
-    join_url: string | null
-    host_url: string | null
-    passcode: string | null
     actual_start: string | null
     actual_end: string | null
     created_at: string
@@ -881,19 +873,6 @@ export interface Rows {
     start_seconds: number
     end_seconds: number
   }
-  recording_provider_events: {
-    id: string
-    provider: string
-    provider_key: string
-    body_hash: string
-    meeting_id: string
-    meeting_uuid: string
-    file_id: string
-    title: string
-    recording_start: string | null
-    state: string
-    created_at: string
-  }
   recording_revisions: {
     id: string
     recording_id: string
@@ -916,7 +895,6 @@ export interface Rows {
     expires_at: string
     published_at: string | null
     published_by: string | null
-    provider_event_id: string | null
     created_at: string
     updated_at: string
   }
@@ -1010,10 +988,6 @@ export interface Rows {
     end_date: string
     title: string
     teacher_id: string | null
-    provider: string
-    join_url: string | null
-    host_url: string | null
-    passcode: string | null
     active: boolean
     generated_version: number
     generation_error: string | null

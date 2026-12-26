@@ -18,7 +18,7 @@ export default function RecordingLibrary({role,batchId,courseId,sessionId,record
   const [rows,setRows]=useState<Recording[]>([]),[sessions,setSessions]=useState<DatedSession[]>([]),[selectedSession,setSelectedSession]=useState(sessionId??"")
   const [selected,setSelected]=useState(recordingId??""),[detail,setDetail]=useState<Detail|null>(null),[error,setError]=useState(""),[message,setMessage]=useState("")
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[file,setFile]=useState<File|null>(null),[progress,setProgress]=useState(0),[assets,setAssets]=useState<Asset[]>([]),[assetId,setAssetId]=useState("")
-  const [globalEnabled,setGlobalEnabled]=useState(true),[batchEnabled,setBatchEnabled]=useState(true),[noticeId,setNoticeId]=useState(""),[notices,setNotices]=useState<{id:string;title:string;meeting_id:string;recording_start:string|null}[]>([])
+  const [globalEnabled,setGlobalEnabled]=useState(true),[batchEnabled,setBatchEnabled]=useState(true)
   const [title,setTitle]=useState(""),[summary,setSummary]=useState(""),[release,setRelease]=useState(""),[expires,setExpires]=useState(""),[chapters,setChapters]=useState<ReplayChapter[]>([]),[playerKey,setPlayerKey]=useState(0)
   const [requestNote,setRequestNote]=useState("")
   const [history,setHistory]=useState<{version:number;created_at:string;snapshot:{status:string;title:string}}[]>([])
@@ -33,7 +33,6 @@ export default function RecordingLibrary({role,batchId,courseId,sessionId,record
   useEffect(()=>{if(!author)return;let active=true;api.get<{sessions:DatedSession[]}>(`/sessions${batchId?`?batch_id=${encodeURIComponent(batchId)}`:""}`,{bypassCache:true}).then(r=>{if(!active)return;const ended=r.sessions.filter(s=>s.status==="Ended"&&s.actual_end&&(!courseId||s.course_id===courseId));setSessions(ended);setSelectedSession(sessionId??ended[0]?.id??"")}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[author,batchId,courseId,sessionId])
   const loadAssets=useCallback(async()=>{if(!author||!targetBatch||(!selectedSession&&role!=="Admin"))return;const r=await api.get<{assets:Asset[];replay_enabled:boolean}>(`/recordings/batches/${targetBatch}/assets${selectedSession?`?session_id=${encodeURIComponent(selectedSession)}`:""}`,{bypassCache:true});setAssets(r.assets);setBatchEnabled(r.replay_enabled)},[author,targetBatch,selectedSession,role])
   useEffect(()=>{void loadAssets().catch(e=>setError(e.message))},[loadAssets])
-  useEffect(()=>{if(role!=="Admin")return;api.get<{notices:typeof notices}>("/recordings/provider-notices",{bypassCache:true}).then(r=>setNotices(r.notices)).catch(e=>setError(e.message))},[role])
   const loadDetail=useCallback(async()=>{if(!author||!selected)return;const r=await api.get<Detail>(`/recordings/${selected}`,{bypassCache:true});setDetail(r);setTitle(r.recording.title);setSummary(r.recording.summary);setRelease(local(r.recording.release_at));setExpires(local(r.recording.expires_at));setChapters(r.chapters)},[author,selected])
   useEffect(()=>{setDetail(null);setHistory([]);setRequestNote("");void loadDetail().catch(e=>setError(e.message))},[loadDetail])
   useEffect(()=>{if(!detail||!["queued","processing"].includes(detail.asset.state))return;const t=window.setTimeout(()=>void loadDetail().catch(e=>setError(e.message)),4000);return()=>window.clearTimeout(t)},[detail,loadDetail])
@@ -43,11 +42,11 @@ export default function RecordingLibrary({role,batchId,courseId,sessionId,record
     await new Promise<void>((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open(target.upload.method,target.upload.url);Object.entries(target.upload.headers).forEach(([k,v])=>xhr.setRequestHeader(k,v));xhr.upload.onprogress=e=>{if(e.lengthComputable)setProgress(Math.round(e.loaded/e.total*100))};xhr.onerror=()=>reject(new Error("Upload failed. Retry when your connection is available."));xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new Error(`Storage rejected the upload (${xhr.status})`));xhr.send(file)})
     await api.post(`/recordings/assets/${target.asset_id}/finalize`,{});setAssetId(target.asset_id)
     const existing=rows.find(r=>r.session_id===selectedSession)
-    if(!existing){const saved=await api.post<{recording:Recording}>("/recordings/attach",{session_id:selectedSession,asset_id:target.asset_id,provider_event_id:noticeId||undefined});setSelected(saved.recording.id)}
+    if(!existing){const saved=await api.post<{recording:Recording}>("/recordings/attach",{session_id:selectedSession,asset_id:target.asset_id});setSelected(saved.recording.id)}
     await loadAssets();setMessage(existing?"Replacement uploaded. Refresh assets after processing, select the ready asset, then replace and review.":"Recording uploaded and queued for processing. You can leave this page and return to review it.")
   })}
   async function attach(){if(!assetId||!selectedSession)return;await run(async()=>{const existing=rows.find(r=>r.session_id===selectedSession)
-    const saved=existing?await api.post<{recording:Recording}>(`/recordings/${existing.id}/replace`,{asset_id:assetId,expected_version:existing.version}):await api.post<{recording:Recording}>("/recordings/attach",{session_id:selectedSession,asset_id:assetId,provider_event_id:noticeId||undefined})
+    const saved=existing?await api.post<{recording:Recording}>(`/recordings/${existing.id}/replace`,{asset_id:assetId,expected_version:existing.version}):await api.post<{recording:Recording}>("/recordings/attach",{session_id:selectedSession,asset_id:assetId})
     setSelected(saved.recording.id);setPlayerKey(v=>v+1);if(selected===saved.recording.id)await loadDetail();setMessage("Recording attached as a draft. Review chapters before publishing.")
   })}
   return <section className="space-y-5">
@@ -71,21 +70,6 @@ export default function RecordingLibrary({role,batchId,courseId,sessionId,record
       </ScheduleField>
       {!sessions.length&&<p className="text-sm text-muted-foreground">End a saved live session before uploading its replay.</p>}
       {role==="Admin"&&targetBatch&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={batchEnabled} onChange={e=>{const enabled=e.target.checked;void run(async()=>{await api.put(`/recordings/batches/${targetBatch}/settings`,{replay_enabled:enabled});setBatchEnabled(enabled);setMessage(enabled?"Batch replay access enabled.":"Batch replay access disabled.")})}}/>Enable replay access for this batch</label>}
-      {role==="Admin"&&notices.length>0&&<ScheduleField label="Optional Zoom recording notice">
-        <CustomSelect
-          value={noticeId}
-          placeholder="Manual upload"
-          onChange={setNoticeId}
-          options={[
-            { value: "", label: "Manual upload" },
-            ...notices.map((n) => ({
-              value: n.id,
-              label: `${n.title} · meeting ${n.meeting_id} · ${n.recording_start ? formatDateTime(n.recording_start) : "Time unavailable"}`,
-            })),
-          ]}
-        />
-        <span className="text-xs font-normal text-muted-foreground">Verify the session match. Notices do not download or publish recordings automatically.</span>
-      </ScheduleField>}
       <div className="grid gap-1.5"><p className="text-sm font-medium">Recording file</p>
         <FileDropZone file={file} onClear={()=>setFile(null)} onFiles={([f])=>setFile(f)} disabled={busy} fileIcon={FileVideo} accept="video/mp4,video/webm,video/quicktime" title="Drop the video here or choose a file" hint="MP4, WebM or MOV" />
       </div>

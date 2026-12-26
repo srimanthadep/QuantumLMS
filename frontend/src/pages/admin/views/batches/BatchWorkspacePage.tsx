@@ -9,7 +9,6 @@ import {
   Check,
   Clock3,
   Copy,
-  ExternalLink,
   Globe2,
   Hourglass,
   Link2,
@@ -50,7 +49,6 @@ import {
   batchTimeline,
   formatShortDateRange,
   resolveBatchTheme,
-  safeHref,
   seatTone,
   seatUtilization,
   SHORT_DELIVERY_MODE,
@@ -295,7 +293,6 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
   const theme = resolveBatchTheme(batch, courses)
   const seatPct = seatUtilization(batch.enrolledSeats, batch.maxSeats)
   const timeline = batchTimeline(batch)
-  const meetingHref = safeHref(batch.meetingUrl)
   const learnerCount = liveSnapshot?.batch.id === batch.id ? liveSnapshot.count : batch.enrolledSeats + (batch.waitlistedSeats ?? 0)
   const courseExists = courses.some((c) => c.id === batch.courseId)
 
@@ -315,14 +312,6 @@ export default function BatchWorkspacePage({ store, onToast }: BatchWorkspacePag
         description={[formatShortDateRange(batch.startDate, batch.endDate), batch.schedule, batch.instructor].filter(Boolean).join(" · ")}
         actions={
           <>
-            {meetingHref && (
-              <Button asChild variant="outline">
-                <a href={meetingHref} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink aria-hidden="true" />
-                  Open classroom
-                </a>
-              </Button>
-            )}
             <Button variant="outline" leftIcon={<Copy aria-hidden="true" />} loading={duplicating} disabled={busy} onClick={() => void handleDuplicate()}>
               Duplicate
             </Button>

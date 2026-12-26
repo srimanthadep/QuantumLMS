@@ -8,7 +8,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock3,
-  ExternalLink,
   Globe2,
   GraduationCap,
   Hourglass,
@@ -38,7 +37,7 @@ import { cn, formatDate, formatWeekdayTime, inZone } from "@/lib/utils"
 import { Detail, Stat } from "@/pages/admin/views/batches/parts"
 import BatchSessionsPanel from "@/pages/admin/views/batches/sessions/BatchSessionsPanel"
 import BatchRecordingsPanel from "@/pages/admin/views/batches/recordings/BatchRecordingsPanel"
-import { batchStatusLabel, batchStatusTone, batchTimeline, formatShortDateRange, safeHref, seatTone, seatUtilization, SHORT_DELIVERY_MODE } from "@/pages/admin/views/batches/batchTheme"
+import { batchStatusLabel, batchStatusTone, batchTimeline, formatShortDateRange, seatTone, seatUtilization, SHORT_DELIVERY_MODE } from "@/pages/admin/views/batches/batchTheme"
 import Student360Sheet from "@/pages/admin/views/shared/Student360Sheet"
 import { useTabParam } from "@/pages/admin/views/shared/useTabParam"
 import { teacherBatchTheme, toAdminBatch, type TeacherBatchDetail } from "./teacherBatch"
@@ -106,7 +105,6 @@ export default function TeacherBatchWorkspacePage() {
   const theme = teacherBatchTheme(batch, row.course_category)
   const seatPct = seatUtilization(enrolled, batch.maxSeats)
   const timeline = batchTimeline(batch)
-  const meetingHref = safeHref(batch.meetingUrl)
 
   return (
     <div className="flex flex-col">
@@ -124,14 +122,6 @@ export default function TeacherBatchWorkspacePage() {
         description={[formatShortDateRange(batch.startDate, batch.endDate), batch.schedule, batch.instructor].filter(Boolean).join(" · ")}
         actions={
           <>
-            {meetingHref && (
-              <Button asChild variant="outline">
-                <a href={meetingHref} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink aria-hidden="true" />
-                  Open classroom
-                </a>
-              </Button>
-            )}
             <Button asChild>
               <Link to="/teacher/live-class">
                 <Radio aria-hidden="true" />
@@ -188,7 +178,6 @@ export default function TeacherBatchWorkspacePage() {
             <BatchSessionsPanel
               batchId={batch.id}
               role="Teacher"
-              onOpenStudio={(s) => navigate(`/teacher/live-class/studio/${s.id}`)}
               onManageRecording={(sessionId) => {
                 setRecordingFocus(sessionId)
                 setTab("recordings")

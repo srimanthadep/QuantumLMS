@@ -1,5 +1,4 @@
 import type { LucideIcon } from "lucide-react"
-import { Video } from "lucide-react"
 import CourseCover from "@/components/shared/CourseCover"
 import { Avatar } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -8,7 +7,7 @@ import { Progress } from "@/components/ui/progress"
 import type { AdminBatch } from "@/data/adminStore"
 import { cn } from "@/lib/utils"
 import BatchActionsMenu from "./BatchActionsMenu"
-import { batchPriceLabel, batchStatusLabel, batchStatusTone, batchTimeline, formatShortDateRange, safeHref, SHORT_DELIVERY_MODE, seatTone, seatUtilization } from "./batchTheme"
+import { batchPriceLabel, batchStatusLabel, batchStatusTone, batchTimeline, formatShortDateRange, SHORT_DELIVERY_MODE, seatTone, seatUtilization } from "./batchTheme"
 
 interface BatchRowProps {
   batch: AdminBatch
@@ -26,7 +25,6 @@ interface BatchRowProps {
 /** Dense table row for the batches list view. The whole row opens the batch page. */
 export default function BatchRow({ batch, theme, onOpen, onEdit, onDuplicate, onDelete, selecting = false, selected = false, onToggleSelect }: BatchRowProps) {
   const pct = seatUtilization(batch.enrolledSeats, batch.maxSeats)
-  const meetingHref = safeHref(batch.meetingUrl)
   const timeline = batchTimeline(batch)
   return (
     <tr
@@ -86,19 +84,7 @@ export default function BatchRow({ batch, theme, onOpen, onEdit, onDuplicate, on
       </td>
       <td className="hidden px-3 py-3 text-caption sm:table-cell">
         <div className="font-medium text-foreground">{SHORT_DELIVERY_MODE[batch.deliveryMode]}</div>
-        {meetingHref ? (
-          <a
-            href={meetingHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-primary-text hover:underline"
-          >
-            <Video className="h-3 w-3" aria-hidden="true" /> Class link
-          </a>
-        ) : (
-          <span className="text-[11px] text-muted-foreground">{batch.schedule || batch.timezone}</span>
-        )}
+        <span className="text-[11px] text-muted-foreground">{batch.schedule || batch.timezone}</span>
       </td>
       <td className="px-3 py-3">
         <Badge tone={batchStatusTone(batch)} dot>

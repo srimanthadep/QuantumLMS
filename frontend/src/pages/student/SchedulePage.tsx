@@ -101,10 +101,10 @@ export default function SchedulePage({ onToast, initialTab = "calendar", onNavig
           <StudentCalendar onNavigate={(page, courseId) => onNavigate?.(page, courseId)} onOpenTab={setTab} />
         </TabsContent>
         <TabsContent value="timetable" className="mt-5">
-          <LiveSessionsPanel role="Student" />
+          <LiveSessionsPanel />
         </TabsContent>
         <TabsContent value="attendance" className="mt-5">
-          <LiveSessionsPanel role="Student" attendanceOnly /><LeaveRequests />
+          <LiveSessionsPanel attendanceOnly /><LeaveRequests />
         </TabsContent>
         <TabsContent value="events" className="mt-5">
           <Events onToast={onToast} />

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { averageOf, learnerStatus, nextSession, riskReasons } from "../src/pages/teacher/teacherUtils"
+import { averageOf, classAction, learnerStatus, nextSession, riskReasons } from "../src/pages/teacher/teacherUtils"
 import type { LiveSessionItem } from "../src/types"
 
 const NOW = Date.parse("2030-03-04T10:00:00Z")
@@ -14,6 +14,13 @@ test("up next skips a class nobody closed, and a live class comes first", () => 
   assert.equal(nextSession([later, old, today], NOW)?.id, "today")
   assert.equal(nextSession([old], NOW), undefined)
   assert.equal(nextSession([today, session("cancelled", "2030-03-04", "Cancelled"), session("live", "2030-03-05", "Live Now")], NOW)?.id, "live")
+})
+
+test("a class button opens the classroom only when the class is live or due today", () => {
+  const go = (day: string, status?: LiveSessionItem["status"]) => classAction(session("s1", day, status), "2030-03-04")
+  assert.deepEqual(go("2030-03-04", "Live Now"), { to: "/live/s1", label: "Join class" })
+  assert.deepEqual(go("2030-03-04"), { to: "/live/s1", label: "Start class" })
+  assert.equal(go("2030-03-09").to, "/teacher/live-class")
 })
 
 test("a learner with nothing measured is on track, not failing", () => {
