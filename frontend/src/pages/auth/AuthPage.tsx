@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 import { motion } from "framer-motion"
-import { ArrowRight, ShieldAlert } from "lucide-react"
+import { ShieldAlert } from "lucide-react"
 import { Button } from "@/components/ui"
 import Field from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -9,22 +9,22 @@ import PasswordInput from "@/components/ui/password-input"
 import { ROLE_HOME, useSession } from "@/app/session"
 import { AuthError, chooseNewPassword, confirmSignUp, forgotPassword, isAuthConfigured, MIN_PASSWORD, passwordProblem, resendCode, resetPassword, signIn, signUp, useSignedInId } from "@/lib/auth"
 import { fadeUp, transition } from "@/lib/motion"
-import AuthShowcase from "./AuthShowcase"
+import LogoLearner from "./LogoLearner"
 
 type Step = "sign-in" | "new-password" | "forgot" | "reset" | "sign-up" | "confirm"
 type FieldName = "username" | "password" | "fullName" | "email" | "code" | "next" | "repeat"
 
-const STEPS: Record<Step, { title: string; text: string; fields: FieldName[]; action: string }> = {
-  "sign-in": { title: "Welcome back", text: "Sign in to continue learning.", fields: ["username", "password"], action: "Sign in" },
+const STEPS: Record<Step, { title: string; text?: string; fields: FieldName[]; action: string }> = {
+  "sign-in": { title: "Sign in to your classes", fields: ["username", "password"], action: "Sign in" },
   "new-password": { title: "Choose your password", text: "You signed in with your starting password. Replace it with one only you know.", fields: ["next", "repeat"], action: "Save and continue" },
   forgot: { title: "Forgot your password?", text: "Enter your username and we'll email you a code.", fields: ["username"], action: "Email me a code" },
   reset: { title: "Check your email", text: "Enter the code we sent you and choose a new password.", fields: ["code", "next", "repeat"], action: "Change password" },
-  "sign-up": { title: "Create your account", text: "Join Quantum School of AI.", fields: ["fullName", "email", "username", "next", "repeat"], action: "Create account" },
+  "sign-up": { title: "Create your account", fields: ["fullName", "email", "username", "next", "repeat"], action: "Create account" },
   confirm: { title: "Check your email", text: "Enter the code we sent you to confirm your email address.", fields: ["code"], action: "Confirm" },
 }
 
-const FIELDS: Record<FieldName, { label: string; autoComplete: string; type?: string; password?: boolean; hint?: string; maxLength?: number; inputMode?: "numeric" }> = {
-  username: { label: "Username", autoComplete: "username", maxLength: 64 },
+const FIELDS: Record<FieldName, { label: string; autoComplete: string; type?: string; placeholder?: string; password?: boolean; hint?: string; maxLength?: number; inputMode?: "numeric" }> = {
+  username: { label: "Username", autoComplete: "username", placeholder: "firstname.lastname", maxLength: 64 },
   password: { label: "Password", autoComplete: "current-password", password: true },
   fullName: { label: "Full name", autoComplete: "name", maxLength: 120 },
   email: { label: "Email", autoComplete: "email", type: "email", maxLength: 200 },
@@ -38,7 +38,7 @@ const EMPTY: Record<FieldName, string> = { username: "", password: "", fullName:
 /** Only same-site paths are followed after sign-in. */
 const safeRedirect = (raw: string | null) => (raw && raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/auth") ? raw : null)
 
-const linkClass = "rounded text-sm font-medium text-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+const linkClass = "rounded font-medium text-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-ring"
 
 /** One form for every step of signing in and signing up; what each step asks for is in STEPS. */
 function AuthForm({ mode, search }: { mode: "sign-in" | "sign-up"; search: string }) {
@@ -133,18 +133,17 @@ function AuthForm({ mode, search }: { mode: "sign-in" | "sign-up"; search: strin
     }
   }
 
-  let footer: ReactNode
-  if (step === "sign-in") footer = <>New here? <Link className={linkClass} to={`/sign-up${search}`}>Create an account</Link></>
-  else if (step === "sign-up") footer = <>Already have an account? <Link className={linkClass} to={`/auth${search}`}>Sign in</Link></>
-  else footer = <button type="button" className={linkClass} onClick={() => go("sign-in")}>Back to sign in</button>
+  let intro: ReactNode = text
+  if (step === "sign-in") intro = <>New here? <Link className={linkClass} to={`/sign-up${search}`}>Create an account</Link></>
+  if (step === "sign-up") intro = <>Already have an account? <Link className={linkClass} to={`/auth${search}`}>Sign in</Link></>
 
   return (
-    <form onSubmit={submit} className="space-y-7">
+    <form onSubmit={submit} className="space-y-8">
       <div>
-        <h1 className="text-[1.75rem] font-semibold leading-[2.125rem] tracking-tight text-foreground">{title}</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">{text}</p>
+        <h1 className="text-balance text-h2 font-semibold text-foreground sm:text-h1">{title}</h1>
+        <p className="mt-3 text-body-lg text-muted-foreground">{intro}</p>
       </div>
-      <div className="space-y-4">
+      <div className="space-y-5">
         {/* Password managers save the new password under this name. */}
         {!fields.includes("username") && <input type="hidden" autoComplete="username" value={values.username} readOnly />}
         {fields.map((key, i) => {
@@ -155,18 +154,22 @@ function AuthForm({ mode, search }: { mode: "sign-in" | "sign-up"; search: strin
               key={`${step}-${key}`}
               label={step === "sign-up" && key === "next" ? "Password" : label}
               hint={hint}
-              aside={step === "sign-in" && key === "password" ? <button type="button" className={linkClass} onClick={() => go("forgot")}>Forgot password?</button> : undefined}
+              aside={step === "sign-in" && key === "password" ? <button type="button" className={`${linkClass} text-sm`} onClick={() => go("forgot")}>Forgot password?</button> : undefined}
             >
-              <Control {...input} required autoFocus={i === 0} autoCapitalize="none" spellCheck={false} className="h-11" value={values[key]} onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} />
+              <Control {...input} required autoFocus={i === 0} autoCapitalize="none" spellCheck={false} className="h-12 text-body-lg" value={values[key]} onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} />
             </Field>
           )
         })}
         {error && <p role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2.5 text-sm text-danger">{error}</p>}
         {notice && <p role="status" className="text-sm text-success">{notice}</p>}
-        <Button type="submit" loading={busy} className="h-11 w-full" rightIcon={<ArrowRight aria-hidden="true" />}>{action}</Button>
-        {(step === "reset" || step === "confirm") && <button type="button" className={linkClass} onClick={() => void sendAgain()}>Send a new code</button>}
+        <Button type="submit" loading={busy} className="h-12 w-full text-body-lg">{action}</Button>
       </div>
-      <p className="text-sm text-muted-foreground">{footer}</p>
+      {step !== "sign-in" && step !== "sign-up" && (
+        <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 text-sm">
+          <button type="button" className={linkClass} onClick={() => go("sign-in")}>Back to sign in</button>
+          {(step === "reset" || step === "confirm") && <button type="button" className={linkClass} onClick={() => void sendAgain()}>Send a new code</button>}
+        </div>
+      )}
     </form>
   )
 }
@@ -177,20 +180,23 @@ export default function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
   const redirect = safeRedirect(params.get("redirect"))
   const session = useSession()
   const signedIn = Boolean(useSignedInId())
-  useEffect(() => { document.title = `${mode === "sign-in" ? "Sign in" : "Create your account"} · Quantum School of AI` }, [mode])
+  useEffect(() => {
+    document.title = `${mode === "sign-in" ? "Sign in" : "Create your account"} · Quantum School of AI`
+    return () => { document.title = "Quantum School of AI" }
+  }, [mode])
 
   if (session.isAuthenticated) return <Navigate to={redirect ?? ROLE_HOME[session.role]} replace />
 
   return (
-    <div className="grid min-h-dvh bg-background lg:grid-cols-2">
-      <AuthShowcase />
+    <div className="relative min-h-dvh bg-background lg:grid lg:grid-cols-[minmax(30rem,2fr)_3fr]">
+      <div className="absolute left-6 top-6 z-10 flex items-center gap-3 sm:left-12 lg:left-[6vw] lg:top-10">
+        <img src="/assets/logo.png" alt="" className="h-8 w-auto shrink-0" />
+        <p className="font-semibold text-foreground">Quantum School of AI</p>
+      </div>
+      <LogoLearner className="h-60 pt-20 lg:sticky lg:top-0 lg:order-last lg:h-dvh lg:pt-0" />
 
-      <main className="flex items-center justify-center p-6 sm:p-10">
-        <motion.div key={mode} variants={fadeUp} initial="hidden" animate="show" transition={transition.slow} className="flex w-full max-w-sm flex-col gap-10">
-          <div className="flex items-center gap-3 lg:hidden">
-            <img src="/assets/logo.png" alt="" className="h-7 w-auto shrink-0" />
-            <p className="text-sm font-semibold text-foreground">Quantum School of AI</p>
-          </div>
+      <main className="flex items-center px-6 pb-12 pt-6 sm:px-12 lg:py-28 lg:pl-[6vw] lg:pr-0">
+        <motion.div key={mode} variants={fadeUp} initial="hidden" animate="show" transition={transition.slow} className="mx-auto w-full max-w-md lg:mx-0">
           {!isAuthConfigured ? (
             <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft p-4 text-sm text-danger">
               Sign-in isn't configured. Set VITE_COGNITO_CLIENT_ID in frontend/.env.local.

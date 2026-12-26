@@ -47,6 +47,7 @@ interface MeResponse {
   full_name: string
   avatar_url: string | null
   role: string
+  needs_setup: boolean
 }
 
 /**
@@ -66,7 +67,7 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
       const me = await api.get<MeResponse>("/me", { bypassCache: true })
       if (asking.current !== forUser) return
       const role = (ROLES as string[]).includes(me.role) ? (me.role as UserRole) : "Student"
-      setUser((prev) => ({ ...prev, id: me.id, email: me.email, name: me.full_name, role, avatar: me.avatar_url ?? prev.avatar }))
+      setUser((prev) => ({ ...prev, id: me.id, email: me.email, name: me.full_name, role, avatar: me.avatar_url ?? prev.avatar, needsSetup: me.needs_setup }))
       setError(null)
     } catch (e) {
       if (asking.current !== forUser) return

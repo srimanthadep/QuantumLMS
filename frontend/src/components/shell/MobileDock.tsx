@@ -15,12 +15,14 @@ interface MobileDockProps {
 const MAX_TABS = 5
 
 function DockTab({
+  id,
   icon: Icon,
   label,
   active,
   badge,
   onClick,
 }: {
+  id: string
   icon: LucideIcon
   label: string
   active: boolean
@@ -31,6 +33,7 @@ function DockTab({
     <li className="min-w-0 flex-1">
       <button
         type="button"
+        data-nav={id}
         onClick={onClick}
         aria-current={active ? "page" : undefined}
         className={cn(
@@ -76,9 +79,9 @@ export default function MobileDock({ items, activeId, onNavigate, onOpenMore, ba
     >
       <ul className="flex h-[var(--shell-dock-h)] items-center gap-1">
         {tabs.map((item) => (
-          <DockTab key={item.id} icon={item.icon} label={item.label} active={activeId === item.id} badge={badges?.[item.id]} onClick={() => onNavigate(item.id)} />
+          <DockTab key={item.id} id={item.id} icon={item.icon} label={item.label} active={activeId === item.id} badge={badges?.[item.id]} onClick={() => onNavigate(item.id)} />
         ))}
-        {!fitsAll && <DockTab icon={MoreHorizontal} label="More" active={moreActive} badge={moreBadge} onClick={onOpenMore} />}
+        {!fitsAll && <DockTab id="more" icon={MoreHorizontal} label="More" active={moreActive} badge={moreBadge} onClick={onOpenMore} />}
       </ul>
     </nav>
   )

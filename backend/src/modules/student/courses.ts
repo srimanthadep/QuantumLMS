@@ -18,7 +18,7 @@ import { notify } from "./notify.js"
 import { finalizeExpired } from "./quizzes.js"
 import { assertCourseAccess } from "../../auth/access.js"
 import { mediaKey, signedMedia } from "../../storage/protected.js"
-import { ownObject, studentProfile, trimmed } from "./shared.js"
+import { ownObject, ownPhoto, phoneNumber, studentProfile, trimmed } from "./shared.js"
 import { publishRealtime } from "../../reliability/realtime.js"
 
 const CATALOG_TTL_MS = 30_000
@@ -143,10 +143,9 @@ export async function courseRoutes(app: FastifyInstance, ctx: AppContext) {
     const s = me(req)
     const p = parse(profilePatch, req.body)
     if (p.avatar_url) {
-      const own = p.avatar_url.startsWith(`/api/files/avatars/${s.id}/`)
-      if (!own && !/^\/assets\/[\w.-]+$/.test(p.avatar_url)) throw badRequest("Upload the photo again.")
-      if (own) await ownObject(ctx, s, "avatars", p.avatar_url.replace(/^\/api\/files\//, ""))
+      if (!/^\/assets\/[\w.-]+$/.test(p.avatar_url)) await ownPhoto(ctx, s, p.avatar_url)
     }
+    if (p.phone !== undefined && !s.is_demo) p.phone = phoneNumber(p.phone)
     if ([p.ui_state, p.notification_prefs].some((v) => v && JSON.stringify(v).length > 8000)) throw badRequest("That's too much to save.")
     return db.transaction(async (tx) => {
       const account: Partial<typeof users.$inferInsert> = {}
@@ -158,6 +157,21 @@ export async function courseRoutes(app: FastifyInstance, ctx: AppContext) {
       }
       const { full_name: _n, avatar_url: _a, ...details } = p
       if (Object.keys(details).length) await tx.update(profiles).set({ ...details, updated_at: new Date() }).where(eq(profiles.id, s.id))
+      return studentProfile(tx, s.id)
+    })
+  })
+
+  // The first visit: everything here is required (see needsSetup).
+  const word = (missing: string) => z.string(missing).trim().min(1, missing).max(59).transform((v) => v.replace(/\s+/g, " "))
+  const setup = z.object({ first_name: word("Enter your first name."), last_name: word("Enter your last name."), phone: z.string("Enter your phone number.").max(40), avatar_url: z.string("Add your photo.").max(400) }).strict()
+
+  app.post("/api/student/setup", async (req) => {
+    const s = me(req), p = parse(setup, req.body), phone = phoneNumber(p.phone)
+    await ownPhoto(ctx, s, p.avatar_url)
+    return db.transaction(async (tx) => {
+      await tx.update(users).set({ full_name: `${p.first_name} ${p.last_name}`, avatar_url: p.avatar_url, updated_at: new Date() }).where(eq(users.id, s.id))
+      await tx.update(profiles).set({ phone, updated_at: new Date() }).where(eq(profiles.id, s.id))
+      invalidateUserCache(s.id)
       return studentProfile(tx, s.id)
     })
   })

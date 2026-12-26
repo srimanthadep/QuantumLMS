@@ -41,6 +41,29 @@ export async function ownObject(ctx: AppContext, user: AuthUser, bucket: Bucket,
   return verifyUpload(ctx, user.id, key, bucket)
 }
 
+/** The photo a student sets must be one they uploaded themselves. */
+export const ownPhoto = (ctx: AppContext, user: AuthUser, url: string) => {
+  if (!url.startsWith(`/api/files/avatars/${user.id}/`)) throw badRequest("Upload the photo again.", "photo")
+  return ownObject(ctx, user, "avatars", url.replace(/^\/api\/files\//, ""))
+}
+
+/** Saves "98765 43210" as +919876543210. Numbers from other countries need their country code. */
+export function phoneNumber(input: string): string {
+  const digits = input.replace(/[\s().-]/g, "").replace(/^00/, "+")
+  const indian = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(digits)
+  if (indian) return `+91${indian[1]}`
+  if (!/^\+(?!91)[1-9]\d{7,14}$/.test(digits)) throw badRequest("Enter a 10-digit mobile number. Add the country code if it isn't Indian.", "phone")
+  return digits
+}
+
+/** Learners give the school a photo and phone number before they can use the portal. */
+export async function needsSetup(db: Tx | AppContext["db"], user: AuthUser): Promise<boolean> {
+  if (user.role !== "Student" || user.is_demo) return false
+  if (!user.avatar_url) return true
+  const [row] = await db.select({ phone: profiles.phone }).from(profiles).where(eq(profiles.id, user.id))
+  return !row?.phone
+}
+
 export const trimmed = (s: string | null | undefined) => {
   const v = (s ?? "").trim()
   return v.length ? v : null

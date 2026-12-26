@@ -24,7 +24,7 @@ export function useSaveState() {
   const [saved, setSaved] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const run = async (fn: () => Promise<void>, onError: (message: string) => void) => {
+  const run = async (fn: () => Promise<void>, onError: (message: string, code?: string) => void) => {
     setSaving(true)
     try {
       await fn()
@@ -32,7 +32,7 @@ export function useSaveState() {
       clearTimeout(timer.current)
       timer.current = setTimeout(() => setSaved(false), 1800)
     } catch (e) {
-      onError((e as Error).message)
+      onError((e as Error).message, (e as { code?: string }).code)
     } finally {
       setSaving(false)
     }

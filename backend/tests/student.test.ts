@@ -48,6 +48,34 @@ describe("first sign-in", () => {
   })
 })
 
+describe("profile setup", () => {
+  test("a learner needs their names, a photo they uploaded and a real phone number before the portal opens", async () => {
+    const u = await h.user(), needs = async () => (await u.call("GET", "/api/me")).body.needs_setup
+    assert.equal(await needs(), true)
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(16)])
+    const target = await u.call("POST", "/api/student/uploads", { bucket: "avatars", folder: "profile", filename: "me.png", content_type: "image/png", size: png.length })
+    assert.equal((await h.app.inject({ method: "PUT", url: target.body.url, headers: { "content-type": "image/png" }, payload: png })).statusCode, 200)
+    const good = { first_name: " Asha ", last_name: "Rao", phone: "98765 43210", avatar_url: `/api/files/${target.body.key}` }
+    const send = (patch: object) => u.call("POST", "/api/student/setup", { ...good, ...patch })
+    for (const [patch, message] of [
+      [{ first_name: " " }, /first name/], [{ last_name: "" }, /last name/], [{ last_name: undefined }, /last name/], [{ avatar_url: undefined }, /photo/], [{ avatar_url: "/assets/logo.png" }, /photo/],
+      [{ phone: "" }, /mobile number/], [{ phone: "12345" }, /mobile number/], [{ phone: "+91 12345 67890" }, /mobile number/],
+    ] as const) {
+      const r = await send(patch)
+      assert.equal(r.status, 400, JSON.stringify(patch)); assert.match(r.body.error.message, message)
+    }
+    assert.equal((await b.call("POST", "/api/student/setup", good)).status, 400, "someone else's photo")
+    assert.equal(await needs(), true)
+    const done = await send({})
+    assert.equal(done.status, 200, JSON.stringify(done.body)); assert.equal(done.body.full_name, "Asha Rao"); assert.equal(done.body.phone, "+919876543210")
+    assert.equal(await needs(), false)
+    assert.equal((await u.call("PATCH", "/api/student/profile", { phone: "" })).status, 400, "the phone number can't be removed again")
+    assert.equal((await u.call("PATCH", "/api/student/profile", { phone: "+44 20 7946 0958" })).body.phone, "+442079460958")
+    const teacher = await h.user({ groups: ["teachers"] })
+    assert.equal((await teacher.call("GET", "/api/me")).body.needs_setup, false)
+  })
+})
+
 describe("access control", () => {
   test("anonymous visitors can't read or call anything", async () => {
     assert.equal((await anon("GET", "/api/student/core")).statusCode, 401)

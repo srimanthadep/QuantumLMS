@@ -124,10 +124,10 @@ export default function StudentSettingsPage({ onToast, onLogout, initialTab = "p
 
 function Profile({ onToast }: { onToast: (m: string) => void }) {
   const { user } = useSession()
-  const { profile, uid, updateProfile } = useStudentData()
+  const { profile, updateProfile } = useStudentData()
   const initial = useMemo(() => ({ name: profile.full_name, phone: profile.phone, bio: profile.bio, location: profile.location }), [profile])
   const [form, setForm] = useState(initial)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ field: "name" | "phone"; message: string } | null>(null)
   const [uploading, setUploading] = useState(false)
   const { saving, saved: justSaved, run } = useSaveState()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -143,7 +143,7 @@ function Profile({ onToast }: { onToast: (m: string) => void }) {
   const changePhoto = async (f: File) => {
     setUploading(true)
     try {
-      const url = await uploadAvatar(uid, f)
+      const url = await uploadAvatar(f)
       await updateProfile({ avatar_url: url })
       onToast("Profile photo updated")
     } catch (e) {
@@ -159,17 +159,17 @@ function Profile({ onToast }: { onToast: (m: string) => void }) {
         e.preventDefault()
         const name = form.name.trim()
         if (!name) {
-          setError("Enter your name.")
+          setError({ field: "name", message: "Enter your name." })
           return
         }
         setError(null)
         void run(
           async () => {
-            await updateProfile({ full_name: name, phone: form.phone.trim(), location: form.location.trim(), bio: form.bio.trim() })
-            setForm((f) => ({ ...f, name, phone: f.phone.trim(), location: f.location.trim(), bio: f.bio.trim() }))
+            const saved = await updateProfile({ full_name: name, phone: form.phone.trim(), location: form.location.trim(), bio: form.bio.trim() })
+            setForm((f) => ({ ...f, name, phone: saved.phone, location: f.location.trim(), bio: f.bio.trim() }))
             onToast("Profile updated")
           },
-          (m) => setError(m),
+          (message, code) => setError({ field: code === "phone" ? "phone" : "name", message }),
         )
       }}
       className="grid gap-5"
@@ -190,7 +190,7 @@ function Profile({ onToast }: { onToast: (m: string) => void }) {
             <input
               ref={fileRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
+              accept="image/*"
               className="sr-only"
               onChange={(e) => {
                 const f = e.target.files?.[0]
@@ -208,7 +208,7 @@ function Profile({ onToast }: { onToast: (m: string) => void }) {
               </Badge>
               <Badge tone="primary">{profile.batch}</Badge>
             </div>
-            <p className="mt-2 text-caption text-muted-foreground">{uploading ? "Uploading photo…" : "PNG, JPG, WebP or GIF up to 2 MB."}</p>
+            <p className="mt-2 text-caption text-muted-foreground">{uploading ? "Uploading photo…" : "JPG or PNG. We keep the middle square."}</p>
           </div>
         </CardContent>
       </Card>
@@ -217,13 +217,13 @@ function Profile({ onToast }: { onToast: (m: string) => void }) {
           <CardTitle>Personal details</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Field label="Full name" error={error}>
+          <Field label="Full name" error={error?.field === "name" ? error.message : undefined}>
             <Input value={form.name} maxLength={120} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
           </Field>
           <Field label="Email" hint="Your sign-in email">
             <Input value={profile.email} disabled />
           </Field>
-          <Field label="Phone">
+          <Field label="Phone" error={error?.field === "phone" ? error.message : undefined}>
             <Input value={form.phone} maxLength={40} inputMode="tel" onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
           </Field>
           <Field label="Location">

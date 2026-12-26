@@ -81,6 +81,8 @@ import {
 interface SupportHelpPageProps {
   onToast: (msg: string) => void
   onOpenAiModal: () => void
+  /** Opens the walkthrough of the whole portal again. */
+  onStartTour: () => void
   onNavigate: (page: StudentNavPage, courseId?: string) => void
 }
 
@@ -113,7 +115,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   )
 }
 
-export default function SupportHelpPage({ onToast, onOpenAiModal, onNavigate }: SupportHelpPageProps) {
+export default function SupportHelpPage({ onToast, onOpenAiModal, onStartTour, onNavigate }: SupportHelpPageProps) {
   const { user } = useSession()
   const { uid, refresh } = useStudentData()
   const res = useStudentResource<SupportData>("support", loadSupport, 60_000)
@@ -161,9 +163,14 @@ export default function SupportHelpPage({ onToast, onOpenAiModal, onNavigate }: 
         title="Support"
         description="Find answers, chat with the learner success team or raise a ticket."
         actions={
-          <Button leftIcon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}>
-            New ticket
-          </Button>
+          <>
+            <Button variant="outline" onClick={onStartTour}>
+              Take the tour
+            </Button>
+            <Button leftIcon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}>
+              New ticket
+            </Button>
+          </>
         }
       />
 

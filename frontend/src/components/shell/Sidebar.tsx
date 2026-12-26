@@ -53,6 +53,7 @@ function NavButton({
   const button = (
     <button
       type="button"
+      data-nav={item.id}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       aria-label={collapsed ? item.label : undefined}

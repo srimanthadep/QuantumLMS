@@ -23,6 +23,7 @@ const SupportHelpPage = lazy(() => import("./SupportHelpPage"))
 const MyNotesPage = lazy(() => import("./MyNotesPage"))
 const LiveClassPage = lazy(() => import("./LiveClassPage"))
 const AlumniPage = lazy(() => import("./AlumniPage"))
+const StudentTour = lazy(() => import("./StudentTour"))
 
 /** Notification links (set by the backend) -> student pages. */
 const NOTIFICATION_PAGE: Record<string, StudentNavPage> = {
@@ -245,6 +246,21 @@ function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalPr
     }
   }, [])
 
+  // The walkthrough opens on a learner's first visit, then only from Support.
+  const { profile, updateProfile, isDemo } = data
+  const uiState = (profile.ui_state ?? {}) as Record<string, unknown>
+  const [touring, setTouring] = useState(!isDemo && !uiState.tour_done)
+  const showInTour = useCallback((navId: string) => {
+    setActiveTabState(NAV_TO_PAGE[navId])
+    document.getElementById("main")?.scrollTo({ top: 0 })
+  }, [])
+  const endTour = () => {
+    setTouring(false)
+    navigateTo("Dashboard")
+    // Not saved (offline, say): the tour simply opens again next time.
+    if (!uiState.tour_done) updateProfile({ ui_state: { ...uiState, tour_done: true } as never }).catch(() => undefined)
+  }
+
   // Toasts when a class is about to start or has started.
   useLiveClassAlerts(useCallback(() => navigateTo("Timetable"), [navigateTo]))
   // Counts the minutes the learner is actually using the portal (their teachers see it as active time).
@@ -375,7 +391,7 @@ function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalPr
       case "Support & Help":
       case "Support":
       case "Help Center":
-        return <SupportHelpPage onToast={onToast} onOpenAiModal={onOpenAiModal} onNavigate={navigateTo} />
+        return <SupportHelpPage onStartTour={() => setTouring(true)} onToast={onToast} onOpenAiModal={onOpenAiModal} onNavigate={navigateTo} />
       case "My Notes":
         return <MyNotesPage onToast={onToast} />
       case "Alumni":
@@ -393,6 +409,7 @@ function StudentPortalBody({ onOpenAiModal, onLogout, onToast }: StudentPortalPr
       <PageTransition transitionKey={activeTab === "Course Details" ? `course-${selectedCourseId}` : activeTab} className="w-full">
         <Suspense fallback={<PageSkeleton />}>{renderPage()}</Suspense>
       </PageTransition>
+      {touring && <Suspense fallback={null}><StudentTour name={profile.full_name.split(" ")[0]} onShow={showInTour} onClose={endTour} /></Suspense>}
     </AppShell>
   )
 }

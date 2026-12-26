@@ -11,6 +11,7 @@ import { api } from "@/lib/api"
 
 const AuthPage = lazy(() => import("@/pages/auth/AuthPage"))
 const StudentPortal = lazy(() => import("@/pages/student/StudentPortal"))
+const ProfileSetupPage = lazy(() => import("@/pages/student/ProfileSetupPage"))
 const TeacherPortal = lazy(() => import("@/pages/teacher/TeacherPortal"))
 const EvaluatorPortal = lazy(() => import("@/pages/evaluator/EvaluatorPortal"))
 const SupportPortal = lazy(() => import("@/pages/support"))
@@ -28,9 +29,14 @@ function LiveRoute() {
   if (!["Student", "Teacher", "Admin", "Super Admin"].includes(role)) return <Navigate to={ROLE_HOME[role]} replace />
   return (
     <Suspense fallback={<RouteFallback variant="page" />}>
-      <QuantumLiveRoom />
+      <SetupGate><QuantumLiveRoom /></SetupGate>
     </Suspense>
   )
+}
+/** Learners finish their profile before anything else opens, a class link from an email included. */
+function SetupGate({ children }: { children: ReactNode }) {
+  const { role, user } = useSession()
+  return role === "Student" && user.needsSetup ? <ProfileSetupPage /> : children
 }
 const DesignSystemPage: ComponentType | null = import.meta.env.DEV ? lazy(() => import("@/pages/dev/DesignSystemPage")) : null
 
@@ -51,7 +57,7 @@ function usePortalProps() {
 function Guard({ role, children }: { role: UserRole; children: ReactNode }) {
   return (
     <RequireRole role={role}>
-      <Suspense fallback={<RouteFallback />}>{children}</Suspense>
+      <Suspense fallback={<RouteFallback />}><SetupGate>{children}</SetupGate></Suspense>
     </RequireRole>
   )
 }

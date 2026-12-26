@@ -72,6 +72,8 @@ export interface CurrentUser {
   avatar?: string
   campus?: string
   permissions?: string[]
+  /** A student who still has to give their photo and phone number. */
+  needsSetup?: boolean
 }
 
 export interface MetricItem {

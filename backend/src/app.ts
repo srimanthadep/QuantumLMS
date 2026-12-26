@@ -9,6 +9,7 @@ import { invalidateUserCache } from "./auth/users.js"
 import { audit_events, users } from "./db/schema.js"
 import { AppError, forbidden, fromPgError } from "./errors.js"
 import { authenticate, me } from "./http.js"
+import { needsSetup } from "./modules/student/shared.js"
 import { fileRoutes } from "./routes/files.js"
 import { trackRequestIp } from "./lib/requestIp.js"
 import { Sentry } from "./sentry.js"
@@ -110,7 +111,7 @@ export async function buildApp(ctx: AppContext, opts: AppOptions = {}): Promise<
 
   app.get("/api/me", { preHandler: authenticate(ctx) }, async (req) => {
     const u = me(req)
-    return { id: u.id, username: u.username, email: u.email, full_name: u.full_name, avatar_url: u.avatar_url, role: u.role, is_demo: u.is_demo }
+    return { id: u.id, username: u.username, email: u.email, full_name: u.full_name, avatar_url: u.avatar_url, role: u.role, is_demo: u.is_demo, needs_setup: await needsSetup(ctx.db, u) }
   })
 
   /** Ends every session of the account, this one included: Cognito ends the sessions, the API the tokens already issued. */
